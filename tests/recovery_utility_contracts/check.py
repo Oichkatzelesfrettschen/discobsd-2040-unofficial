@@ -7,6 +7,7 @@ import binascii
 import os
 import stat
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -333,6 +334,7 @@ def main():
             textbox_sources / "fshut.c",
             textbox_sources / "mode.c",
         ]
+        uudecode_flags = ("-D_DARWIN_C_SOURCE",) if sys.platform == "darwin" else ()
         if arguments.variant == "native":
             readlink_binary = build_directory / "readlink"
             realpath_binary = build_directory / "realpath"
@@ -368,6 +370,7 @@ def main():
                 uudecode_binary,
                 uudecode_sources,
                 textbox_sources,
+                extra_flags=uudecode_flags,
             )
             for name, callback in (
                 ("readlink", lambda: check_readlink(known_bad, build_directory / "bad-readlink")),
@@ -404,6 +407,7 @@ def main():
                 uudecode_sanitized,
                 uudecode_sources,
                 textbox_sources,
+                extra_flags=uudecode_flags,
                 sanitized=True,
             )
             require_known_bad_rejected(

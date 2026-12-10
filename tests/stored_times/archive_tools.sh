@@ -368,16 +368,58 @@ c.o 4294967295" "$(archive_dates read.a)"
         "$(archive_dates keep.a)"
 
     # x u skips a file newer than the member and replaces an older one.
-    craft_archive xu.a "a.o:2415919104:abcd"
+    craft_archive xu.a "a.o:2415919104:abcd" "next.o:10:next"
     mkdir xu
     printf 'keep' > xu/a.o
     set_times xu/a.o 4000000000
-    (cd xu && "$bin/ar" xu ../xu.a a.o) >/dev/null 2>&1 || true
+    status=0
+    (cd xu && "$bin/ar" xu ../xu.a) >/dev/null 2>&1 || status=$?
+    check "ar xu skips a newer file cleanly" 0 "$status"
     check "ar xu keeps a file newer than the member" "keep" "$(cat xu/a.o)"
+    check "ar xu reads the following member" "next" "$(cat xu/next.o)"
+    set_times xu/a.o 2415919104
+    status=0
+    (cd xu && "$bin/ar" xu ../xu.a a.o) >/dev/null 2>&1 || status=$?
+    check "ar xu skips an equal date cleanly" 0 "$status"
+    check "ar xu keeps equal-dated bytes" "keep" "$(cat xu/a.o)"
+    printf 'longer than the member' > xu/a.o
     set_times xu/a.o 2000000000
-    (cd xu && "$bin/ar" xu ../xu.a a.o) >/dev/null 2>&1 || true
+    status=0
+    (cd xu && "$bin/ar" xu ../xu.a a.o) >/dev/null 2>&1 || status=$?
+    check "ar xu updates an older file cleanly" 0 "$status"
     check "ar xu replaces a file older than the member" "abcd" \
         "$(cat xu/a.o)"
+
+    printf 'retain' > xu/retained
+    set_times xu/retained 2000000000
+    rm xu/a.o
+    ln -s retained xu/a.o
+    status=0
+    (cd xu && "$bin/ar" xuo ../xu.a a.o) >/dev/null 2>&1 || status=$?
+    check "ar xuo refuses a symbolic link" 1 "$status"
+    check "ar xuo preserves the link target" "retain" "$(cat xu/retained)"
+    check "ar xuo preserves the link target date" 2000000000 \
+        "$(file_mtime xu/retained)"
+    rm xu/a.o
+    ln xu/retained xu/a.o
+    status=0
+    (cd xu && "$bin/ar" xu ../xu.a a.o) >/dev/null 2>&1 || status=$?
+    check "ar xu refuses a multiply linked output" 1 "$status"
+    check "ar xu preserves the other link" "retain" "$(cat xu/retained)"
+
+    rm xu/a.o
+    mkdir xu/a.o
+    status=0
+    (cd xu && "$bin/ar" xu ../xu.a a.o) >/dev/null 2>&1 || status=$?
+    check "ar xu refuses a directory" 1 "$status"
+    rmdir xu/a.o
+
+    printf 'keep' > xu/a.o
+    set_times xu/a.o 2000000000
+    status=0
+    (cd xu && "$bin/ar" x ../xu.a a.o) >/dev/null 2>&1 || status=$?
+    check "plain ar x refuses an existing output" 1 "$status"
+    check "plain ar x retains existing bytes" "keep" "$(cat xu/a.o)"
 
     # The date ar writes for a file past 2038.
     mkdir write
@@ -603,7 +645,7 @@ ar-epoch-bound@no@usr.bin/ar/archive.c@epoch <= AR_DATE_MAX &&\n\t\t    date > e
 ar-minus-whitespace@yes@usr.bin/ar/archive.c@for (digits = number; *digits == ' ' || (*digits >= '\\t' &&\n\t    *digits <= '\\r'); digits++)@for (digits = number; *digits == ' '; digits++)
 ar-extract-all-ones@no@usr.bin/ar/extract.c@chdr.date == AR_DATE_MAX)@chdr.date == AR_DATE_MAX + 1)
 ld-date-unchecked@no@usr.bin/ld/ld.c@if (! fgetardate (buf, &h->ar_date))\n\t\tgoto failed;@h->ar_date = strtoul (buf, 0, 10); (void) fgetardate;
-ar-extract-signed@yes@usr.bin/ar/extract.c@stored_date(sb.st_mtime) > chdr.date@sb.st_mtime > (time_t)chdr.date
+ar-extract-signed@yes@usr.bin/ar/extract.c@stored_date(sb->st_mtime) >= chdr.date@sb->st_mtime >= (time_t)chdr.date
 ar-replace-signed@yes@usr.bin/ar/replace.c@stored_date(sb.st_mtime) <= chdr.date@sb.st_mtime <= (time_t)chdr.date
 ar-write-signed@yes@usr.bin/ar/archive.h@#define\tHDR2\t"%-16.16s%-12lu@#define\tHDR2\t"%-16.16s%-12ld
 ranlib-no-clamp@no@usr.bin/ranlib/ranlib.c@if (date > AR_DATE_MAX - RANLIBSKEW)\n\t\tdate = AR_DATE_MAX;\n\telse\n\t\tdate += RANLIBSKEW;@date += RANLIBSKEW;

@@ -20,6 +20,8 @@ struct user u;
 /* What rwip() of sys_inode.c asks of the port before a block device write. */
 int securelevel;
 dev_t swapdev;
+/* Only character device zero maps to a block device in this fixture. */
+dev_t chrtoblk(dev_t dev) { return dev == 0 ? makedev(1, 0) : NODEV; }
 int blkoverlap(dev_t a, dev_t b) { return a == b; }
 struct timeval time;
 int hz = 100, usechz = 10000, lbolt, adjdelta;
@@ -28,7 +30,14 @@ struct itimer_clock itimer_clock;
 struct mount mount[NMOUNT];
 struct inode inode[NINODE];
 struct buf buf[NBUF];
-const struct cdevsw cdevsw[1] = {{0}};
+static unsigned raw_writes;
+static int raw_write(dev_t dev, struct uio *io, int flags)
+{
+    (void)dev; (void)io; (void)flags;
+    raw_writes++;
+    return 0;
+}
+const struct cdevsw cdevsw[1] = {{ .d_write = raw_write }};
 static struct inode node;
 static char data[sizeof(struct fs) + DEV_BSIZE];
 static unsigned writes, delayed, asynchronous, flushes, updates, device_syncs;
@@ -422,6 +431,17 @@ static void io_cases(void)
     update_error = 0; mount_error = EIO;
     HK_CHECK(write_case(IFREG, 0, IO_SYNC, 17) == EIO);
     HK_CHECK(mount_flushes == 1);
+
+    securelevel = 1;
+    swapdev = makedev(1, 0);
+    HK_CHECK(write_case(IFCHR, 0, 0, 17) == EPERM);
+    HK_CHECK(raw_writes == 0);
+    swapdev = makedev(1, 1);
+    HK_CHECK(write_case(IFCHR, 0, 0, 17) == 0 && raw_writes == 1);
+    securelevel = 0;
+    swapdev = makedev(1, 0);
+    HK_CHECK(write_case(IFCHR, 0, 0, 17) == 0 && raw_writes == 2);
+    swapdev = NODEV;
 
     node = (struct inode){0};
     device_syncs = flushes = updates = 0;

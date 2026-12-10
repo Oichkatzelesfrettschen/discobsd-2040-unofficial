@@ -3079,10 +3079,11 @@ usb_console_hk_kern.o: hostkern_kern.c hostkern.h ${MACHINE_STAMP}
 usb_console_sched.o: usb_console_sched.c usb_console_sched.h
 	${HOST_CC} ${HARNESS_CFLAGS} ${ILP32} -c -o $@ usb_console_sched.c
 
-usb_console_test: usb_console_test.c usb_console_sched.h hostkern.h \
-    ${USB_CONSOLE_DRIVER} ${USB_CONSOLE_OBJS}
-	${HOST_CC} ${USB_CONSOLE_CFLAGS} -c -o usb_console_test.o \
-	    usb_console_test.c
+usb_console_test.o: usb_console_test.c usb_console_sched.h hostkern.h \
+    ${USB_CONSOLE_DRIVER} ${MACHINE_STAMP}
+	${HOST_CC} ${USB_CONSOLE_CFLAGS} -c -o $@ usb_console_test.c
+
+usb_console_test: usb_console_test.o ${USB_CONSOLE_OBJS}
 	${HOST_CC} ${ILP32} -o $@ usb_console_test.o ${USB_CONSOLE_OBJS}
 
 .for mutation in ${USB_CONSOLE_MUTANTS}

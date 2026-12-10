@@ -84,6 +84,10 @@ sendsig(sig_t p, int sig, long mask)
 
 	sfp--;
 	if (baduaddr_span((caddr_t)sfp, sizeof(*sfp))) {
+		if (SYSTRACE_ON(SYSTRACE_SIGNAL))
+			printf("[%u] sendsig %d rejected: frame=%#x outside "
+			    "user memory sp=%#x\n", u.u_procp->p_pid, sig,
+			    (u_int)sfp, regs->tf_sp);
 		fatalsig(SIGILL);
 		return;
 	}

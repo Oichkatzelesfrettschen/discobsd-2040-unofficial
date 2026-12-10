@@ -58,6 +58,58 @@
 #include "archive.h"
 #include "extern.h"
 
+static int
+current_member(const struct stat *sb)
+{
+	return (stored_date(sb->st_mtime) >= chdr.date);
+}
+
+/* Open an existing output only for an explicit update; never truncate on open. */
+static int
+open_member(const char *file, int afd, int *keep)
+{
+	struct stat leaf, sb, input;
+	int fd, saved_errno;
+
+	*keep = 0;
+	fd = open(file, O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW, 0200);
+	if (fd >= 0 || errno != EEXIST || !(options & AR_U))
+		return (fd);
+	if (lstat(file, &leaf) < 0)
+		return (-1);
+	if (!S_ISREG(leaf.st_mode)) {
+		errno = EINVAL;
+		return (-1);
+	}
+	if (current_member(&leaf)) {
+		*keep = 1;
+		return (-1);
+	}
+	fd = open(file, O_WRONLY|O_NOFOLLOW|O_NONBLOCK|O_NOCTTY);
+	if (fd < 0)
+		return (-1);
+	if (fstat(fd, &sb) < 0 || fstat(afd, &input) < 0)
+		goto fail;
+	if (!S_ISREG(sb.st_mode) || sb.st_dev != leaf.st_dev ||
+	    sb.st_ino != leaf.st_ino || sb.st_nlink != 1 ||
+	    sb.st_uid != getuid() || (sb.st_mode & (S_ISUID | S_ISGID)) ||
+	    (sb.st_dev == input.st_dev && sb.st_ino == input.st_ino)) {
+		errno = EPERM;
+		goto fail;
+	}
+	if (current_member(&sb)) {
+		*keep = 1;
+		goto fail;
+	}
+	if (ftruncate(fd, 0) == 0)
+		return (fd);
+fail:
+	saved_errno = errno;
+	(void)close(fd);
+	errno = saved_errno;
+	return (-1);
+}
+
 /*
  * extract --
  *	Extract files from the named archive - if member names given only
@@ -71,7 +123,7 @@ extract(char **argv)
 {
 	register int afd, all, tfd;
 	struct timeval tv[2];
-	struct stat sb;
+	int keep, failed = 0;
 	CF cf;
 	char *file;
 
@@ -96,14 +148,13 @@ extract(char **argv)
 			continue;
 		}
 
-		if (options & AR_U && !stat(file, &sb) &&
-		    stored_date(sb.st_mtime) > chdr.date)
-			continue;
-
-		if ((tfd = open(file, O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,
-		    0200)) < 0) {
-			(void)fprintf(stderr, "ar: %s: %s.\n",
-			    file, strerror(errno));
+		tfd = open_member(file, afd, &keep);
+		if (tfd < 0) {
+			if (!keep) {
+				(void)fprintf(stderr, "ar: %s: %s.\n",
+				    file, strerror(errno));
+				failed = 1;
+			}
 			skip_arobj(afd);
 			continue;
 		}
@@ -131,7 +182,7 @@ extract(char **argv)
 				(void)fprintf(stderr,
 				    "ar: %s: utimes: time %lu cannot be stored\n",
 				    file, chdr.date);
-			} else if (utimes(file, tv)) {
+			} else if (futimes(tfd, tv)) {
 				(void)fprintf(stderr, "ar: %s: utimes: %s\n",
 				    file, strerror(errno));
 			}
@@ -146,5 +197,5 @@ extract(char **argv)
 		orphans(argv);
 		return(1);
 	}
-	return(0);
+	return(failed);
 }

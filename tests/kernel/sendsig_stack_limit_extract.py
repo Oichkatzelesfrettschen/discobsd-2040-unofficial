@@ -56,12 +56,8 @@ MUTATIONS = {
 \t\t\t    (u_int)u.u_procp->p_daddr)) {""",
     ),
     "frame-span-unchecked": (
-        """\tif (baduaddr_span((caddr_t)sfp, sizeof(*sfp))) {
-\t\tfatalsig(SIGILL);
-\t\treturn;
-\t}
-""",
-        "",
+        "if (baduaddr_span((caddr_t)sfp, sizeof(*sfp)))",
+        "if (0 && baduaddr_span((caddr_t)sfp, sizeof(*sfp)))",
     ),
 }
 

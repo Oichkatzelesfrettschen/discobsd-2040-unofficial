@@ -202,3 +202,4 @@ profile picocalc coremark toolchain toolchainlib games puzzles calc-bignum calc 
 closure matezinho needs closure lcdgfx sdcard
 closure matezinho needs path /usr/bin/matezinho /dev/lcdgfx /dev/rsd0
 profile matezinho games puzzles calc sdcard lcdgfx matezinho
+profile benchsuite coremark benchsuite

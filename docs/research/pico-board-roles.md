@@ -21,7 +21,7 @@ even when the carrier stays the same.
 When a spare moves into the PicoCalc, close the spare assignment and open the
 installed assignment on the same board record. A controller active at the same
 time needs its own board. Count distinct verified boards, and report unbound
-roles separately. A role list alone establishes no physical count.
+roles separately. A role list counts assignments.
 
 ## Evidence sources
 

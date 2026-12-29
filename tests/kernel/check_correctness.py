@@ -45,6 +45,19 @@ def build(work, suite, changes):
         "-DKERNEL",
         "-Dprintf=hk_kprintf",
     ]
+    if base_suite == "openat":
+        common += ["-DSINGLE_UFS_ROOT", "-DNMOUNT=1", "-DLINEAR_NAME_CACHE",
+                   "-DNNAMECACHE=4"]
+    # The descriptor syscalls move aside from the libc names they share.
+    renames = {
+        "openat": ["-Dopen=kernel_open", "-Dopenat=kernel_openat",
+                   "-Dopenat_beneath=kernel_openat_beneath", "-Dmkdir=kernel_mkdir",
+                   "-Dmkdirat_beneath=kernel_mkdirat_beneath",
+                   "-Dsetjmp=openat_setjmp", "-Diput=iput_openat"],
+        "descriptor": ["-D" + name + "=owner_" + name for name in (
+            "close", "dup", "dup2", "fcntl", "fstat", "flock", "ioctl", "log",
+            "pselect", "select", "read", "readv", "write", "writev")],
+    }.get(base_suite, [])
     objects = []
     sources = {
         "io": ["kern_time.c", "sys_inode.c", "ufs_subr.c", "ufs_syscalls2.c"],
@@ -53,6 +66,8 @@ def build(work, suite, changes):
         "synch": ["kern_synch.c", "vm_sched.c"],
         "itimer": ["kern_clock.c", "kern_time.c", "kern_fork.c", "sys_generic.c"],
         "resource": ["kern_proc.c", "kern_resource.c"],
+        "openat": ["vfs_vnops.c", "ufs_syscalls.c", "ufs_namei.c"],
+        "descriptor": ["kern_descrip.c", "sys_generic.c"],
     }[base_suite]
     if suite.endswith("-ilp32"):
         common += ILP32_FLAGS
@@ -85,7 +100,16 @@ def build(work, suite, changes):
             text = text.replace(old, new)
             source = work / name
             source.write_text(text)
-        extra = ["-ffunction-sections", "-fdata-sections"]
+        extra = ["-ffunction-sections", "-fdata-sections"] + renames
+        if name == "ufs_syscalls.c":
+            extra += ["-Dmaknode=openat_syscalls_maknode"]
+        elif name == "ufs_namei.c":
+            # Only the namespace lock is under test; the rest moves aside from
+            # the harness's stubs.
+            extra += ["-DDIAGNOSTIC"] + [
+                "-D" + symbol + "=namespace_" + symbol for symbol in (
+                    "checkpath", "namei", "namei_at", "dirempty", "cacheinval",
+                    "dirrewrite", "direnter", "dirremove")]
         if name == "kern_time.c":
             extra += ["-Dgettimeofday=gate_gettimeofday", "-Dsettimeofday=gate_settimeofday"]
             if name in changes:
@@ -121,7 +145,7 @@ def build(work, suite, changes):
                 "-Dfork=gate_fork",
                 "-Dvfork=gate_vfork",
             ]
-        elif name == "sys_generic.c":
+        elif name == "sys_generic.c" and base_suite == "itimer":
             # select1() is the unit under test; rwuio() is linked but never
             # called, so its setjmp() resolves to the same stub as newproc()'s.
             extra += ["-include", str(TESTS / "itimer_setjmp.h")]
@@ -156,11 +180,16 @@ def build(work, suite, changes):
             "synch": "synch_meter_test.c",
             "itimer": "itimer_test.c",
             "resource": "resource_test.c",
+            "openat": "openat_test.c",
+            "descriptor": "file_owner_test.c",
         }[base_suite]
     )
     run(
         CC
         + common
+        # file_owner_test.c calls the renamed handlers by their libc names;
+        # openat_test.c names the kernel_ symbols itself.
+        + (renames if base_suite == "descriptor" else [])
         + includes
         + [GC_FLAG]
         + (NO_EXPORT_DYNAMIC if suite.endswith("-ilp32") else [])
@@ -199,6 +228,8 @@ def main():
         ("baseline-itimer", "itimer", {}, False),
         ("baseline-itimer-ilp32", "itimer-ilp32", {}, False),
         ("baseline-resource", "resource", {}, False),
+        ("baseline-openat-ilp32", "openat-ilp32", {}, False),
+        ("baseline-descriptor", "descriptor", {}, False),
         (
             "resource-drops-counter",
             "resource",
@@ -873,6 +904,57 @@ def main():
             },
             True,
         ),
+        (
+            "open-drops-close-on-exec",
+            "openat-ilp32",
+            {"ufs_syscalls.c": ("        u.u_pofile[indx] |= UF_EXCLOSE;\n",
+                                "        u.u_pofile[indx] |= 0;\n")},
+            True,
+        ),
+        (
+            "open-always-closes-on-exec",
+            "openat-ilp32",
+            {"ufs_syscalls.c": ("    if (error == 0 && (mode & O_CLOEXEC))\n",
+                                "    if (error == 0)\n")},
+            True,
+        ),
+        (
+            "open-keeps-close-on-exec-in-f-flag",
+            "openat-ilp32",
+            {"ufs_syscalls.c": ("    fp->f_flag = flags & FMASK;\n",
+                                "    fp->f_flag = flags & (FMASK | O_CLOEXEC);\n")},
+            True,
+        ),
+        (
+            "open-identity-refuses-close-on-exec",
+            "openat-ilp32",
+            {"ufs_syscalls.c": ("~(O_IDENTITY | O_NOFOLLOW | O_CLOEXEC)",
+                                "~(O_IDENTITY | O_NOFOLLOW)")},
+            True,
+        ),
+        (
+            "open-reports-failed-duplication-as-success",
+            "openat-ilp32",
+            {"ufs_syscalls.c": ("flags,error)) == 0) {", "flags,error) == 0)) {\n"
+                                "            error = 0;")},
+            True,
+        ),
+        (
+            "dupfd-cloexec-drops-flag",
+            "descriptor",
+            {"kern_descrip.c": ("== F_DUPFD_CLOEXEC ? UF_EXCLOSE : 0",
+                                "== F_DUPFD_CLOEXEC ? 0 : 0")},
+            True,
+        ),
+        (
+            "dupfd-cloexec-marks-the-original",
+            "descriptor",
+            {"kern_descrip.c": ("        dupit(i, fp, (*pop &~ UF_EXCLOSE) |\n",
+                                "        if (uap->cmd == F_DUPFD_CLOEXEC)\n"
+                                "            *pop |= UF_EXCLOSE;\n"
+                                "        dupit(i, fp, (*pop &~ UF_EXCLOSE) |\n")},
+            True,
+        ),
     ]
     with tempfile.TemporaryDirectory(prefix="gizmobsd-correctness-") as tmp:
         base = Path(tmp)
@@ -896,6 +978,23 @@ def main():
                          "skip-vm-meter-field": "sum.v_kbout =="}.get(label)
             if assertion and assertion not in result.stdout + result.stderr:
                 raise RuntimeError(label + ": missing expected assertion\n"
+                                   + result.stdout + result.stderr)
+            # These mutants name the check that fails before any other.
+            first = {
+                "open-drops-close-on-exec": "u.u_pofile[3] == UF_EXCLOSE",
+                "open-always-closes-on-exec": "u.u_pofile[3] == 0",
+                "open-keeps-close-on-exec-in-f-flag":
+                    "allocated_file.f_flag == FREAD",
+                "open-identity-refuses-close-on-exec": "u.u_error != EINVAL",
+                "open-reports-failed-duplication-as-success":
+                    "u.u_error == refusals[index]",
+                "dupfd-cloexec-drops-flag": "u.u_pofile[copy] == UF_EXCLOSE",
+                "dupfd-cloexec-marks-the-original": "u.u_pofile[FD] == 0",
+            }.get(label)
+            failures = [line for line in result.stderr.splitlines()
+                        if line.startswith("FAIL ")]
+            if first and (not failures or first not in failures[0]):
+                raise RuntimeError(label + ": unexpected first failure\n"
                                    + result.stdout + result.stderr)
             print(
                 label

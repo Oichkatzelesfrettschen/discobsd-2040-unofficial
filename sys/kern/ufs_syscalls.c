@@ -113,7 +113,7 @@ copen(int dirfd, int mode, int cmode, caddr_t fname, int namei_policy)
         (mode & (O_CREAT | O_TRUNC | O_EXCL | O_IDENTITY)) != 0))
         return EINVAL;
     if ((mode & O_IDENTITY) &&
-        (mode & ~(O_IDENTITY | O_NOFOLLOW)) != 0)
+        (mode & ~(O_IDENTITY | O_NOFOLLOW | O_CLOEXEC)) != 0)
         return EINVAL;
     if (! fname)
         fname = "";
@@ -161,10 +161,9 @@ copen(int dirfd, int mode, int cmode, caddr_t fname, int namei_policy)
         fp->f_count = 0;
         if ((error == ENODEV || error == ENXIO) &&
             u.u_dupfd >= 0 &&
-            (error = dupfdopen(indx,u.u_dupfd,flags,error) == 0)) {
+            (error = dupfdopen(indx,u.u_dupfd,flags,error)) == 0) {
             u.u_rval = indx;
-            error = 0;
-            goto out;
+            goto publish;
         }
         u.u_ofile[indx] = NULL;
         goto out;
@@ -189,6 +188,10 @@ copen(int dirfd, int mode, int cmode, caddr_t fname, int namei_policy)
         }
     }
 //printf ("copen returned errno=%d\n", error);
+publish:
+    /* After dupfdopen(), which replaces the descriptor's flags. */
+    if (error == 0 && (mode & O_CLOEXEC))
+        u.u_pofile[indx] |= UF_EXCLOSE;
 out:
     if (namespace_owned)
         ufs_namespace_exit();

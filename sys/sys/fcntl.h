@@ -105,6 +105,12 @@
 #define O_SEARCH    0x00040000  /* open a directory for search only */
 #define O_IDENTITY  0x00080000  /* retain a regular inode without data access */
 
+/*
+ * A property of the new descriptor, not of the open file: copen() records it
+ * as UF_EXCLOSE, and FMASK omits it from f_flag.
+ */
+#define O_CLOEXEC   0x00100000  /* close the descriptor on execve */
+
 /* Directory descriptor value for process-current-directory lookup. */
 #define AT_FDCWD    (-100)
 
@@ -149,6 +155,7 @@
 #define F_SETFL     4       /* set file status flags */
 #define F_GETOWN    5       /* get SIGIO/SIGURG proc/pgrp */
 #define F_SETOWN    6       /* set SIGIO/SIGURG proc/pgrp */
+#define F_DUPFD_CLOEXEC 17  /* F_DUPFD with FD_CLOEXEC set on the copy */
 
 /* file descriptor flags (F_GETFD, F_SETFD) */
 #define FD_CLOEXEC  1       /* close-on-exec flag */

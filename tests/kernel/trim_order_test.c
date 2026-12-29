@@ -112,6 +112,7 @@ static struct request {
 } reqlog[LOG_MAX];
 static int nlog, log_on;
 static daddr_t fail_write = -1;
+static int fail_trim;
 
 static void
 log_request(int kind, daddr_t blkno, const u_char *data)
@@ -182,7 +183,9 @@ tdsize(dev_t dev)
 /*
  * Requests reach the production flioctl() with the caller's command and
  * flag. A trim must come before free() puts the block on the free list, and
- * fl_trim() must leave the block's sector unmapped.
+ * fl_trim() must leave the block's sector unmapped. With fail_trim set the
+ * flash refuses every command of the trim and the driver's answer goes back
+ * unchecked: test_failed_trim() judges it by the mount's latch.
  */
 static int
 tdioctl(dev_t dev, u_int cmd, caddr_t addr, int flag)
@@ -196,7 +199,11 @@ tdioctl(dev_t dev, u_int cmd, caddr_t addr, int flag)
 	blkno = *(daddr_t *)addr;
 	HK_CHECK(!on_free_list(blkno));
 	log_request(REQ_TRIM, blkno, NULL);
+	tf_refuse(fail_trim);
 	error = tf_ioctl(cmd, addr, flag);
+	tf_refuse(0);
+	if (fail_trim)
+		return error;
 	HK_CHECK(error == 0);
 	HK_CHECK(!tf_mapped((unsigned)blkno));
 	return error;
@@ -382,6 +389,17 @@ first_index(int kind, daddr_t blkno)
 		if (reqlog[i].kind == kind && reqlog[i].blkno == blkno)
 			return i;
 	return -1;
+}
+
+static int
+count_requests(int kind)
+{
+	int i, n = 0;
+
+	for (i = 0; i < nlog; i++)
+		if (reqlog[i].kind == kind)
+			n++;
+	return n;
 }
 
 /*
@@ -729,6 +747,38 @@ test_failed_allocation(void)
 	iput(ip);
 }
 
+/*
+ * h. A trim that fails in the flash latches its error in the mount, so the
+ * next free of the same truncate does not trim. Both blocks reach the free
+ * list. The journal after the failure is not used again: the mount keeps its
+ * error until the reset that the next case starts with.
+ */
+static void
+test_failed_trim(void)
+{
+	daddr_t freed[NDADDR + NINDIR + 1], indirect;
+	struct inode *ip;
+	int i, nfreed;
+
+	fresh(0);
+	ip = make_file(2);
+	if (ip == NULL)
+		return;
+	sync_root();
+	nfreed = file_blocks(ip, freed, &indirect);
+	HK_CHECK(nfreed == 2);
+	nlog = 0;
+	log_on = 1;
+	fail_trim = 1;
+	itrunc(ip, 0, 0);
+	fail_trim = 0;
+	log_on = 0;
+	HK_CHECK(mount[0].m_write_error == EIO);
+	HK_CHECK(count_requests(REQ_TRIM) == 1);
+	for (i = 0; i < nfreed; i++)
+		HK_CHECK(on_free_list(freed[i]));
+}
+
 int
 main(int argc, char **argv)
 {
@@ -745,6 +795,7 @@ main(int argc, char **argv)
 	test_reuse();
 	test_live_share();
 	test_unlink_open();
+	test_failed_trim();
 	test_failed_allocation();
 	HK_CHECK(tf_faults() == 0);
 	return hk_verdict("trim order");

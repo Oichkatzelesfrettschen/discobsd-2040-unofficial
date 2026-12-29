@@ -39,6 +39,19 @@
  * request sequence.
  */
 
+/*
+ * While refuse is set the model answers every erase and program with -1, as
+ * flash_erase() and flash_program() of dev/flash.c do for a request that
+ * flash_write_admitted() refuses, and leaves the chip as it was. A refusal
+ * that ends after one request would be absorbed: the journal retries on
+ * another block.
+ */
+static int refuse;
+#define	MODEL_ERASE_HOOK(offset, len)		\
+	do { if (refuse) return -1; } while (0)
+#define	MODEL_PROGRAM_HOOK(offset, data, len)	\
+	do { if (refuse) return -1; } while (0)
+
 #define	main	flash_checkpoint_main
 #include "flash_checkpoint_test.c"
 #undef	main
@@ -87,6 +100,12 @@ unsigned
 tf_live(void)
 {
 	return (unsigned)dhara_map_size(&flmap);
+}
+
+void
+tf_refuse(int on)
+{
+	refuse = on;
 }
 
 /* Breaches of the NOR contract and refused opens. */

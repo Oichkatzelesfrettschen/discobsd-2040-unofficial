@@ -301,8 +301,11 @@ fromtop:
  * chain node is mapped again by that write.
  *
  * A write error latched in the mount means a releasing write may have
- * failed, so the block stays mapped. A block smaller than the device block
- * (V7FS) shares it with a neighbor and is left alone.
+ * failed, so the block stays mapped. The driver's trim error latches there
+ * too: a trim that fails inside Dhara can leave the journal in recovery or
+ * live sectors unreadable, so later frees stop trimming and ufs_sync()
+ * reports the error. A block smaller than the device block (V7FS)
+ * shares it with a neighbor and is left alone.
  */
 static void
 free_trim(struct inode *ip __unused, struct fs *fs, daddr_t bno)
@@ -315,7 +318,7 @@ free_trim(struct inode *ip __unused, struct fs *fs, daddr_t bno)
 #endif
     mp = (struct mount *)((caddr_t)fs - offsetof(struct mount, m_filsys));
     if (mp->m_write_error == 0)
-        bdev_trim(INODE_DEVICE(ip), FSBTODB(fs, bno));
+        mp->m_write_error = bdev_trim(INODE_DEVICE(ip), FSBTODB(fs, bno));
 }
 #endif
 

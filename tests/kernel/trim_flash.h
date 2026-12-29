@@ -41,6 +41,7 @@ int tf_write(unsigned blkno, const unsigned char *data);
 int tf_ioctl(unsigned cmd, void *addr, int flag);
 int tf_mapped(unsigned blkno);
 unsigned tf_live(void);
+void tf_refuse(int on);
 unsigned tf_faults(void);
 void tf_reset(void);
 void tf_save(void);

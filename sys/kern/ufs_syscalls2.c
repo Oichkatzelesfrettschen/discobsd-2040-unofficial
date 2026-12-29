@@ -183,16 +183,17 @@ bdev_checkpoint(dev_t dev)
  * Tell the driver of dev that the contents of block blkno are dead (DIOCTRIM
  * in sys/disk.h). free() calls it after the write that removed the block's
  * last reference was submitted. A driver whose bdevsw row lacks D_TRIM is
- * not called. A trim that fails leaves the block in the device's map, which
- * costs wear and leaves the filesystem whole, so the answer is dropped.
+ * not called and the answer is 0. A trim writes to the device's map, so its
+ * error counts as a write error and free_trim() latches it.
  */
-void
+int
 bdev_trim(dev_t dev, daddr_t blkno)
 {
     const struct bdevsw *driver = &bdevsw[major(dev)];
 
-    if (driver->d_flags & D_TRIM)
-        (void)(*driver->d_ioctl)(dev, DIOCTRIM, (caddr_t)&blkno, 0);
+    if ((driver->d_flags & D_TRIM) == 0)
+        return (0);
+    return ((*driver->d_ioctl)(dev, DIOCTRIM, (caddr_t)&blkno, 0));
 }
 #endif
 

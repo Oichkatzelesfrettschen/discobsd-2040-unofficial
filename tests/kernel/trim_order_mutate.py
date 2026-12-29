@@ -44,6 +44,7 @@ import itrunc_order_mutate
 
 INODE_FIRST = "inode_write >= 0 && inode_write < first_trim"
 CUT = "check_every_cut(ino) < 0"
+TRIM = "mp->m_write_error = bdev_trim(INODE_DEVICE(ip), FSBTODB(fs, bno));"
 CALL = "#ifdef TRIM_ON_FREE\n    free_trim(ip, fs, bno);\n#endif\n"
 PUSH = (
     "    fs->fs_free[fs->fs_nfree++] = bno;\n    fs->fs_tfree++;\n"
@@ -78,12 +79,16 @@ MUTATIONS = {
     # free() skips the trim: freed blocks stay mapped.
     "trim-skipped": (
         "sys/kern/ufs_alloc.c",
-        [(
-            "        bdev_trim(INODE_DEVICE(ip), FSBTODB(fs, bno));\n",
-            "        (void)bno;\n",
-        )],
+        [(TRIM, "(void)bno;")],
         "trim >= 0",
         "live_end == live_start",
+    ),
+    # free_trim() drops the driver's error, so the next free trims again.
+    "trim-error-dropped": (
+        "sys/kern/ufs_alloc.c",
+        [(TRIM, TRIM.replace("mp->m_write_error =", "(void)"))],
+        "mount[0].m_write_error == EIO",
+        "count_requests(REQ_TRIM) == 1",
     ),
     # fl_trim() answers success and leaves the sector in the Dhara map.
     "map-trim-skipped": (

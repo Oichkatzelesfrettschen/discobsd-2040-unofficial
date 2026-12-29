@@ -756,6 +756,47 @@ test_trim(void)
 }
 
 /*
+ * A partition's block numbers start at its offset. The trim of block inside
+ * of a partition that starts at block start drops device block
+ * start + inside and leaves device block inside alone.
+ */
+static void
+test_trim_partition(void)
+{
+	const char *t = "trim-partition";
+	const dev_t dev = makedev(0, 1);
+	const daddr_t start = 32, size = 16, inside = 5;
+	u_char table[DEV_BSIZE];
+	struct diskpart part;
+	daddr_t blkno = inside;
+
+	fresh_chip(t);
+	memset(&part, 0, sizeof(part));
+	part.dp_type = PTYPE_BSDFFS;
+	part.dp_offset = (u_int)start * 2;
+	part.dp_nsectors = (u_int)size * 2;
+	memset(table, 0, sizeof(table));
+	memcpy(table + FL_MBR_TAIL_OFFSET, &part, sizeof(part));
+	table[510] = MBR_MAGIC & 0xff;
+	table[511] = MBR_MAGIC >> 8;
+	expect(transfer(ROOT_DEV, 0, 0, table) == 0, t, "partition table");
+	write_block(t, inside, 5);
+	write_block(t, start + inside, 5);
+	expect(checkpoint() == 0, t, "checkpoint");
+	power_cycle(t);
+	expect(flopen(dev, 0, 0) == 0, t, "open the partition");
+	expect(flioctl(dev, DIOCTRIM, (caddr_t)&blkno, 0) == 0, t, "trim");
+	expect(block_is(start + inside, 0), t,
+	    "the trim lands at the partition's offset");
+	expect(block_is(inside, 5), t,
+	    "the device block of the same number keeps its data");
+	blkno = size;
+	expect(flioctl(dev, DIOCTRIM, (caddr_t)&blkno, 0) == EINVAL, t,
+	    "a block past the partition's end");
+	expect(model_faults == 0, t, "NOR contract kept");
+}
+
+/*
  * The model must report an erase or a program aimed into the raw swap region
  * as a fault and leave the chip untouched. The swap bytes start as 0xa5, which
  * an erase would clear and a program over unerased cells would also fault.
@@ -849,6 +890,7 @@ main(void)
 	test_wear();
 	test_idle_checkpoint();
 	test_trim();
+	test_trim_partition();
 	test_full_occupancy();
 	if (failures != 0) {
 		printf("flash_checkpoint: %d expectations failed\n", failures);

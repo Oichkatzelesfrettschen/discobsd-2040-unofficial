@@ -204,6 +204,14 @@ build "$work/flash-trim-no-lookup.c" "$work/oracle-trim-no-lookup"
 rejects_first "$work/oracle-trim-no-lookup" \
 	'trim: a trim of an unmapped block programs nothing'
 
+# A trim that drops the partition's offset unmaps another block.
+mutate "$flash" "$work/flash-trim-no-offset.c" \
+	'sector = ((u_int)blkno + (p->dp_offset >> 1)) * per_blk;' \
+	'sector = (u_int)blkno * per_blk;'
+build "$work/flash-trim-no-offset.c" "$work/oracle-trim-no-offset"
+rejects_first "$work/oracle-trim-no-offset" \
+	"trim-partition: the trim lands at the partition's offset"
+
 # The NOR model refuses an erase or a program in the swap region. Comparing
 # the offset after the subtraction, which wraps past the end of the root
 # region, admits one; the model-range scenario must catch it for each entry.
@@ -225,5 +233,5 @@ rejects "$work/oracle-model-program" model-range
 
 echo "flash_checkpoint: PASS (reset, checkpoint, group fill, corrupt checkpoint, flush without" \
 	"a write, wear bound, idle checkpoint, trim; per-request, missing-ioctl," \
-	"no-op checkpoint, ignored corruption, read-only-opener, any-close, unrecorded-writer, user-trim, trim-lookup and swap-range model mutations" \
+	"no-op checkpoint, ignored corruption, read-only-opener, any-close, unrecorded-writer, user-trim, trim-lookup, trim-offset and swap-range model mutations" \
 	"rejected)"

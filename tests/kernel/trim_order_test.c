@@ -610,7 +610,7 @@ walk_free_chain(void)
 static void
 test_chain(void)
 {
-	struct inode *ip;
+	struct inode *ip, *root;
 	unsigned broken;
 
 	fresh(0);
@@ -630,14 +630,19 @@ test_chain(void)
 	if (hk_failures != broken)
 		return;			/* balloc() would read a broken chain. */
 	/* balloc() reads the chain: allocate everything the list holds. */
+	root = iget(DEV, fs, ROOTINO);
+	HK_CHECK(root != NULL);
+	if (root == NULL)
+		return;
 	while (fs->fs_tfree > 0 && fs->fs_nfree > 0) {
-		struct buf *bp = balloc(ip, 0);
+		struct buf *bp = balloc(root, 0);
 
 		if (bp == NULL)
 			break;
 		brelse(bp);
 	}
 	HK_CHECK(u.u_error == 0);
+	iput(root);
 }
 
 /*

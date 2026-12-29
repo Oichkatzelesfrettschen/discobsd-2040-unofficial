@@ -10,15 +10,18 @@ counters of the measured Pico, reconciled into the trim design of this port.
 The ordering result stands: a discard is safe only after the write that
 removes the block's last reference, and on Dhara that reduces to the order
 of two calls. The design below was built with a reset test at every request
-boundary and passed it. It is not merged, because it costs wear on this
+boundary and passed it. It is on `main` by the owner's ruling of 2026-12-29,
+as `options TRIM_ON_FREE` in the flash-root kernels, and `check-trim-order`
+runs that reset test. It costs wear on this
 medium: a trim runs Dhara's collector as a write does and the free list
 hands the block out again at once, so eight compiles on the measured Pico
 erased 1,592 root sectors with trim at free against 1,374 without
 (`trim-cost-model.md`). `archive/rp2040-free-list-sweep` contains the exact
 trim-at-free tip `2d154315`. The ordering is
 the prerequisite for an erase or discard at free on an SD card
-(`log-structured-store-scope.md`), where the 2.11BSD order this tree
-inherited would let a reset leave a file naming erased blocks.
+(`log-structured-store-scope.md`), where the 2.11BSD order would let a reset
+leave a file naming erased blocks. `itrunc()` writes the inode before it
+frees a block.
 
 ## Evidence base
 
@@ -161,12 +164,12 @@ erases 346, and takes 12.4 seconds where it took 25. The saving is gone by
 the second compile because a block the file system has written once stays
 live in the map after the file is deleted. A trim returns the live share to
 where the image starts, at the collector cost the Outcome section states;
-the merged change instead starts collection by the live sector count
+a second change on `main` starts collection by the live sector count
 (`sys/arch/rp2040/doc/research/dhara-gc-trigger.md`).
 
 ## Open
 
 - Erases per physical sector for swap.
-- The inode-before-free order as its own change, ahead of any SD erase.
+- Trim at free on a board under the present collector trigger.
 - The excess of the model over the cleaner's bound at live shares of 0.9
   and above.

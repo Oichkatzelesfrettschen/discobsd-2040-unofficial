@@ -114,7 +114,7 @@ check-opendir-mutants: ${OPENDIR_MUTANT_BINS} check_opendir_mutants.sh
 dirent_contract_test: dirent_contract_test.c ${HOST_OBJS}
 	${HOSTCC} ${HOST_CFLAGS} -o $@ dirent_contract_test.c ${HOST_OBJS}
 
-# The client includes <dirent.h> and nothing else, and links against the tree's
+# The client includes only <dirent.h>, and links against the tree's
 # stream functions in every width the contract test runs.
 dirent_client.o: dirent_client.c ${TOPSRC}/include/dirent.h
 	${HOSTCC} ${HOST_CFLAGS} -c -o $@ dirent_client.c

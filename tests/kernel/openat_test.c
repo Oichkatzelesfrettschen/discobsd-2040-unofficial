@@ -713,7 +713,8 @@ static int directory_entry_calls;
 static int directory_entry_error;
 static int regular_creation_calls;
 static int regular_creation_error;
-static int dupfdopen_succeeds;
+static int dupfd_node;
+static int dupfdopen_result;
 
 extern void kernel_open(void);
 extern void kernel_openat(void);
@@ -950,10 +951,11 @@ dupfdopen(int allocated, int source, int mode, int error)
 {
     (void)source;
     (void)mode;
-    if (dupfdopen_succeeds) {
+    if (dupfd_node) {
         /* The production ENODEV case copies the source's flags. */
-        u.u_pofile[allocated] = 0;
-        return 0;
+        if (dupfdopen_result == 0)
+            u.u_pofile[allocated] = 0;
+        return dupfdopen_result;
     }
     return error;
 }
@@ -1007,7 +1009,7 @@ openi(struct inode *inode, int mode)
     open_inode_calls++;
     open_inode_mode = mode;
     /* fdopen() names the descriptor to duplicate. */
-    if (dupfdopen_succeeds)
+    if (dupfd_node)
         u.u_dupfd = 0;
     return open_inode_error;
 }
@@ -1067,7 +1069,8 @@ reset_open_fixture(void)
     directory_entry_error = 0;
     regular_creation_calls = 0;
     regular_creation_error = 0;
-    dupfdopen_succeeds = 0;
+    dupfd_node = 0;
+    dupfdopen_result = 0;
     lock_calls = 0;
     unlock_calls = 0;
     access_calls = 0;
@@ -1215,9 +1218,30 @@ close_on_exec_marks_only_the_descriptor(void)
     /* open() of a /dev/fd node, which dupfdopen() completes. */
     reset_open_fixture();
     open_inode_error = ENODEV;
-    dupfdopen_succeeds = 1;
+    dupfd_node = 1;
     call_open(relative, O_RDONLY | O_CLOEXEC, 0);
     HK_CHECK(u.u_error == 0 && u.u_pofile[3] == UF_EXCLOSE);
+}
+
+static void
+failed_descriptor_duplication_releases_the_slot(void)
+{
+    /* dupfdopen() refuses a closed source and a wider access mode. */
+    static const int refusals[] = { EBADF, EACCES };
+    char relative[] = "leaf";
+    size_t index;
+
+    for (index = 0; index < sizeof(refusals) / sizeof(refusals[0]);
+        index++) {
+        reset_open_fixture();
+        open_inode_error = ENODEV;
+        dupfd_node = 1;
+        dupfdopen_result = refusals[index];
+        call_open(relative, O_RDONLY | O_CLOEXEC, 0);
+        HK_CHECK(u.u_error == refusals[index]);
+        HK_CHECK(u.u_ofile[3] == NULL && allocated_file.f_count == 0);
+        HK_CHECK(u.u_pofile[3] == 0);
+    }
 }
 
 static void
@@ -1544,6 +1568,7 @@ main(void)
     rooted_exclusive_create_owns_the_new_inode_until_open();
     rooted_mkdir_initializes_and_publishes_under_serialization();
     close_on_exec_marks_only_the_descriptor();
+    failed_descriptor_duplication_releases_the_slot();
     return hk_verdict("directory-relative open contract");
 }
 

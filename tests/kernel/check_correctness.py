@@ -933,6 +933,13 @@ def main():
             True,
         ),
         (
+            "open-reports-failed-duplication-as-success",
+            "openat-ilp32",
+            {"ufs_syscalls.c": ("flags,error)) == 0) {", "flags,error) == 0)) {\n"
+                                "            error = 0;")},
+            True,
+        ),
+        (
             "dupfd-cloexec-drops-flag",
             "descriptor",
             {"kern_descrip.c": ("== F_DUPFD_CLOEXEC ? UF_EXCLOSE : 0",
@@ -979,6 +986,8 @@ def main():
                 "open-keeps-close-on-exec-in-f-flag":
                     "allocated_file.f_flag == FREAD",
                 "open-identity-refuses-close-on-exec": "u.u_error != EINVAL",
+                "open-reports-failed-duplication-as-success":
+                    "u.u_error == refusals[index]",
                 "dupfd-cloexec-drops-flag": "u.u_pofile[copy] == UF_EXCLOSE",
                 "dupfd-cloexec-marks-the-original": "u.u_pofile[FD] == 0",
             }.get(label)

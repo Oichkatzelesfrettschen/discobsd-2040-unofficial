@@ -161,9 +161,8 @@ copen(int dirfd, int mode, int cmode, caddr_t fname, int namei_policy)
         fp->f_count = 0;
         if ((error == ENODEV || error == ENXIO) &&
             u.u_dupfd >= 0 &&
-            (error = dupfdopen(indx,u.u_dupfd,flags,error) == 0)) {
+            (error = dupfdopen(indx,u.u_dupfd,flags,error)) == 0) {
             u.u_rval = indx;
-            error = 0;
             goto publish;
         }
         u.u_ofile[indx] = NULL;

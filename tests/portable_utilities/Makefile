@@ -1,7 +1,7 @@
 HOSTCC?= cc
 CFLAGS= -std=gnu17 -Wall -Wextra -Werror
 PROGRAMS= getopt_host yes_host strings_host users_host yes_error_test \
-	chown_host rm_host fixture_writer strings_stream_test strings_output_error_test
+	chown_host rm_host mv_host fixture_writer strings_stream_test strings_output_error_test
 
 check: ${PROGRAMS}
 	sh ./check.sh
@@ -49,6 +49,9 @@ chown_host: ../../sbin/chown/chown.c
 
 rm_host: ../../bin/rm/rm.c
 	${HOSTCC} ${LEGACY_CFLAGS} -o $@ ../../bin/rm/rm.c
+
+mv_host: ../../bin/mv/mv.c
+	${HOSTCC} ${LEGACY_CFLAGS} -DMAXBSIZE=1024 -o $@ ../../bin/mv/mv.c
 
 yes_error.o: ../../usr.bin/yes/yes.c
 	${HOSTCC} ${CFLAGS} -Dmain=discobsd_yes_main -Dwrite=test_write \

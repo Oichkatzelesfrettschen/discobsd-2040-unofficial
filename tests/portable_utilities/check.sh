@@ -174,6 +174,18 @@ expect_owner "$user_name" "$first_group"
 if "$programs/rm_host" --x </dev/null 2>/dev/null; then
 	fail "rm accepts an unknown -- option"
 fi
+
+: >./-source
+"$programs/mv_host" -- -source -moved </dev/null || fail "mv rejects --"
+[ -f ./-moved ] && [ ! -e ./-source ] || fail "mv -- did not move"
+: >./--
+"$programs/mv_host" -f -- -- renamed </dev/null || fail "mv rejects a second --"
+[ -f renamed ] || fail "mv -- took a later -- as an option"
+"$programs/mv_host" - -moved -again </dev/null || fail "mv rejects a lone -"
+[ -f ./-again ] || fail "mv - no longer ends the options"
+if "$programs/mv_host" --x renamed other </dev/null 2>/dev/null; then
+	fail "mv accepts an unknown -- option"
+fi
 cd "$programs"
 
 echo "portable utility tests passed"

@@ -3900,6 +3900,11 @@ fixture injects initialization failures in direct blocks, top-level indirect
 blocks, nested indirect blocks and indirect data blocks. It checks that failed
 allocations are reclaimed before pointer publication, busy parents are released,
 original errors survive cleanup and earlier valid ancestors remain intact.
+It also sets the data area to `[fs_isize, fs_fsize)` and checks that a
+pointer into the superblock, the i-list or past the volume returns `EIO`
+without allocating or changing the i-list block, while both ends of the data
+area and a hole keep working; the `block-pointer-unchecked` mutant must fail
+there first.
 The fixture uses NSHIFT for depth boundaries and only index zero; its native
 daddr_t width is not evidence about the target's on-disk encoding.
 A separate interval-timer fixture (`tests/kernel/itimer_test.c`) drives the

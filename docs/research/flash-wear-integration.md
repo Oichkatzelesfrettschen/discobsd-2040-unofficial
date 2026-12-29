@@ -75,7 +75,7 @@ from the timestamps and the branch's content, not a recorded fact.
 | --- | ---: | --- |
 | `tests/kernel/trim_dhara.c`, `trim_dhara.h` | 359 | Device model of the driver; `tests/kernel/trim_flash.c` on main runs the production driver text in its place |
 | `tests/kernel/trim_cost.c` | 236 | Links the cost arms A to C, which gate nothing |
-| `bdev_trim` and `fl_trim` stubs in `balloc_test.c`, `ialloc_test.c`, `v7_format_test.c`, `ufs_disk_test.c` | 26 | Those gates build without `TRIM_ON_FREE` and need no stub |
+| `bdev_trim` and `fl_trim` stubs in `balloc_test.c`, `ialloc_test.c`, `v7_format_test.c`, `ufs_disk_test.c` | 26 | Those gates build without `TRIM_ON_FREE` and link without a stub |
 | `tests/rp2040/dhara_trigger/run.sh` and the `stock`, `fixed:N` and `prop:D` trigger selection of `trigger_model.c` | 58 and 55 | The measurement main's note cites as archived; main's `check.sh` gates the shipped trigger with its own model |
 
 Each runs at its own tip on `archive/rp2040-free-list-sweep`, as

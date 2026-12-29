@@ -45,7 +45,7 @@ has not been measured on a board.
 
 - `log-structured-store-scope.md`: an F2FS-inspired store for the NOR root
   and an SPI SD card, scoped and not built; SPI mode offers no discard,
-  so the PicoCalc card takes no trim.
+  so a trim cannot reach the PicoCalc card.
 - `trim-survey/`: the survey reports and board captures behind the rows
   above.
 

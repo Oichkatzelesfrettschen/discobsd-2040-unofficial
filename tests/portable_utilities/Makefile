@@ -39,12 +39,14 @@ users_host: ../../usr.bin/users/users.c
 	${HOSTCC} ${CFLAGS} ${UTMP_CFLAGS} -o $@ ../../usr.bin/users/users.c
 
 # chown, rm and mv keep K&R definitions, so their host builds stop short of
-# -Werror. The POSIX feature level hides the Darwin isnumber() that chown.c
-# defines for itself; index() then needs its strchr() spelling.
-LEGACY_CFLAGS= -std=gnu17 -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L -w
+# -Werror. chown.c defines its own isnumber(), a name a host <ctype.h> can
+# also declare, so its build asks for the POSIX feature level and spells
+# index() as strchr().
+LEGACY_CFLAGS= -std=gnu17 -w
+CHOWN_CFLAGS= ${LEGACY_CFLAGS} -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L
 
 chown_host: ../../sbin/chown/chown.c
-	${HOSTCC} ${LEGACY_CFLAGS} -include string.h -Dindex=strchr \
+	${HOSTCC} ${CHOWN_CFLAGS} -include string.h -Dindex=strchr \
 	    -o $@ ../../sbin/chown/chown.c
 
 rm_host: ../../bin/rm/rm.c

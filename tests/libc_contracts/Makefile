@@ -66,7 +66,7 @@ check-host: check-err ${PROG} header_contract.o check-ctime check-zone check-std
 	check-qsort-context check-dbm-open check-absolute-value check-byte-search \
 	check-integer-division check-c17-locale check-c17-strtof check-c17-time \
 	check-c17-math check-c17-wide \
-	check-character-io
+	check-character-io check-asprintf
 	${TEST_EXECUTION} run libc.base.native -- ./${PROG}
 
 ARRAY_MEMORY_CFLAGS= -std=c17 -Wall -Wextra -Werror
@@ -2441,3 +2441,32 @@ check-err:
 	HOST_CC=${HOSTCC:Q} ${PYTHON} err_test.py
 
 .PHONY: check-err
+
+# asprintf contract: the four tree objects are built per file under db_ names
+# so they link beside the host libc. The shim supplies the malloc failure.
+ASPRINTF_DIR=	../../lib/libc/stdio
+ASPRINTF_CFLAGS=	-std=c99 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L
+
+asprintf_alloc_shim.o: asprintf_alloc_shim.c
+	${HOSTCC} ${ASPRINTF_CFLAGS} -c -o $@ asprintf_alloc_shim.c
+
+asprintf_vasprintf.o: ${ASPRINTF_DIR}/vasprintf.c
+	${HOSTCC} ${ASPRINTF_CFLAGS} -include asprintf_proto.h -Dmalloc=shim_malloc -Dvasprintf=db_vasprintf -c -o $@ ${ASPRINTF_DIR}/vasprintf.c
+
+asprintf_asprintf.o: ${ASPRINTF_DIR}/asprintf.c
+	${HOSTCC} ${ASPRINTF_CFLAGS} -include asprintf_proto.h -Dvasprintf=db_vasprintf -Dasprintf=db_asprintf -c -o $@ ${ASPRINTF_DIR}/asprintf.c
+
+asprintf_vdprintf.o: ${ASPRINTF_DIR}/vdprintf.c
+	${HOSTCC} ${ASPRINTF_CFLAGS} -include asprintf_proto.h -Dvasprintf=db_vasprintf -Dvdprintf=db_vdprintf -c -o $@ ${ASPRINTF_DIR}/vdprintf.c
+
+asprintf_dprintf.o: ${ASPRINTF_DIR}/dprintf.c
+	${HOSTCC} ${ASPRINTF_CFLAGS} -include asprintf_proto.h -Dvdprintf=db_vdprintf -Ddprintf=db_dprintf -c -o $@ ${ASPRINTF_DIR}/dprintf.c
+
+ASPRINTF_OBJS=	asprintf_alloc_shim.o asprintf_vasprintf.o asprintf_asprintf.o \
+		asprintf_vdprintf.o asprintf_dprintf.o
+
+asprintf_contract_test: asprintf_contract_test.c ${ASPRINTF_OBJS}
+	${HOSTCC} ${ASPRINTF_CFLAGS} -o $@ asprintf_contract_test.c ${ASPRINTF_OBJS}
+
+check-asprintf: asprintf_contract_test
+	${TEST_EXECUTION} run libc.asprintf.native -- ./asprintf_contract_test

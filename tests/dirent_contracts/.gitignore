@@ -23,3 +23,6 @@ getwd_lifetime_test_san
 getwd_lifetime_mutant
 getwd_lifetime_mutant.c
 getwd_lifetime_mutant.log
+dirent_header_control/
+dirent_header_mutant/
+dirent_header_mutant.stamp

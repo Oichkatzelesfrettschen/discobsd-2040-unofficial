@@ -809,6 +809,7 @@ file /usr/include/arpa/inet.h
 file /usr/include/assert.h
 file /usr/include/ctype.h
 file /usr/include/curses.h
+file /usr/include/dirent.h
 file /usr/include/fcntl.h
 file /usr/include/float.h
 file /usr/include/fstab.h

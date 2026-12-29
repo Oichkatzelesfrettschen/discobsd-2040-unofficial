@@ -50,7 +50,7 @@ build()
 		fail "extraction from $1"
 	${CC:-cc} -std=c17 -O1 -g -Wall -Wextra -Werror -Wpedantic \
 	    -Wstrict-prototypes -Wold-style-definition \
-	    -fsanitize=address,undefined \
+	    -fsanitize=address,undefined -DTRIM_ON_FREE \
 	    -DFLASH_CHECKPOINT_DRIVER="\"$2.driver.c\"" \
 	    -I"$work/shim" -iquote "$topsrc/sys/sys" -I"$topsrc/sys/arch" \
 	    -o "$2" "${3:-$here/flash_checkpoint_test.c}" \
@@ -90,6 +90,16 @@ rejects()
 		grep -q "^FAIL $label:" "$work/mutant.log" ||
 			fail "$binary did not fail $label"
 	done
+}
+
+# rejects_first BINARY "LABEL: WHAT": rejects, and the first expectation the
+# oracle reports is the named one.
+rejects_first()
+{
+	rejects "$1" "${2%%:*}"
+	first=$(sed -n '/^FAIL /{p;q;}' "$work/mutant.log")
+	[ "$first" = "FAIL $2" ] ||
+		fail "$1 failed first at '$first', not at '$2'"
 }
 
 ASAN_OPTIONS=abort_on_error=1:detect_leaks=0
@@ -174,6 +184,26 @@ mutate "$flash" "$work/flash-no-writer.c" \
 build "$work/flash-no-writer.c" "$work/oracle-no-writer"
 rejects "$work/oracle-no-writer" checkpoint-then-reset idle-checkpoint
 
+# A trim that ioctl(2) can reach would let a process unmap live blocks.
+mutate "$flash" "$work/flash-user-trim.c" \
+	'		if (flag != 0)
+			return EPERM;
+' ''
+build "$work/flash-user-trim.c" "$work/oracle-user-trim"
+rejects_first "$work/oracle-user-trim" 'trim: ioctl(2) cannot trim'
+
+# A trim that skips the lookup collects for a sector that is not mapped.
+mutate "$flash" "$work/flash-trim-no-lookup.c" \
+	'		if (dhara_map_find(&flmap, sector + i, &page, &err) < 0) {
+			if (err != DHARA_E_NOT_FOUND)
+				error = EIO;
+		} else if (dhara_map_trim' \
+	'		(void)page;
+		if (dhara_map_trim'
+build "$work/flash-trim-no-lookup.c" "$work/oracle-trim-no-lookup"
+rejects_first "$work/oracle-trim-no-lookup" \
+	'trim: a trim of an unmapped block programs nothing'
+
 # The NOR model refuses an erase or a program in the swap region. Comparing
 # the offset after the subtraction, which wraps past the end of the root
 # region, admits one; the model-range scenario must catch it for each entry.
@@ -194,6 +224,6 @@ build "$flash" "$work/oracle-model-program" "$work/model-program.c"
 rejects "$work/oracle-model-program" model-range
 
 echo "flash_checkpoint: PASS (reset, checkpoint, group fill, corrupt checkpoint, flush without" \
-	"a write, wear bound, idle checkpoint; per-request, missing-ioctl," \
-	"no-op checkpoint, ignored corruption, read-only-opener, any-close, unrecorded-writer and swap-range model mutations" \
+	"a write, wear bound, idle checkpoint, trim; per-request, missing-ioctl," \
+	"no-op checkpoint, ignored corruption, read-only-opener, any-close, unrecorded-writer, user-trim, trim-lookup and swap-range model mutations" \
 	"rejected)"

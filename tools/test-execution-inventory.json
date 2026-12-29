@@ -320,6 +320,16 @@
       "kind": "recursive make"
     },
     {
+      "from": "check-trim-order",
+      "to": "tests/kernel:check-trim-order",
+      "kind": "recursive make"
+    },
+    {
+      "from": "check-ilp32-execution-recipes",
+      "to": "check-trim-order",
+      "kind": "required truncate trim-order variant"
+    },
+    {
       "from": "check-libc-ctime",
       "to": "tests/libc_contracts:check-ctime",
       "kind": "recursive make"
@@ -3318,6 +3328,26 @@
       "recipe": "${TEST_EXECUTION} run kernel.itrunc-order.ilp32 -- ./itrunc_order_test",
       "aliases": [
         "check-kernel-ilp32"
+      ]
+    },
+    {
+      "id": "kernel.trim-order.ilp32",
+      "owner": "firmware/posix-sh",
+      "width": "ilp32",
+      "capability": "compiler and executable runtime at -m32",
+      "directory": "tests/kernel",
+      "makefile": "tests/kernel/Makefile",
+      "target": "check-trim-order",
+      "root_target": "check-trim-order",
+      "program": "trim_order_test",
+      "condition": "ILP32_OK == yes; compiler-probe.sh compiles and executes width assertions",
+      "prerequisites": [
+        "trim_order_test",
+        "trim_order.img"
+      ],
+      "recipe": "${TEST_EXECUTION} run kernel.trim-order.ilp32 -- ./trim_order_test trim_order.img",
+      "aliases": [
+        "check-trim-order"
       ]
     },
     {

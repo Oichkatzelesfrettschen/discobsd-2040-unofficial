@@ -2113,6 +2113,131 @@ check-itrunc-order-mutants: \
 		echo "PASS itrunc order $$mutation rejected"; \
 	done
 
+# The order in which a truncate releases and trims blocks, against the flash
+# root's reset semantics: the production ufs_inode.c, ufs_alloc.c, ufs_bmap.c,
+# ufs_bio.c, ufs_subr.c and ufs_syscalls2.c at the target's width in the PICO
+# configuration, over the production flash driver text and the vendored Dhara
+# map (trim_flash.c), on an image the tree's fsutil makes. trim_order_test.c
+# states the claims. FSUTIL names the fsutil binary; the root Makefile's
+# check-trim-order passes it.
+FSUTIL?=
+TRIM_ORDER_SOURCES=	ufs_bio ufs_inode ufs_alloc ufs_bmap ufs_subr ufs_syscalls2
+TRIM_ORDER_DEFS=	${IALLOC_PICO_DEFS} -DTRIM_ON_FREE -Dfree=ufs_free \
+			-include ${.CURDIR}/ufs_disk_checkpoint.h
+TRIM_ORDER_CFLAGS=	-ffunction-sections -fdata-sections ${TRIM_ORDER_DEFS}
+TRIM_ORDER_OBJECTS=	${TRIM_ORDER_SOURCES:@s@trim_order_${s}.o@}
+TRIM_FLASH_MODEL=	${TOPSRC}/tests/rp2040/flash_checkpoint
+TRIM_FLASH_SRC=		${TOPSRC}/sys/arch/rp2040/dev/flash.c
+TRIM_FLASH_DHARA=	${TOPSRC}/sys/arch/rp2040/dhara
+TRIM_FLASH_SHIM=	trim_flash_shim/sys
+TRIM_FLASH_CFLAGS=	-std=c17 -O1 -g -Wall -Wextra -Werror ${ILP32} \
+			-DTRIM_ON_FREE -Itrim_flash_shim \
+			-iquote ${TRIM_FLASH_MODEL} -iquote ${TOPSRC}/sys/sys \
+			-I${TOPSRC}/sys/arch
+TRIM_DHARA_OBJECTS=	trim_dhara_error.o trim_dhara_journal.o trim_dhara_map.o
+TRIM_ORDER_LINK=	${TRIM_DHARA_OBJECTS} hostkern_kern.c hostkern32.o
+TRIM_ORDER_KERNEL_MUTANTS=	inode-after-frees ufs_inode \
+				inode-write-delayed ufs_inode \
+				trim-after-chain ufs_alloc trim-skipped ufs_alloc
+TRIM_ORDER_MUTANTS=	inode-after-frees inode-write-delayed \
+			trim-after-chain trim-skipped map-trim-skipped
+
+.for source in ${TRIM_ORDER_SOURCES}
+trim_order_${source}.o: ${TOPSRC}/sys/kern/${source}.c ${MACHINE_STAMP}
+	${HOST_CC} ${KERN_CFLAGS} ${TRIM_ORDER_CFLAGS} ${ILP32} -c -o $@ \
+	    ${TOPSRC}/sys/kern/${source}.c
+.endfor
+
+# The driver model takes the C library's <stdint.h> for the kernel's
+# <sys/stdint.h> and the ioctl command encoding alone for <sys/ioctl.h>, as
+# tests/rp2040/flash_checkpoint/check.sh arranges for its own build.
+${TRIM_FLASH_SHIM}/ioctl.h: Makefile
+	mkdir -p ${TRIM_FLASH_SHIM}
+	echo '#include <stdint.h>' >${TRIM_FLASH_SHIM}/stdint.h
+	{ echo '#define _IOC_(d, g, n, t) ((d) | ((sizeof(t) & 0xffffu) << 16) | ((g) << 8) | (n))'; \
+	  echo '#define _IO(g, n) (0x20000000u | ((g) << 8) | (n))'; \
+	  echo '#define _IOR(g, n, t) _IOC_(0x40000000u, g, n, t)'; \
+	  echo '#define _IOW(g, n, t) _IOC_(0x80000000u, g, n, t)'; } >$@
+
+trim_flash_driver.c: ${TRIM_FLASH_MODEL}/extract.py ${TRIM_FLASH_SRC}
+	${PYTHON} ${TRIM_FLASH_MODEL}/extract.py --source ${TRIM_FLASH_SRC} \
+	    --output $@
+
+trim_flash.o: trim_flash.c trim_flash.h trim_flash_driver.c \
+    ${TRIM_FLASH_MODEL}/flash_checkpoint_test.c ${TRIM_FLASH_SHIM}/ioctl.h
+	${HOST_CC} ${TRIM_FLASH_CFLAGS} \
+	    -DFLASH_CHECKPOINT_DRIVER='"${.OBJDIR}/trim_flash_driver.c"' \
+	    -c -o $@ trim_flash.c
+
+.for part in error journal map
+trim_dhara_${part}.o: ${TRIM_FLASH_DHARA}/${part}.c
+	${HOST_CC} ${TRIM_FLASH_CFLAGS} -c -o $@ ${TRIM_FLASH_DHARA}/${part}.c
+.endfor
+
+trim_order_test: trim_order_test.c trim_flash.h trim_flash.o \
+    ${TRIM_ORDER_OBJECTS} ${TRIM_ORDER_LINK} hostkern.h ${MACHINE_STAMP}
+	${HOST_CC} ${GATE_CFLAGS} ${TRIM_ORDER_DEFS} ${ILP32} -Wl,--gc-sections \
+	    -o $@ trim_order_test.c ${TRIM_ORDER_OBJECTS} trim_flash.o \
+	    ${TRIM_ORDER_LINK}
+
+trim_order.img: Makefile
+	@[ -n "${FSUTIL}" ] || { echo "FSUTIL is not set" >&2; exit 2; }
+	rm -f $@
+	FSUTIL_CLOCK=1700000000 ${FSUTIL} --new --size=988 $@ >/dev/null
+
+# Each mutant replaces one object of one build of the gate.
+.for mutation source in ${TRIM_ORDER_KERNEL_MUTANTS}
+trim_order_${mutation}.mutant.c: trim_order_mutate.py itrunc_order_mutate.py \
+    ${TOPSRC}/sys/kern/${source}.c
+	${PYTHON} trim_order_mutate.py --root ${TOPSRC} --mutation ${mutation} \
+	    --output $@
+
+trim_order_${mutation}.mutant.test: trim_order_${mutation}.mutant.c \
+    trim_order_test.c trim_flash.h trim_flash.o ${TRIM_ORDER_OBJECTS} \
+    ${TRIM_ORDER_LINK} hostkern.h ${MACHINE_STAMP}
+	${HOST_CC} ${KERN_CFLAGS} ${TRIM_ORDER_CFLAGS} ${ILP32} -c -o \
+	    trim_order_${mutation}.mutant.o trim_order_${mutation}.mutant.c
+	${HOST_CC} ${GATE_CFLAGS} ${TRIM_ORDER_DEFS} ${ILP32} -Wl,--gc-sections \
+	    -o $@ trim_order_test.c trim_order_${mutation}.mutant.o \
+	    ${TRIM_ORDER_OBJECTS:Ntrim_order_${source}.o} trim_flash.o \
+	    ${TRIM_ORDER_LINK}
+.endfor
+
+trim_order_map-trim-skipped.mutant.test: trim_order_mutate.py \
+    itrunc_order_mutate.py ${TRIM_FLASH_SRC} trim_order_test.c \
+    trim_flash.c trim_flash.o ${TRIM_ORDER_OBJECTS} ${TRIM_ORDER_LINK} \
+    hostkern.h ${MACHINE_STAMP}
+	${PYTHON} trim_order_mutate.py --root ${TOPSRC} \
+	    --mutation map-trim-skipped --output trim_order_map-trim-skipped.mutant.c
+	${PYTHON} ${TRIM_FLASH_MODEL}/extract.py \
+	    --source trim_order_map-trim-skipped.mutant.c \
+	    --output trim_order_map-trim-skipped.mutant.driver.c
+	${HOST_CC} ${TRIM_FLASH_CFLAGS} -c -o trim_order_map-trim-skipped.mutant.o \
+	    -DFLASH_CHECKPOINT_DRIVER='"${.OBJDIR}/trim_order_map-trim-skipped.mutant.driver.c"' \
+	    trim_flash.c
+	${HOST_CC} ${GATE_CFLAGS} ${TRIM_ORDER_DEFS} ${ILP32} -Wl,--gc-sections \
+	    -o $@ trim_order_test.c ${TRIM_ORDER_OBJECTS} \
+	    trim_order_map-trim-skipped.mutant.o ${TRIM_ORDER_LINK}
+
+.if ${ILP32_OK} == "yes"
+check-trim-order: trim_order_test trim_order.img \
+    ${TRIM_ORDER_MUTANTS:@m@trim_order_${m}.mutant.test@}
+	${TEST_EXECUTION} run kernel.trim-order.ilp32 -- ./trim_order_test trim_order.img
+	@set -eu; for mutation in ${TRIM_ORDER_MUTANTS}; do \
+		output=trim_order_$$mutation.mutant.out; \
+		if ./trim_order_$$mutation.mutant.test trim_order.img \
+		    >$$output 2>&1; then status=0; else status=$$?; fi; \
+		${PYTHON} trim_order_mutate.py --mutation $$mutation \
+		    --status $$status --judge $$output || \
+		    { cat $$output >&2; exit 1; }; \
+	done
+.else
+check-trim-order:
+	${TEST_EXECUTION} skip kernel.trim-order.ilp32 "check-trim-order: ${HOST_CC} cannot compile and execute ILP32 binaries"
+.endif
+
+.PHONY: check-trim-order
+
 ufs_explicit_time_test: ufs_explicit_time_test.c ${UFS_EXPLICIT_TIME_SRC} \
     ufs_explicit_time_cred.o hostkern32.o hostkern.h ${MACHINE_STAMP}
 	${HOST_CC} ${KERN_CFLAGS} ${UFS_EXPLICIT_TIME_DEFS} ${ILP32} \
@@ -4120,6 +4245,12 @@ clean:
 	rm -f itrunc_order_kernel.o itrunc_order_test itrunc_order_*.mutant.c \
 	    itrunc_order_*.mutant.o itrunc_order_*.mutant.test \
 	    itrunc_order_*.mutant.out
+	rm -f trim_order_test trim_order.img trim_order_*.o trim_order_*.mutant.* \
+	    trim_flash.o trim_flash_driver.c trim_dhara_*.o \
+	    ${TRIM_FLASH_SHIM}/ioctl.h ${TRIM_FLASH_SHIM}/stdint.h
+	@for directory in trim_flash_shim/sys trim_flash_shim; do \
+		if [ -d $$directory ]; then rmdir $$directory; fi; \
+	done
 	rm -f ufs_explicit_time_kernel.o ufs_explicit_time_bad_kernel.o \
 	    ufs_explicit_time_signed_bad_kernel.o ufs_explicit_time_cred.o
 	rm -f ufs_explicit_time_test ufs_explicit_time_bad \

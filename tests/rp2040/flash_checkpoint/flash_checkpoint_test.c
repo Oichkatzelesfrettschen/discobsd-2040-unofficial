@@ -687,6 +687,74 @@ test_idle_checkpoint(void)
 	expect(model_faults == 0, t, "NOR contract kept");
 }
 
+/* The kernel's trim request, as bdev_trim() issues it with flag 0. */
+static int
+trim(daddr_t blkno, int flag)
+{
+	return flioctl(ROOT_DEV, DIOCTRIM, (caddr_t)&blkno, flag);
+}
+
+/*
+ * DIOCTRIM unmaps a block through dhara_map_trim(), in request order with
+ * the writes around it: a reset undoes a trim the last checkpoint does not
+ * cover, and a checkpointed one reads 0xff after it. ioctl(2), the swap unit
+ * and a block past the partition are refused.
+ */
+static void
+test_trim(void)
+{
+	const char *t = "trim";
+	const daddr_t blkno = 40;
+	daddr_t swap_block = 0, last, b;
+	unsigned long pages, erases;
+	uint32_t live;
+
+	fresh_chip(t);
+	write_block(t, blkno, 1);
+	expect(checkpoint() == 0, t, "checkpoint");
+	live = (uint32_t)dhara_map_size(&flmap);
+	expect(trim(blkno, FREAD | FWRITE) == EPERM, t,
+	    "ioctl(2) cannot trim");
+	expect(block_is(blkno, 1), t, "a refused trim keeps the block");
+	expect(flioctl(SWAP_DEV, DIOCTRIM, (caddr_t)&swap_block, 0) == EINVAL,
+	    t, "the swap unit has no trim");
+	expect(trim(flblocks, 0) == EINVAL, t, "a block past the partition");
+	expect(trim(blkno, 0) == 0, t, "kernel trim");
+	expect(block_is(blkno, 0), t, "a trimmed block reads 0xff");
+	expect((uint32_t)dhara_map_size(&flmap) == live - 1, t,
+	    "the map holds one sector fewer");
+	power_cycle(t);
+	expect(block_is(blkno, 1), t,
+	    "an uncheckpointed trim is undone by a reset");
+	expect(trim(blkno, 0) == 0 && checkpoint() == 0, t,
+	    "trim, checkpoint");
+	power_cycle(t);
+	expect(block_is(blkno, 0), t, "a checkpointed trim survives a reset");
+	write_block(t, blkno, 2);
+	expect(checkpoint() == 0, t, "rewrite");
+	power_cycle(t);
+	expect(block_is(blkno, 2), t,
+	    "a trimmed block written again reads back");
+
+	/*
+	 * At the collector's threshold dhara_map_trim() would collect before it
+	 * looks the sector up. Every sector but the last is written and some
+	 * are rewritten, so the journal holds garbage to collect.
+	 */
+	last = (daddr_t)flblocks - 1;
+	for (b = 0; b < last; b++)
+		write_block(t, b, 3);
+	for (b = 0; b < 60; b++)
+		write_block(t, b, 4);
+	expect(checkpoint() == 0, t, "full checkpoint");
+	pages = program_pages;
+	erases = erase_sectors;
+	expect(trim(last, 0) == 0 && program_pages == pages &&
+	    erase_sectors == erases, t,
+	    "a trim of an unmapped block programs nothing");
+	expect(model_faults == 0, t, "NOR contract kept");
+}
+
 /*
  * The model must report an erase or a program aimed into the raw swap region
  * as a fault and leave the chip untouched. The swap bytes start as 0xa5, which
@@ -780,6 +848,7 @@ main(void)
 	test_flush_without_write();
 	test_wear();
 	test_idle_checkpoint();
+	test_trim();
 	test_full_occupancy();
 	if (failures != 0) {
 		printf("flash_checkpoint: %d expectations failed\n", failures);

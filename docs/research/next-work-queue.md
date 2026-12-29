@@ -23,10 +23,10 @@ build); PICOCALC_SD_DIAG has 6,432 bytes of kernel RAM free
 | ar extract test | usr.bin/as/tests/archive-extract-all.sh extracts into an empty directory, matching the refusal in open_member(); ar.1 states the refusal | 0 |
 | hilite-pty window size | the test child sizes its terminal before exec; a 0.3 s parent delay reproduced the hosted failure text | 0 |
 | termios mutants | tests/libc_termios/mutants.tsv uses POSIX sed forms; 94 outputs byte-identical under GNU, --posix and busybox sed | 0 |
-| FS_BADADDR | a native block pointer outside [fs_isize, fs_fsize) is refused | PICO text +96, PICOCALC_SD_DIAG +80, RAM 0 (first commit) |
-| O_CLOEXEC, F_DUPFD_CLOEXEC | copen() sets UF_EXCLOSE; fcntl duplicates with it | PICO text +40, PICOCALC_SD_DIAG +92, RAM 0 (first commit) |
+| FS_BADADDR | a native block pointer outside [fs_isize, fs_fsize) is refused by bmap(), the link walk of namei and truncation; the read-ahead pointer stays unchecked, since filtering it costs 24 bytes more on PICOCALC_SD_DIAG | PICO text +112, PICOCALC_SD_DIAG +96, RAM 0 |
+| O_CLOEXEC, F_DUPFD_CLOEXEC | copen() sets UF_EXCLOSE, also beside O_IDENTITY; fcntl duplicates with it; a failed /dev/fd duplication now returns its error | PICO text +32, PICOCALC_SD_DIAG +84, RAM 0 |
 | dirent.h | include/dirent.h over sys/dir.h | programs unchanged (ls, cat, msdosfs byte-identical) |
-| chown owner:group; rm and mv "--" | operand forms of POSIX.1 | box packed size 26,689 to 26,688 bytes |
+| chown owner:group; rm and mv "--"; mkdir -m with an octal mode | operand and option forms of POSIX.1; chown refuses an empty owner or group with either separator | box packed size 26,689 to 26,688 bytes before mkdir -m; the mkdir a.out is unmeasured on the target |
 | stdio unlocked names, fseeko, ftello | macros plus one libc member each | cat and echo byte-identical; libc.a +9 members |
 
 ## Queue
@@ -44,18 +44,18 @@ value per byte, then structure.
 | Q06 | Bound the seven clock polls in rp_unreset() and SystemClock_Config() (machdep.c); the failure path needs a design, since the console does not exist yet at that point | +60 to +120 B text (estimate) | check-renode, a host stub | a normal boot reaches the bound |
 | Q07 | Refuse a different SD card at reopen by CID (sdspi.c, sd.c) | +100 to +150 B text, +16 B RAM (filesystem-storage-overhaul.md) | check-picocalc-host | the same card is refused after reinsertion |
 | Q08 | Audit interruptible sleeps taken with an inode locked (device open and close); issue #925 withdrew its two swapped-out-holder cases as unreachable, and this audit is what remains | 0 until a defect is found | check-kernel | every such sleep releases the lock first |
-| Q09 | find: a failed chdir into a child. Source reading gives two different defects (the 2.11BSD note and the present code disagree), so the first step is a contract test that states the present behavior | user text about +10 B | check-find-contracts | the present behavior already matches POSIX |
+| Q09 | find: a host build shows that a start of "/" or a path with a trailing slash fails with "bad status" and exit 0, and that an unreadable directory is skipped without a diagnostic. The gate covers only the bigram and code tables, and the K&R source needs a shim to link on the host, so the first step is that host build | user text small, unmeasured | check-find-contracts | the target binary behaves otherwise than the host build |
 | Q10 | W* macros of sys/wait.h accept an rvalue | 0 | check-public-header-inclusion | an object size changes |
 | Q11 | Monotonic time: sc_msec() returns 0 (rp2040/sysctl.c); add clock_gettime and nanosleep in libc | +30 to +50 B kernel text; 250 to 350 B per program that links them (estimates) | check-libc-sleep, a Renode probe | two reads across sleep 1 differ by other than about 1,000 |
 | Q12 | gmtime_r, localtime_r, asctime_r, ctime_r over __discobsd_offtime() | 20 to 60 B per linked function (estimate) | check-libc-ctime, check-libc-calendar64 | static and _r forms disagree |
-| Q13 | mkdir -m (bin/mkdir/mkdir.c, setmode.c) | box +100 B octal, +1,328 B symbolic (survey) | check-packed-margin | the packed margin is exceeded |
+| Q13 | mkdir: measure the target a.out and box size of the landed octal -m; the symbolic form stays out at +1,328 B (survey) | box about +100 B (survey) | check-packed-margin | the packed margin is exceeded |
 | Q14 | poll() over pselect in libc | 356 B per linked program (measured on a sketch) | check-libc-contracts | a program that omits poll grows |
 | Q15 | strsignal, mkdtemp, dprintf, vdprintf, asprintf, vasprintf | 136 B for the printf three (measured on a sketch) | check-libc-contracts | an unused member links |
 | Q16 | date without the kernel timezone (decision D104) | negative user text (unmeasured) | the date contract gate | output differs for a set TZ |
 | Q17 | Prove core 0 flash-off code stays out of flash: an image walker modeled on tools/verify_rp2040_core1_image.py (issue #765) | 0 | a target beside check-core1-image | a link with a division added passes |
 | Q18 | i86 paced-tick defects, one failing test each (issue #968; about six remain after #973) | user text small | check-i86-host | a listed defect lacks a failing test |
 | Q19 | Cut the i86 mutant stage cost; the Linux host tier limit was raised to 5,400 s as a calibration (#957) | 0 | check-i86-host, check-host-split | a mutant rejection is lost |
-| Q20 | The dupfdopen() precedence defect in copen() is fixed with this integration; the same search over the kernel for an assignment of a comparison result is the follow-up | 0 until a defect is found | check-kernel | the search finds only intended forms |
+| Q20 | A single-line search of 1,114 source files for an assignment of a comparison result found the copen() defect, fixed with this integration, and one dead store in usr.bin/zmodem/sz.c inherited from 2.11BSD; conditions that span lines remain unsearched. sz.c also reports "No ACK on EOT" when the ACK arrives on the last permitted attempt | 0 | a contract test for sz | the multi-line search finds a further defect |
 | Q21 | WFI with PRIMASK set in idle(), then open the mask (the Zephyr cortex_m idle pattern) | about 0 B (reorder within a 52 B symbol) | check-renode | a wakeup is lost under Renode |
 | Q22 | Pend PendSV when a device interrupt makes a process runnable | +16 to +28 B text (estimate) | check-renode-preempt | latency is unchanged |
 | Q23 | Accounting headers with utime32_t (ledger rows P-L083, F07): rewrite on main; the parked branch reverts the 32-bit record decision | 0 kernel | the libc accounting gates | a record changes width |

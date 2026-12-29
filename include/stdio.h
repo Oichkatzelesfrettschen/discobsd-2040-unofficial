@@ -138,6 +138,21 @@ int     rename (const char *, const char *);
 int     getw(FILE *stream);
 int     putw(int w, FILE *stream);
 
+/*
+ * POSIX stream names beyond C17. A process has one thread, so the unlocked
+ * forms are the plain forms and a stream lock is always held by its caller.
+ * off_t is long, the width fseek() and ftell() take.
+ */
+int     getc_unlocked (FILE *);
+int     getchar_unlocked (void);
+int     putc_unlocked (int, FILE *);
+int     putchar_unlocked (int);
+void    flockfile (FILE *);
+int     ftrylockfile (FILE *);
+void    funlockfile (FILE *);
+int     fseeko (FILE *, off_t, int);
+off_t   ftello (FILE *);
+
 size_t  fread (void *, size_t, size_t, FILE *);
 size_t  fwrite (const void *, size_t, size_t, FILE *);
 
@@ -190,6 +205,19 @@ void    perror (const char *);
 
 #define getchar()       getc(stdin)
 #define putchar(x)      putc(x,stdout)
+/*
+ * Each POSIX name is also a member of libc, for a caller that takes its
+ * address; a call through these macros links nothing extra.
+ */
+#define getc_unlocked(p)        getc(p)
+#define getchar_unlocked()      getchar()
+#define putc_unlocked(x, p)     putc(x, p)
+#define putchar_unlocked(x)     putchar(x)
+#define flockfile(p)            ((void)(p))
+#define ftrylockfile(p)         ((void)(p), 0)
+#define funlockfile(p)          ((void)(p))
+#define fseeko(p, off, whence)  fseek(p, off, whence)
+#define ftello(p)               ftell(p)
 #define __sfeof(p)      (((p)->_flag&_IOEOF)!=0)
 #define __sferror(p)    (((p)->_flag&_IOERR)!=0)
 #define __sfileno(p)    ((p)->_file)

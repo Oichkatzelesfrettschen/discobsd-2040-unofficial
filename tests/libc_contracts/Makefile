@@ -2194,7 +2194,8 @@ ANSI_RENAMES=	${ANSI_MACROS} -Dfflush=db_fflush \
 ANSI_CFLAGS=	-std=c17 -pedantic-errors -Wall -Wextra -Werror -nostdinc \
 		-isystem ${TOPSRC}/include
 ANSI_MEMBERS=	flags fopen fdopen freopen filbuf flsbuf fseek ftell rew \
-		setvbuf fgetpos ungetc
+		setvbuf fgetpos ungetc flockfile funlockfile ftrylockfile fseeko ftello \
+	getc_unlocked getchar_unlocked putc_unlocked putchar_unlocked
 ANSI_OBJS=	${ANSI_MEMBERS:C/^/ansi_/:C/$/.o/} ansi_open_shim.o
 ANSI_OBJS32=	${ANSI_MEMBERS:C/^/ansi32_/:C/$/.o/} ansi32_findiop.o \
 		ansi32_open_shim.o

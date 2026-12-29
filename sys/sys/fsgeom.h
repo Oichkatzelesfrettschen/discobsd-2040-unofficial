@@ -245,10 +245,16 @@ int     v7_dirrw (struct inode *ip, struct uio *uio);
 
 /*
  * Nonzero when block pointer bn lies outside the data area [fs_isize,
- * fs_fsize) of either format, the range badblock() applies to a freed
- * block: the superblock, the i-list and addresses past the volume are
- * refused where bmap() and indirtrunc() read them. A zero pointer is a
- * hole, which bmap() tests before this macro.
+ * fs_fsize) of either format, the range badblock() applies: the
+ * superblock, the i-list and addresses past the volume. Zero is outside
+ * it, so a caller tests for a hole first. The refusing paths are:
+ *  - bmap(): a direct pointer, an indirect root and the entry it takes
+ *    from an indirect block fail with EIO;
+ *  - indirtrunc(): the indirect block it is about to read fails with EIO;
+ *  - free(), through badblock(): every block a truncation releases.
+ * The read-ahead pointer bmap() leaves in rablock is not tested: rwip()
+ * passes it to breada(), so a corrupt one can start a read outside the
+ * data area. The bmap() of that logical block then refuses it.
  */
 #define FS_BADADDR(fs, bn)      ((u_long)(bn) < (fs)->fs_isize || \
         (u_long)(bn) >= (fs)->fs_fsize)

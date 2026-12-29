@@ -49,7 +49,7 @@ means no record gives the figure.
 | Lookup before trim (`dhara_map_find()` in `fl_trim()`) | `00f5c04d` | `flash.c`, `tests/kernel/trim_cost.c` | A trim of an unmapped sector programs nothing | +40 B on each kernel | Yes, in `fl_trim()`, held by `check-flash-checkpoint` | Ported with the trim; `trim_cost.c` stays on the archive |
 | Trim cost arms and deferred free-list sweep | `bf1f3981` | `tests/kernel/trim_cost.c`, `Makefile` | Host model: no sweep depth beat leaving freed blocks mapped in W1, W2, W4; W3 breaks even near 2,600 rewrites | None (host only; the sweep was never a kernel change) | Results in `trim-cost-model.md` | Research only; harness stays on the archive |
 | Trim cost record | `1e273f42` | `trim-cost-model.md` | Record | None | Yes, later wording | Superseded by main |
-| Later Dhara collector trigger | `2c35eff2` | `dhara-gc-trigger.md`, `tests/rp2040/dhara_trigger` | Host model: live/5 cut W2 from 6.08 to 4.00 pages per block | Not on the branch (model only) | Yes: live/4 less one checkpoint group in `map.c` `gc_trigger()`, `check-dhara-gc-trigger`; board 1,128 erase sectors over 8 compiles | Superseded by main |
+| Later Dhara collector trigger | `2c35eff2` | `dhara-gc-trigger.md`, `tests/rp2040/dhara_trigger` | Host model: live/5 cut W2 from 6.08 to 4.00 pages per block | Not on the branch (model only) | Yes: live/4 less one checkpoint group in `map.c` `gc_trigger()`, `check-dhara-gc-trigger`; board 1,128 erase sectors over 8 compiles for live/4 alone (`G4.txt`); the shipped form lacks an 8-compile figure | Superseded by main |
 | Trim-on-free section of `STORAGE.md` | `2d154315` | `STORAGE.md`, expectation plan | Record | None | Replaced by `trim-cost-model.md` | Superseded by main |
 | Board image for the trim arm | `e88079e1` | Merge of `rp2040/flash-image-skips-free-blocks` (`b395ff51`, on main) into `2d154315` | Produced the trim arm's measurement | As trim at free | Its second parent is on main | No content of its own: the merge differs from its parents only in the expectation plan's P8a to P8c rows |
 | Erase count per swap sector and swap-outs by command | dirty diff on `fcd49239` | `flash.c`, `sysctl.c`, `vm_swap.c` | 95 of 96 swap sectors erased over 24 compiles, hottest 1.16 to 1.22 times the mean (`sys/arch/rp2040/doc/research/flash-traffic-per-workload.md`) | 848 B bss (GCC 16.2.0, computed from the declarations); text not measured | Patch and captures in `trim-survey/board/swap/spread/` | Measurement probe; superseded by its own recorded result |
@@ -74,18 +74,27 @@ from the timestamps and the branch's content, not a recorded fact.
 | File | Lines at the archive tip | Reason |
 | --- | ---: | --- |
 | `tests/kernel/trim_dhara.c`, `trim_dhara.h` | 359 | Device model of the driver; `tests/kernel/trim_flash.c` on main runs the production driver text in its place |
-| `tests/kernel/trim_cost.c` | 236 | Links the cost arms A to C, which gate nothing |
+| `tests/kernel/trim_cost.c` | 236 | Reports pages, copies and erases for the cost arms A to D(K) and asserts nothing about them |
 | `bdev_trim` and `fl_trim` stubs in `balloc_test.c`, `ialloc_test.c`, `v7_format_test.c`, `ufs_disk_test.c` | 26 | Those gates build without `TRIM_ON_FREE` and link without a stub |
 | `tests/rp2040/dhara_trigger/run.sh` and the `stock`, `fixed:N` and `prop:D` trigger selection of `trigger_model.c` | 58 and 55 | The measurement main's note cites as archived; main's `check.sh` gates the shipped trigger with its own model |
 
 Each runs at its own tip on `archive/rp2040-free-list-sweep`, as
-`unimplemented-storage-work.md` describes. The cost arms measure and gate
-nothing, so they stay on the archive; `TRIM_ON_FREE` and the mutants of
-`check-trim-order` now give a test build on `main` the same arms.
+`unimplemented-storage-work.md` describes. The cost arms measure Dhara pages,
+copies, erases and the live count per workload; they lack an assertion on
+those figures, so they stay on the archive with their harness.
+
+`main` carries two of the arms as kernel sources: B (inode first, without
+trim) is a build without `TRIM_ON_FREE`, and C (trim in `free()`) a build with
+it. The inode order of arm A (inode after the frees) exists on `main` only as
+the `inode-after-frees` mutation of `itrunc_order_mutate.py`. The deferred
+sweep D(K) is on the archive alone.
 
 ## Open decisions
 
-- Trim at free under the present collector trigger: the board figures are
-  1,592 with trim and the earlier trigger, and 1,128 with the present
-  trigger and without trim. The combination has not been measured.
+- Trim at free under the present collector trigger: the board figures over 8
+  compiles are 1,592 with trim and the upstream trigger, and 1,128 without
+  trim under the `capacity - 64 - live/4` trigger. The present trigger
+  subtracts 8 pages more and has been measured without trim only, over 24
+  compiles on the in-memory-streams image (`A-F.txt`). Trim with the present
+  trigger has not been measured.
 - Whether the trim cost arms should run on `main`.

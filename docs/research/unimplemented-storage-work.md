@@ -25,7 +25,7 @@ Four further mechanisms are on `main`, rebuilt on its later sources:
 | Item | Commit | On `main` | Measurement |
 |---|---|---|---|
 | Inode before the frees | 8aa41175 | `itrunc()` in `sys/kern/ufs_inode.c`, landed on its own as 3564fa377; `check-itrunc-order-mutants` | It changes no wear figure in the host model |
-| Trim at free | 8aa41175 | `options TRIM_ON_FREE` in the flash-root kernels; the two SD-root kernels leave it out (`sys/arch/rp2040/doc/STORAGE.md`, "Trim at free") | Bare Pico, November 2026, 8 compiles: 1,592 root erase sectors with trim, 1,374 without, and 1,128 without trim under the collector trigger `main` carries (`trim-cost-model.md`) |
+| Trim at free | 8aa41175 | `options TRIM_ON_FREE` in the flash-root kernels; the two SD-root kernels leave it out (`sys/arch/rp2040/doc/STORAGE.md`, "Trim at free") | Bare Pico, November 2026, 8 compiles: 1,592 root erase sectors with trim, 1,374 without, both under the upstream collector trigger, and 1,128 without trim under `capacity - 64 - live/4`; `main` carries that trigger less 8 pages, without an 8-compile figure (`trim-cost-model.md`) |
 | Lookup before trim | 00f5c04d | `dhara_map_find()` in `fl_trim()`, held by `check-flash-checkpoint` | Removes the cost of trimming unmapped sectors, not the 4.4 pages a mapped trim costs |
 | Reset-cut tests of truncate trims | b28daef4 | `check-trim-order` | Gate |
 

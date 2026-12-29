@@ -68,6 +68,7 @@ Revisions and paths:
 - `map.c` stores the count in the cookie before every push (`map.c:241`, `map.c:253`, `map.c:368`, `map.c:484`).
 - A checkpoint is written whenever a group fills, and `dhara_map_sync()` pads the open group so that it fills (`map.c:510-530`). `DIOCCHECKPOINT` from sync, fsync, update(8) and the last close reaches that padding (`flash.c:769-803`, `STORAGE.md:276-296`).
 - The kernel never trims or clears the map: no caller of `dhara_map_trim()` or `dhara_map_clear()` exists outside `dhara/` in `sys` or `tools` (M, `grep`).
+  This held at the audited revision. `fl_trim()` in `dev/flash.c` now calls `dhara_map_trim()` for each block `free()` releases in the flash-root kernels (`options TRIM_ON_FREE`, `STORAGE.md`, "Trim at free"); `dhara_map_clear()` still lacks a caller (S).
 
 ### Recovery (S)
 

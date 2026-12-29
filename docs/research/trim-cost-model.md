@@ -12,8 +12,10 @@ not been measured. `archive/rp2040-free-list-sweep` contains
 `DIOCTRIM`, and `check-trim-order`) and extends it with a lookup before
 each trim, `tests/kernel/trim_cost.c` and the deferred-sweep arms. On the
 measured Pico, 8 compiles cost 1,592
-root erase sectors with trim at free, against 1,374 without it and 1,128
-with the later collector trigger that main now carries
+root erase sectors with trim at free, against 1,374 without it, both under
+the upstream collector trigger. A later trigger, `capacity - 64 - live/4`,
+cost 1,128 without trim. The trigger `main` carries starts 8 pages earlier
+than that one and lacks an 8-compile figure
 (`sys/arch/rp2040/doc/research/dhara-gc-trigger.md`).
 
 ## Finding

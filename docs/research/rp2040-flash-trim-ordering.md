@@ -106,7 +106,11 @@ Two facts of this tree decide where the calls go:
    frees a block, and `indirtrunc()` submits an indirect block before it
    frees that block's children: the 4.4BSD order.
 2. `free()` trims the block, then pushes it on the free list.
-3. A trim error leaves the block mapped; the free proceeds.
+3. The free proceeds after a trim error, and the error latches in the
+   mount's `m_write_error`, which stops later trims.
+4. A mount with `MNT_ASYNC` set skips the trim: its superblock write is
+   delayed, so the superblock on the device can still name a block that
+   `balloc()` took off the free-list chain.
 
 Falsifier: the host test resets the flash model at every request boundary
 of a truncate, with the root sync and async, and requires every block the

@@ -4219,7 +4219,7 @@ permissions, restricted pathname syntax, symbolic links, locked-parent
 deletion, and balanced traversal references. Both lookup programs take a
 symbolic link's first block from the production `bmap()`: a pointer into the
 superblock, the i-list, past the volume, or a hole fails the lookup with `EIO`,
-reads no block and releases both inodes, and a pointer in the data area
+does not read a block and releases both inodes, and a pointer in the data area
 resolves. The two-mount lookup program
 executes the same contracts plus mounted-filesystem refusal for 454 assertions.
 The open program executes 569 assertions over `O_NOFOLLOW`, `O_DIRECTORY`,

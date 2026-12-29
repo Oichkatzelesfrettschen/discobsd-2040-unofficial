@@ -299,7 +299,7 @@ brelse(struct buf *buffer)
     directory_buffer_releases++;
 }
 
-/* The read-only lookup of a link's first block allocates and writes none. */
+/* The read-only lookup of a link's first block does not allocate or write. */
 struct buf *
 balloc(struct inode *inode, int flags)
 {

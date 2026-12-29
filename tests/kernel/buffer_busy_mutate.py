@@ -17,6 +17,11 @@ MUTATIONS = {
         "        capacity_note(CAPACITY_BUFFER, 1);\n"
         "        bawrite(bp);\n",
     ),
+    # A buffer turns busy with the slot of its last holder in place.
+    "holder-unrecorded": (
+        "    buf_holder[bp - buf] = u.u_procp - proc;\n",
+        "",
+    ),
     # brelse() stops waking the process sleeping on the free-list head.
     "no-freelist-wakeup": (
         "        wakeup((caddr_t)bfreelist);\n",

@@ -132,6 +132,7 @@ void iput(struct inode *ip)
     ITIMES(ip, &time, &time);
     ip->i_count--;
 }
+void inode_hold(struct inode *ip) { ip->i_flag |= ILOCKED; }
 int blkflush(dev_t dev, daddr_t block)
 { (void)dev; (void)block; flushes++; return flush_error; }
 int bdevsync(dev_t dev)

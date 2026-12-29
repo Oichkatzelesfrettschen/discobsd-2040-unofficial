@@ -30,6 +30,10 @@
 
 struct user u;
 struct proc proc[NPROC];
+/* The tables sched() reads to find the holder of an inode or a buffer. */
+struct inode inode[NINODE];
+struct buf buf[NBUF];
+u_char inode_holder[NINODE], buf_holder[NBUF];
 struct proc *freeproc, *allproc, *zombproc;
 uint8_t pidhash[PIDHSZ];
 struct timeval time;
@@ -51,6 +55,11 @@ static unsigned sched_wakeups, remrqs, requeues;
 static int swap_reads_allowed, sched_sleep_priority, requeued_flags;
 static caddr_t sched_sleep_channel, requeued;
 static int exchange_begin_expected;
+/*
+ * Nonzero ends a kernel_sched() call through hk_escape() where it would
+ * otherwise panic, so a case reads the outcome before any check records it.
+ */
+static int sched_escapes;
 /*
  * Only the aligned, swap-RAM scheduler scenario reads the extent the
  * in-place exchange began on; other shapes never arm the probe.
@@ -234,6 +243,8 @@ swap_with_buf_result(struct buf *buffer, size_t block, size_t address,
      * does not map. The scheduler scenario that reaches it ends at its first
      * media call, whose block names the extent being exchanged.
      */
+    if (sched_escapes)
+        hk_escape();
     if (exchange_begin_expected) {
 #ifdef FORK_SWAP_EXCHANGE_PROBE
         exchange_begins++;
@@ -278,6 +289,8 @@ sleep(caddr_t channel, int priority)
             sched_wakeups--;
             return;
         }
+        if (sched_escapes)
+            hk_escape();
         panic("sched slept");
     }
     HK_CHECK(priority == PSWP + 1);
@@ -617,6 +630,14 @@ reset_fixture(void)
     swap_reads_allowed = sched_sleep_priority = requeued_flags = 0;
     sched_sleep_channel = requeued = NULL;
     exchange_begin_expected = 0;
+    sched_escapes = 0;
+    bzero(inode, sizeof(inode));
+    bzero(buf, sizeof(buf));
+    /* NPROC is a slot without a process, so an untouched tag names nobody. */
+    for (unsigned int slot = 0; slot < NINODE; slot++)
+        inode_holder[slot] = NPROC;
+    for (unsigned int slot = 0; slot < NBUF; slot++)
+        buf_holder[slot] = NPROC;
 #ifdef FORK_SWAP_EXCHANGE_PROBE
     exchange_begins = 0;
     exchange_begin_block = 0;
@@ -1956,6 +1977,103 @@ sched_successes(void)
 }
 
 /*
+ * The room of sched_success_case() with proc[0] in the given state, and one
+ * entry of the holder tables written: a locked inode or a busy buffer, or
+ * neither flag set, tagged with the given proc slot. Returns 1 when sched()
+ * leaves proc[0] resident and sleeps on runin, 0 when it selects proc[0] to
+ * go out, and -1 for any other end. The swapper is current, so a device
+ * transfer finds a running caller.
+ */
+enum holder_kind { HOLDS_INODE, HOLDS_BUFFER, HOLDS_TAG_ALONE };
+
+static int
+sched_holder_stays(enum holder_kind kind, int slot, int in_core_state,
+    int priority, int slept)
+{
+#ifdef SWAP_IMAGE_ALIGN
+    size_t addresses[3], next = 4;
+#endif
+
+    sched_fixture(in_core_state);
+    proc[0].p_flag &= ~P_SINTR;
+    proc[0].p_pri = priority;
+    proc[0].p_slptime = slept;
+    proc[3].p_stat = SRUN;
+    proc[3].p_flag = SLOAD | SSYS;
+    u.u_procp = &proc[3];
+    if (kind == HOLDS_BUFFER) {
+        buf[NBUF - 1].b_flags = B_BUSY;
+        buf_holder[NBUF - 1] = slot;
+    } else {
+        inode[NINODE - 1].i_flag = kind == HOLDS_INODE ? ILOCKED : 0;
+        inode_holder[NINODE - 1] = slot;
+    }
+#ifdef SWAP_IMAGE_ALIGN
+    entries[0].m_addr = 4;
+    entries[0].m_size = 380;
+    if (malloc3_contiguous_next(swapmap,
+        btod(proc[1].p_dsize - swaptext(&proc[1])),
+        btod(proc[1].p_ssize), btod(USIZE), SWAP_IMAGE_ALIGN,
+        &next, addresses) != swap_image_span(&proc[1]))
+        return -1;
+    proc[1].p_daddr = addresses[0];
+    proc[1].p_saddr = addresses[1];
+    proc[1].p_addr = addresses[2];
+    swapnext = next;
+#else
+    geometry_data = btod(proc[0].p_dsize - swaptext(&proc[0]));
+    geometry_stack = btod(proc[0].p_ssize);
+    geometry_uarea = btod(USIZE);
+    seed_runs(geometry_data + 1, geometry_stack + 1, geometry_uarea + 2);
+#endif
+    sr_admit = 0;
+    swap_reads_allowed = 1;
+    sched_escapes = 1;
+    if (hk_catch(kernel_sched) != 1)
+        return -1;
+    sched_escapes = 0;
+    hk_ipl = 0;
+    if ((proc[0].p_flag & SLOAD) == 0)
+        return 0;
+    if ((proc[1].p_flag & SLOAD) == 0 && writes == 0 && swap_reads == 0 &&
+        cnt.v_swpout == 0 && cnt.v_swpin == 0 && sched_sleeps == 1 &&
+        sched_sleep_channel == (caddr_t)&runin)
+        return 1;
+    return -1;
+}
+
+/*
+ * swapin takes inode locks and cache buffers, so sched() keeps their holder
+ * resident while it is runnable or has slept under two seconds.
+ */
+static void
+sched_holders(void)
+{
+    int runnable_inode_holder_stays =
+        sched_holder_stays(HOLDS_INODE, 0, SRUN, PUSER, 0) == 1;
+    int briefly_asleep_holder_stays =
+        sched_holder_stays(HOLDS_INODE, 0, SSLEEP, PRIBIO, 1) == 1;
+    int holder_asleep_two_seconds_goes_out =
+        sched_holder_stays(HOLDS_INODE, 0, SSLEEP, PRIBIO, 2) == 0;
+    int pribio_sleeper_holding_nothing_goes_out =
+        sched_holder_stays(HOLDS_TAG_ALONE, NPROC, SSLEEP, PRIBIO, 0) == 0;
+    int buffer_holder_asleep_at_pswp_stays =
+        sched_holder_stays(HOLDS_BUFFER, 0, SSLEEP, PSWP, 0) == 1;
+    int lock_of_another_slot_does_not_protect =
+        sched_holder_stays(HOLDS_INODE, 1, SRUN, PUSER, 0) == 0;
+    int tag_without_flag_does_not_protect =
+        sched_holder_stays(HOLDS_TAG_ALONE, 0, SRUN, PUSER, 0) == 0;
+
+    HK_CHECK(runnable_inode_holder_stays);
+    HK_CHECK(briefly_asleep_holder_stays);
+    HK_CHECK(holder_asleep_two_seconds_goes_out);
+    HK_CHECK(pribio_sleeper_holding_nothing_goes_out);
+    HK_CHECK(buffer_holder_asleep_at_pswp_stays);
+    HK_CHECK(lock_of_another_slot_does_not_protect);
+    HK_CHECK(tag_without_flag_does_not_protect);
+}
+
+/*
  * swapout() copies into a reservation the caller holds and cannot reserve on
  * its own: a missing or unreserved one is a kernel defect.
  */
@@ -2611,6 +2729,7 @@ main(void)
     unreserved_swapout();
     sched_refusals();
     sched_successes();
+    sched_holders();
 #ifdef SDSWAP_ENABLED
     swap_lost_cases();
 #endif

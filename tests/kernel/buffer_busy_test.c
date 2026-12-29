@@ -615,6 +615,45 @@ scenario_recovery(void)
 	    cap_current() == 0);
 }
 
+/*
+ * Scenario 5: sched() (kern/vm_sched.c) finds the process that holds a busy
+ * buffer in buf_holder[]. A new block (getnewbuf()), a cache hit and a
+ * delayed write taken for eviction each record the process that took the
+ * buffer.
+ */
+static void
+scenario_holder(void)
+{
+	struct buf *taken, *hit, *others[NBUF - 1], *reused;
+	unsigned i;
+
+	hk_note("scenario holder");
+	reset_machine();
+	u.u_procp = &proc[5];
+	taken = getblk(DEV, FIRST_BLOCK);
+	CHECK("holder/new-block-records-its-taker",
+	    (taken->b_flags & B_BUSY) != 0 && buf_holder[taken - buf] == 5);
+	fill_pattern(taken, FIRST_BLOCK);
+	bdwrite(taken);
+	u.u_procp = &proc[6];
+	hit = getblk(DEV, FIRST_BLOCK);
+	CHECK("holder/cache-hit-records-its-taker",
+	    hit == taken && (hit->b_flags & B_BUSY) != 0 &&
+	    buf_holder[hit - buf] == 6);
+	bdwrite(hit);
+	for (i = 0; i < NBUF - 1; i++)
+		others[i] = getblk(DEV, FIRST_BLOCK + 1 + (daddr_t)i);
+	u.u_procp = &proc[7];
+	reused = try_getblk(FIRST_BLOCK + NBUF);
+	CHECK("holder/evicted-buffer-records-its-new-taker",
+	    reused == taken && device_writes == 1 &&
+	    buf_holder[reused - buf] == 7);
+	CHECK("holder/other-buffers-keep-their-taker",
+	    all_busy(others, NBUF - 1) && buf_holder[others[0] - buf] == 6 &&
+	    buf_holder[others[NBUF - 2] - buf] == 6);
+	u.u_procp = NULL;
+}
+
 int
 main(void)
 {
@@ -627,6 +666,7 @@ main(void)
 	scenario_all_delayed();
 	scenario_mixed();
 	scenario_recovery();
+	scenario_holder();
 	hk_note("  buffers=%d dirty_samples=%u", NBUF, dirty_samples);
 	status = hk_verdict("buffer busy");
 	if (status == 0)

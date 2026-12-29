@@ -273,7 +273,7 @@ UFS_DISK_EXTRA_MUTANTS+= device-inheritance-unmasked sys_inode \
 	device-raw-admission-before-lock sys_inode \
 	device-block-policy-raise-ignored sys_inode \
 	device-raw-policy-raise-ignored sys_inode \
-	device-reuse-state-kept ufs_inode
+	device-reuse-state-kept ufs_inode inode-holder-unrecorded ufs_inode
 UFS_DISK_EXTRA_MUTANTS+= device-swapdev-write-admitted sys_inode \
 	device-swapdev-level-one-ignored sys_inode \
 	device-swapdev-held-descriptor-writes sys_inode
@@ -379,7 +379,8 @@ BUFFER_BUSY_LDFLAGS=	-Wl,-dead_strip
 BUFFER_BUSY_LDFLAGS=	-Wl,--gc-sections
 .endif
 BUFFER_BUSY_MUTANTS=	no-capacity-note eviction-capacity-note \
-			no-freelist-wakeup eviction-drops-write
+			no-freelist-wakeup eviction-drops-write \
+			holder-unrecorded
 
 # The protection syscalls and the process lookups they decide with.
 CRED_SRC=	${TOPSRC}/sys/kern/kern_prot.c ${TOPSRC}/sys/kern/kern_prot2.c \
@@ -3208,6 +3209,7 @@ check-buffer-busy-mutants: buffer_busy_test buffer_busy_mutate.py
 		eviction-capacity-note) expected='FAIL all-delayed/no-capacity-failure' ;; \
 		no-freelist-wakeup) expected='FAIL all-busy/release-wakes-free-list-waiter' ;; \
 		eviction-drops-write) expected='FAIL all-delayed/every-eviction-reaches-the-device' ;; \
+		holder-unrecorded) expected='FAIL holder/new-block-records-its-taker' ;; \
 		esac; \
 		if [ "$$status" -ne 1 ] || \
 		    ! grep -F "$$expected" buffer_busy_$$mutation.mutant.out >/dev/null; then \
@@ -4203,7 +4205,10 @@ clean:
 
 # Exact production ownership definitions with modeled codec and storage I/O.
 FORK_SWAP_FUNCTIONS= fork_swap_functions.c
-FORK_SWAP_MUTANTS= quota-off-by-one quota-zombie-effective ignore-reservation-refusal publish-allproc-early \
+FORK_SWAP_HOLDER_MUTANTS= sched-holder-dropped sched-holder-flag-ignored \
+    sched-holder-slot-ignored sched-holder-buffers-ignored \
+    sched-holder-bound-dropped
+FORK_SWAP_MUTANTS= ${FORK_SWAP_HOLDER_MUTANTS} quota-off-by-one quota-zombie-effective ignore-reservation-refusal publish-allproc-early \
     advance-cursor-on-failure allocate-again-on-copy \
     child-sidl-during-copy omit-release-wakeup notify-before-release \
     ignore-copy-owner ignore-copy-state ignore-commit-owner \
@@ -4227,6 +4232,7 @@ FORK_SWAP_NOPOOL_CFLAGS= ${FORK_SWAP_CFLAGS:N-DSWAPRAM} -DCOMPACT_SWAPMAP
 FORK_SWAP_DEPS= fork_swap_test.c ${FORK_SWAP_FUNCTIONS} hostkern.o \
     hostkern_kern.c hostkern.h ${MACHINE_STAMP} \
     ${TOPSRC}/sys/sys/vmsystm.h ${TOPSRC}/sys/sys/proc.h \
+    ${TOPSRC}/sys/sys/inode.h ${TOPSRC}/sys/sys/buf.h \
     ${TOPSRC}/sys/arch/rp2040/include/swapram.h \
     ${TOPSRC}/sys/arch/rp2040/rp2040/swapram_pool.c
 ${FORK_SWAP_FUNCTIONS}: fork_swap_extract.py swap_ioctl_extract.py \
@@ -4475,6 +4481,11 @@ check-fork-swap-refusal: fork_swap_test_compact fork_swap_test_wide \
 		sched-drop-requeue) expected='runnable_requeued' ;; \
 		sched-swapin-after-refusal) expected='slept_on_runin' ;; \
 		sched-unreserved-swapout) expected='K66' ;; \
+		sched-holder-dropped) expected='runnable_inode_holder_stays' ;; \
+		sched-holder-flag-ignored) expected='tag_without_flag_does_not_protect' ;; \
+		sched-holder-slot-ignored) expected='lock_of_another_slot_does_not_protect' ;; \
+		sched-holder-buffers-ignored) expected='buffer_holder_asleep_at_pswp_stays' ;; \
+		sched-holder-bound-dropped) expected='holder_asleep_two_seconds_goes_out' ;; \
 		sched-sleep-after-refusal) expected='no_sleep_before_exchange' ;; \
 		sched-reselect-refused) expected='reached_next_candidate' ;; \
 		sched-keep-refused-marks) expected='refusal_accounted' ;; \
@@ -4487,6 +4498,13 @@ check-fork-swap-refusal: fork_swap_test_compact fork_swap_test_wide \
 			cat $$output >&2; \
 			echo "FAIL fork swap $$mutation rejection" >&2; exit 1; \
 		fi; \
+		case $$mutation in sched-holder-*) \
+			first=$$(grep '^FAIL' $$output | head -1); \
+			case $$first in *": $$expected") ;; *) \
+				echo "FAIL fork swap $$mutation fails first at $$first" >&2; \
+				exit 1 ;; \
+			esac ;; \
+		esac; \
 		echo "PASS fork swap $$mutation rejected: $$expected"; \
 	done
 	@set -eu; for mutation in ${FORK_SWAP_UNALIGNED_MUTANTS}; do \

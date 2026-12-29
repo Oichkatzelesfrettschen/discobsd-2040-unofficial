@@ -68,12 +68,17 @@ def main() -> None:
     # stop the boot parent, so the production scheduler loop is renamed.
     sched = extract_function(sched_source, "void\nsched(void)", "scheduler loop")
     sched = sched.replace("void\nsched(void)", "void\nkernel_sched(void)", 1)
+    holder = extract_function(
+        sched_source, "static int\nholds_inode_or_buf(struct proc *p)", "holder scan"
+    )
     args.output.write_text(
         ram_state
         + "\n"
         + ram_functions
         + "\n"
         + swap
+        + "\n"
+        + holder
         + "\n"
         + sched
         + "\n"

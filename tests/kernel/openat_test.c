@@ -85,6 +85,12 @@ getf(int descriptor)
 }
 
 void
+inode_hold(struct inode *inode)
+{
+    inode->i_flag |= ILOCKED;
+}
+
+void
 ilock(struct inode *inode)
 {
     HK_CHECK(inode != NULL);

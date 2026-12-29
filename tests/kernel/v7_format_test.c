@@ -55,6 +55,7 @@ struct user u;
 struct timeval time;
 struct mount mount[NMOUNT];
 struct inode inode[NINODE];
+struct proc proc[NPROC];
 struct namecache namecache[NNAMECACHE];
 struct file file[1];
 int lbolt;

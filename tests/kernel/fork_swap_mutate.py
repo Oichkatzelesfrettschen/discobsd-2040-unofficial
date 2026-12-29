@@ -177,6 +177,30 @@ MUTATIONS = {
         "            if (refusals) {\n                refusals = 0;\n",
         "            if (refusals) {\n",
     ),
+    # The holder of an inode lock or a buffer swapin needs goes out.
+    "sched-holder-dropped": (
+        "               holds_inode_or_buf (in_core)))\n",
+        "               holds_inode_or_buf (in_core) < 0))\n",
+    ),
+    # An owner tag left behind by a released lock protects its process.
+    "sched-holder-flag-ignored": (
+        "        if ((inode[i].i_flag & ILOCKED) && inode_holder[i] == slot)\n",
+        "        if (inode_holder[i] == slot)\n",
+    ),
+    # A lock protects whatever process is resident.
+    "sched-holder-slot-ignored": (
+        "        if ((inode[i].i_flag & ILOCKED) && inode_holder[i] == slot)\n",
+        "        if (inode[i].i_flag & ILOCKED)\n",
+    ),
+    "sched-holder-buffers-ignored": (
+        "        if ((buf[i].b_flags & B_BUSY) && buf_holder[i] == slot)\n",
+        "        if ((buf[i].b_flags & B_BUSY) && buf_holder[i] == slot && 0)\n",
+    ),
+    # A holder that waits for a swapped-out process keeps the window.
+    "sched-holder-bound-dropped": (
+        "                (in_core->p_stat == SSLEEP && in_core->p_slptime < 2)) &&\n",
+        "                in_core->p_stat == SSLEEP) &&\n",
+    ),
     # The reservation-free swapout of the scheduler before the refusal path.
     "sched-unreserved-swapout": (
         "                swapout (in_core, X_FREECORE, X_OLDSIZE, X_OLDSIZE,\n"

@@ -136,6 +136,12 @@ MUTATIONS = {
         "                register struct inode *iq;\n\n"
         "                iq = ip->i_freef;",
     ),
+    # sched() reads the entry of a lock whose taker went unrecorded.
+    "inode-holder-unrecorded": (
+        "ufs_inode.c",
+        "    inode_holder[ip - inode] = u.u_procp - proc;\n",
+        "",
+    ),
     "device-stm32-unit-guard-exact-only": (
         "conf.c",
         "\t\treturn ((minor(a) ^ minor(b)) & 8) == 0;",

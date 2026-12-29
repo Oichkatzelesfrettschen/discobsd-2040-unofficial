@@ -143,6 +143,15 @@ void biodone (struct buf *bp);
 void brelse (struct buf *bp);
 
 /*
+ * Set B_BUSY on a cache buffer the caller took off its free list and record
+ * the current process as its holder: buf_holder[] keeps the holder's proc
+ * slot for each element of buf[]. An entry has a meaning only while B_BUSY is
+ * set, so brelse() leaves it alone. sched() reads it (kern/vm_sched.c).
+ */
+void buf_hold (struct buf *bp);
+extern u_char buf_holder[];
+
+/*
  * Wait for I/O completion on the buffer.
  */
 void biowait (struct buf *bp);
@@ -249,7 +258,7 @@ int geterror (struct buf *bp);
 #define notavail(bp) { \
     register int x = splbio(); \
     bremfree(bp); \
-    (bp)->b_flags |= B_BUSY; \
+    buf_hold(bp); \
     capacity_note(CAPACITY_BUFFER, 0); \
     splx(x); \
 }

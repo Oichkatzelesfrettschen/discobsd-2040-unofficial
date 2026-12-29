@@ -19,6 +19,17 @@
 
 _Static_assert(ELAST <= 0xffffU, "block inode errors fit their transient field");
 
+/* The proc slot that holds each busy cache buffer; see buf_hold(). */
+u_char buf_holder[NBUF];
+_Static_assert(NPROC <= 256, "a proc slot must fit a holder entry");
+
+void
+buf_hold(struct buf *bp)
+{
+    bp->b_flags |= B_BUSY;
+    buf_holder[bp - buf] = u.u_procp - proc;
+}
+
 /* Driver interruption returns to its owner with the caller's checkpoint intact. */
 static int
 device_driver_call(dev_t dev, int flags, int mode, int opening)

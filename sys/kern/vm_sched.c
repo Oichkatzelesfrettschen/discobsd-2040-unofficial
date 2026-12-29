@@ -7,6 +7,8 @@
 #include <sys/user.h>
 #include <sys/proc.h>
 #include <sys/vm.h>
+#include <sys/inode.h>
+#include <sys/buf.h>
 #ifdef SWAPRAM
 #include <machine/swapram.h>
 #endif
@@ -27,6 +29,25 @@ struct vmsum sum;
 struct vmtotal total;
 char    runin;                  /* scheduling flag */
 char    runout;                 /* scheduling flag */
+
+/*
+ * Nonzero when p holds a locked inode or a busy cache buffer. The holder
+ * tables name a process only for a slot whose ILOCKED or B_BUSY is set.
+ */
+static int
+holds_inode_or_buf(struct proc *p)
+{
+    int slot = p - proc;
+    int i;
+
+    for (i = 0; i < NINODE; i++)
+        if ((inode[i].i_flag & ILOCKED) && inode_holder[i] == slot)
+            return 1;
+    for (i = 0; i < NBUF; i++)
+        if ((buf[i].b_flags & B_BUSY) && buf_holder[i] == slot)
+            return 1;
+    return 0;
+}
 
 /*
  * The main loop of the scheduling (swapping) process.
@@ -211,13 +232,23 @@ sched(void)
          * Swap found user out if sleeping interruptibly, or if he has spent at
          * least 1 second in core and the swapped-out process has spent at
          * least 2 seconds out.  Otherwise wait a bit and try again.
+         *
+         * A process that holds an inode lock or a cache buffer stays
+         * resident while it is runnable or has slept under two seconds:
+         * swapin reads clean text from the executable through the same locks
+         * and buffers (exec_text_restore()), and a holder that is swapped out
+         * releases them only after a swapin. A holder asleep for longer may
+         * wait for something a swapped-out process holds, so it goes out.
          */
         if (! (in_core->p_flag & SLOCK) &&
             (in_core->p_stat == SSTOP ||
              (in_core->p_stat == SSLEEP && (in_core->p_flag & P_SINTR)) ||
              ((in_core->p_stat == SRUN || in_core->p_stat == SSLEEP) &&
               out_time >= 2 &&
-              in_core->p_time + in_core->p_nice >= 1)))
+              in_core->p_time + in_core->p_nice >= 1)) &&
+            ! ((in_core->p_stat == SRUN ||
+                (in_core->p_stat == SSLEEP && in_core->p_slptime < 2)) &&
+               holds_inode_or_buf (in_core)))
         {
             /* Swap out in-core process. */
             in_core->p_flag &= ~SLOAD;

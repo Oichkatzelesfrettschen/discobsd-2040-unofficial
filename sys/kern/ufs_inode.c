@@ -40,6 +40,17 @@ union ihead {                       /* inode LRU cache, stolen */
 
 struct inode *ifreeh, **ifreet;
 
+/* The proc slot that holds each locked inode; see inode_hold(). */
+u_char inode_holder[NINODE];
+_Static_assert (NPROC <= 256, "a proc slot must fit a holder entry");
+
+void
+inode_hold(struct inode *ip)
+{
+    ip->i_flag |= ILOCKED;
+    inode_holder[ip - inode] = u.u_procp - proc;
+}
+
 /*
  * Initialize hash links for inodes
  * and build inode free list.
@@ -172,7 +183,7 @@ loop:
             }
             ip->i_count++;
             capacity_note(CAPACITY_INODE, 0);
-            ip->i_flag |= ILOCKED;
+            inode_hold(ip);
             return(ip);
         }
 
@@ -209,7 +220,8 @@ loop:
 #endif
     ip->i_number = ino;
     cacheinval(ip);
-    ip->i_flag = ILOCKED;
+    ip->i_flag = 0;
+    inode_hold(ip);
     ip->i_count++;
     capacity_note(CAPACITY_INODE, 0);
     ip->i_lastr = 0;
@@ -312,7 +324,7 @@ igrab(register struct inode *ip)
     }
     ip->i_count++;
     capacity_note(CAPACITY_INODE, 0);
-    ip->i_flag |= ILOCKED;
+    inode_hold(ip);
 }
 
 /*
@@ -342,7 +354,7 @@ void
 irele(register struct inode *ip)
 {
     if (ip->i_count == 1) {
-        ip->i_flag |= ILOCKED;
+        inode_hold(ip);
         if (ip->i_nlink <= 0 && INODE_FILESYSTEM(ip)->fs_ronly == 0) {
             itrunc (ip, (off_t) 0, 0);
             ip->i_mode = 0;

@@ -52,6 +52,7 @@ sleep(caddr_t chan, int priority)
     waiting_pipe->i_size = 0;
 }
 
+void inode_hold(struct inode *ip) { ip->i_flag |= ILOCKED; }
 void wakeup(caddr_t chan) { (void)chan; }
 void psignal(struct proc *p, int sig) { (void)p; (void)sig; }
 void selwakeup(struct proc *p, long coll) { (void)p; (void)coll; }

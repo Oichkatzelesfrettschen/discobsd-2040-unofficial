@@ -536,7 +536,11 @@ indirect block that keeps some entries, before either frees a block.
 chain node is mapped again by its own write. A mount with a latched write
 error does not trim, and a trim that fails latches its error there, where
 `ufs_sync()` and the shutdown report read it: a trim that fails inside Dhara
-can leave the journal in recovery or live sectors unreadable. `check-trim-order` rebuilds every reset cut of a
+can leave the journal in recovery or live sectors unreadable.
+An `MNT_ASYNC` mount does not trim either. `balloc()` delays its superblock
+write there after it takes a block off the free-list chain, so the superblock
+on the device can still name a block that `free()` releases, and a trimmed
+chain block would read 0xff after a reset. `check-trim-order` rebuilds every reset cut of a
 truncate, and `check-flash-checkpoint` covers the driver half.
 
 The option is on by the owner's ruling of 2026-12-29 and the measurement

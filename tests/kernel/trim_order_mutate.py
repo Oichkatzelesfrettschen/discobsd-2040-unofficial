@@ -83,6 +83,13 @@ MUTATIONS = {
         "trim >= 0",
         "live_end == live_start",
     ),
+    # free_trim() trims on an MNT_ASYNC mount, whose superblock write is delayed.
+    "async-trimmed": (
+        "sys/kern/ufs_alloc.c",
+        [(" && (fs->fs_flags & MNT_ASYNC) == 0", "")],
+        "count_requests(REQ_TRIM) == 0",
+        "!is_erased(block)",
+    ),
     # free_trim() drops the driver's error, so the next free trims again.
     "trim-error-dropped": (
         "sys/kern/ufs_alloc.c",

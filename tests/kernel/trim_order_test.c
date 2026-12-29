@@ -521,7 +521,10 @@ fresh(int async)
 	log_on = 0;
 }
 
-/* a and b: truncate to zero and to a partial length, sync and async. */
+/*
+ * a and b: truncate to zero and to a partial length. An async mount writes
+ * the inode before itrunc() returns and does not trim.
+ */
 static void
 test_truncate(int async, off_t length)
 {
@@ -556,9 +559,47 @@ test_truncate(int async, off_t length)
 	itrunc(ip, length, 0);
 	log_on = 0;
 	HK_CHECK(u.u_error == 0);
-	check_order(ino, freed, nfreed, indirect);
+	if (async) {
+		HK_CHECK(count_requests(REQ_TRIM) == 0);
+		HK_CHECK(first_index(REQ_WRITE, itod(ino)) >= 0);
+	} else
+		check_order(ino, freed, nfreed, indirect);
 	HK_CHECK(check_every_cut(ino) < 0);
 	iput(ip);
+}
+
+/*
+ * Follow the device's free list from its superblock to the end. Each chain
+ * block must hold a valid count, never 0xff. Returns the chain blocks read.
+ */
+static u_int
+walk_free_chain(void)
+{
+	u_char block[DEV_BSIZE];
+	u_int nfree, chains = 0, entries[NICFREE + 1];
+	struct fs *dfs;
+	daddr_t link;
+
+	HK_CHECK(tf_read(SUPERB, block) == 0);
+	dfs = (struct fs *)block;
+	nfree = dfs->fs_nfree;
+	bcopy(dfs->fs_free, entries, sizeof(dfs->fs_free));
+	while (nfree != 0) {
+		HK_CHECK(nfree <= NICFREE);
+		if (nfree > NICFREE)
+			break;
+		link = entries[0];
+		if (link == 0)
+			break;
+		chains++;
+		HK_CHECK(tf_read((unsigned)link, block) == 0);
+		HK_CHECK(!is_erased(block));
+		if (is_erased(block))
+			break;
+		nfree = *(u_int *)block;
+		bcopy(block + sizeof(u_int), entries, NICFREE * sizeof(u_int));
+	}
+	return chains;
 }
 
 /*
@@ -570,10 +611,7 @@ static void
 test_chain(void)
 {
 	struct inode *ip;
-	u_char block[DEV_BSIZE];
-	u_int nfree, chains = 0, entries[NICFREE + 1];
-	struct fs *dfs;
-	daddr_t link;
+	unsigned broken;
 
 	fresh(0);
 	ip = make_file(NDADDR + 230);
@@ -587,27 +625,11 @@ test_chain(void)
 	iput(ip);
 	sync_root();
 	reset(0);
-	HK_CHECK(tf_read(SUPERB, block) == 0);
-	dfs = (struct fs *)block;
-	nfree = dfs->fs_nfree;
-	bcopy(dfs->fs_free, entries, sizeof(dfs->fs_free));
-	while (nfree != 0) {
-		HK_CHECK(nfree <= NICFREE);
-		if (nfree > NICFREE)
-			return;
-		link = entries[0];
-		if (link == 0)
-			break;
-		chains++;
-		HK_CHECK(tf_read((unsigned)link, block) == 0);
-		HK_CHECK(!is_erased(block));
-		if (is_erased(block))
-			return;		/* alloc() would read a broken chain. */
-		nfree = *(u_int *)block;
-		bcopy(block + sizeof(u_int), entries, NICFREE * sizeof(u_int));
-	}
-	HK_CHECK(chains > 0);
-	/* alloc() reads the chain: allocate everything the list holds. */
+	broken = hk_failures;
+	HK_CHECK(walk_free_chain() > 0);
+	if (hk_failures != broken)
+		return;			/* balloc() would read a broken chain. */
+	/* balloc() reads the chain: allocate everything the list holds. */
 	while (fs->fs_tfree > 0 && fs->fs_nfree > 0) {
 		struct buf *bp = balloc(ip, 0);
 
@@ -616,6 +638,49 @@ test_chain(void)
 		brelse(bp);
 	}
 	HK_CHECK(u.u_error == 0);
+}
+
+/*
+ * i. On an MNT_ASYNC mount the allocation that empties the in-core list
+ * takes a chain block and delays the superblock write, so the superblock on
+ * the device still names the block. A truncate that frees it must leave it
+ * mapped: a reset then finds a free list that walks to its end.
+ */
+static void
+test_async_refill(void)
+{
+	u_char block[DEV_BSIZE];
+	const struct fs *dfs = (const struct fs *)block;
+	struct inode *filler, *ip;
+	daddr_t chain, lbn;
+
+	fresh(1);
+	ip = make_file(1);
+	lbn = NDADDR + 1;
+	filler = make_file((int)lbn);
+	if (ip == NULL || filler == NULL)
+		return;
+	/* The indirect block exists, so each bmap() allocates one block. */
+	for (; fs->fs_nfree > 1 && u.u_error == 0; lbn++)
+		HK_CHECK(bmap(filler, lbn, B_WRITE, 0) > 0);
+	filler->i_size = (off_t)lbn * DEV_BSIZE;
+	filler->i_flag |= IUPD | ICHG;
+	sync_root();
+	chain = fs->fs_free[0];
+	/* A direct block: the truncate then reads the inode block alone. */
+	HK_CHECK(bmap(ip, 1, B_WRITE, 0) == chain);
+	ip->i_size = 2 * DEV_BSIZE;
+	nlog = 0;
+	log_on = 1;
+	itrunc(ip, DEV_BSIZE, 0);
+	log_on = 0;
+	HK_CHECK(u.u_error == 0 && on_free_list(chain));
+	HK_CHECK(tf_read(SUPERB, block) == 0);
+	HK_CHECK(dfs->fs_nfree == 1 && dfs->fs_free[0] == chain);
+	HK_CHECK(count_requests(REQ_TRIM) == 0);
+	HK_CHECK(checkpoint() == 0);
+	tf_reset();
+	HK_CHECK(walk_free_chain() > 0);
 }
 
 /* d. A trimmed block allocated again and written survives a reset. */
@@ -695,7 +760,7 @@ test_unlink_open(void)
 	ino_t ino;
 	int nfreed;
 
-	fresh(1);
+	fresh(0);
 	ip = make_file(NDADDR + 3);
 	if (ip == NULL)
 		return;
@@ -792,6 +857,7 @@ main(int argc, char **argv)
 	test_truncate(0, 2 * DEV_BSIZE + 100);
 	test_truncate(1, (NDADDR + 5) * DEV_BSIZE);
 	test_chain();
+	test_async_refill();
 	test_reuse();
 	test_live_share();
 	test_unlink_open();

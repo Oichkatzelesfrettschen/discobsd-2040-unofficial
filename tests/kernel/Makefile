@@ -2139,10 +2139,10 @@ TRIM_ORDER_LINK=	${TRIM_DHARA_OBJECTS} hostkern_kern.c hostkern32.o
 TRIM_ORDER_KERNEL_MUTANTS=	inode-after-frees ufs_inode \
 				inode-write-delayed ufs_inode \
 				trim-after-chain ufs_alloc trim-skipped ufs_alloc \
-				trim-error-dropped ufs_alloc
+				trim-error-dropped ufs_alloc async-trimmed ufs_alloc
 TRIM_ORDER_MUTANTS=	inode-after-frees inode-write-delayed \
 			trim-after-chain trim-skipped trim-error-dropped \
-			map-trim-skipped
+			async-trimmed map-trim-skipped
 
 .for source in ${TRIM_ORDER_SOURCES}
 trim_order_${source}.o: ${TOPSRC}/sys/kern/${source}.c ${MACHINE_STAMP}

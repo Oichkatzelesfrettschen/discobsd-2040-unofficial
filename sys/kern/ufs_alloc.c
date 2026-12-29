@@ -304,8 +304,10 @@ fromtop:
  * failed, so the block stays mapped. The driver's trim error latches there
  * too: a trim that fails inside Dhara can leave the journal in recovery or
  * live sectors unreadable, so later frees stop trimming and ufs_sync()
- * reports the error. A block smaller than the device block (V7FS)
- * shares it with a neighbor and is left alone.
+ * reports the error. On an MNT_ASYNC mount balloc() delays the superblock
+ * write that follows a refill, so the superblock on the device can still
+ * name bno as a chain block, and the block stays mapped. A block smaller
+ * than the device block (V7FS) shares it with a neighbor and is left alone.
  */
 static void
 free_trim(struct inode *ip __unused, struct fs *fs, daddr_t bno)
@@ -317,7 +319,7 @@ free_trim(struct inode *ip __unused, struct fs *fs, daddr_t bno)
         return;
 #endif
     mp = (struct mount *)((caddr_t)fs - offsetof(struct mount, m_filsys));
-    if (mp->m_write_error == 0)
+    if (mp->m_write_error == 0 && (fs->fs_flags & MNT_ASYNC) == 0)
         mp->m_write_error = bdev_trim(INODE_DEVICE(ip), FSBTODB(fs, bno));
 }
 #endif

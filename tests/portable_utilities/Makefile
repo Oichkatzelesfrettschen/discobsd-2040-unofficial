@@ -1,6 +1,6 @@
 HOSTCC?= cc
 CFLAGS= -std=gnu17 -Wall -Wextra -Werror
-PROGRAMS= getopt_host yes_host strings_host users_host yes_error_test \
+PROGRAMS= getopt_host yes_host strings_host users_host mkdir_host yes_error_test \
 	fixture_writer strings_stream_test strings_output_error_test
 
 check: ${PROGRAMS}
@@ -37,6 +37,9 @@ UTMP_CFLAGS= -Wno-deprecated-declarations
 
 users_host: ../../usr.bin/users/users.c
 	${HOSTCC} ${CFLAGS} ${UTMP_CFLAGS} -o $@ ../../usr.bin/users/users.c
+
+mkdir_host: ../../bin/mkdir/mkdir.c
+	${HOSTCC} ${CFLAGS} -o $@ ../../bin/mkdir/mkdir.c
 
 yes_error.o: ../../usr.bin/yes/yes.c
 	${HOSTCC} ${CFLAGS} -Dmain=discobsd_yes_main -Dwrite=test_write \

@@ -221,6 +221,11 @@ exec_clear_test32
 exec_clear_*.mutant.c
 exec_clear_*.mutant.test
 exec_clear_*.mutant.out
+exec_script_lock_functions.c
+exec_script_lock_test32
+exec_script_lock_*.mutant.c
+exec_script_lock_*.mutant.test
+exec_script_lock_*.mutant.out
 sendsig_stack_limit_functions.c
 sendsig_stack_limit_test32
 sendsig_stack_limit_*.mutant.c

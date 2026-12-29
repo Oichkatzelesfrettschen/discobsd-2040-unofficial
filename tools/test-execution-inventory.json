@@ -2987,6 +2987,27 @@
       "description": "The fixture runs the production exec_clear() and exec_finish() and holds exec_clear() to EXEC_CLOSE_PENDING without a direct fdcloseexec() call."
     },
     {
+      "id": "kernel.exec-script-lock.ilp32",
+      "owner": "firmware/posix-sh",
+      "width": "ilp32",
+      "capability": "compiler and executable runtime at -m32",
+      "directory": "tests/kernel",
+      "makefile": "tests/kernel/Makefile",
+      "target": "check-ilp32",
+      "root_target": "check-kernel-ilp32",
+      "program": "exec_script_lock_test32",
+      "condition": "ILP32_OK == yes; compiler-probe.sh compiles and executes width assertions",
+      "prerequisites": [
+        "exec_script_lock_test32",
+        "check-exec-script-lock-mutants"
+      ],
+      "recipe": "${TEST_EXECUTION} run kernel.exec-script-lock.ilp32 -- ./exec_script_lock_test32",
+      "aliases": [
+        "check-kernel-ilp32"
+      ],
+      "description": "The fixture runs the production exec_script_check() and exec_finish() and holds the interpreter lookup to an unlocked script inode and exec_finish() to a release without an unlock."
+    },
+    {
       "id": "kernel.sendsig-stack-limit.ilp32",
       "owner": "firmware/posix-sh",
       "width": "ilp32",

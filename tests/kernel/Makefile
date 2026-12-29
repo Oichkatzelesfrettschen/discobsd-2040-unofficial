@@ -3821,6 +3821,66 @@ check-exec-clear-mutants: \
 
 .PHONY: check-exec-clear-mutants
 
+# exec_script_check() and exec_finish(), extracted from exec_script.c and
+# kern_exec.c, held to the lock rule of a script exec: the interpreter lookup
+# runs with the script's inode unlocked, and exec_finish() drops the reference
+# without unlocking. Each mutant fails first at the assertion named here.
+EXEC_SCRIPT_LOCK_MUTANTS=	lookup-locked release-unrecorded finish-unlocks \
+    release-error-kept
+EXEC_SCRIPT_SRC=	${TOPSRC}/sys/kern/exec_script.c
+
+exec_script_lock_functions.c: exec_script_lock_extract.py \
+    swap_ioctl_extract.py ${EXEC_SCRIPT_SRC} ${KERN_EXEC_SRC}
+	@if [ -z "${PYTHON}" ]; then \
+		echo "PYTHON must name the interpreter for exec_script extraction" >&2; \
+		exit 2; \
+	fi
+	${PYTHON} exec_script_lock_extract.py --root ${TOPSRC} --output $@
+
+exec_script_lock_test32: exec_script_lock_test.c exec_script_lock_functions.c
+	${HOST_CC} ${SYSCALL_GATE_CFLAGS} ${ILP32} -o $@ exec_script_lock_test.c
+
+.for mutation in ${EXEC_SCRIPT_LOCK_MUTANTS}
+exec_script_lock_${mutation}.mutant.c: exec_script_lock_extract.py \
+    swap_ioctl_extract.py ${EXEC_SCRIPT_SRC} ${KERN_EXEC_SRC}
+	@if [ -z "${PYTHON}" ]; then \
+		echo "PYTHON must name the interpreter for exec_script extraction" >&2; \
+		exit 2; \
+	fi
+	${PYTHON} exec_script_lock_extract.py --root ${TOPSRC} --output $@ \
+	    --mutation ${mutation}
+
+# A mutant leaves a release stub of the fixture uncalled.
+exec_script_lock_${mutation}.mutant.test: exec_script_lock_test.c \
+    exec_script_lock_${mutation}.mutant.c
+	${HOST_CC} ${SYSCALL_GATE_CFLAGS} -Wno-unused-function ${ILP32} \
+	    -DEXEC_SCRIPT_LOCK_FUNCTIONS='"exec_script_lock_${mutation}.mutant.c"' \
+	    -o $@ exec_script_lock_test.c
+.endfor
+
+check-exec-script-lock-mutants: \
+    ${EXEC_SCRIPT_LOCK_MUTANTS:@mutation@exec_script_lock_${mutation}.mutant.test@}
+	@set -eu; for mutation in ${EXEC_SCRIPT_LOCK_MUTANTS}; do \
+		output=exec_script_lock_$$mutation.mutant.out; \
+		if ./exec_script_lock_$$mutation.mutant.test >$$output 2>&1; then \
+			status=0; else status=$$?; fi; \
+		case $$mutation in \
+		lookup-locked) expected='the interpreter lookup runs with the script unlocked' ;; \
+		release-unrecorded) expected='exec_script_check records the released script lock' ;; \
+		finish-unlocks) expected='exec_finish leaves a lock another process took on the script' ;; \
+		release-error-kept) expected="exec_finish keeps an error of the release out of the exec's result" ;; \
+		esac; \
+		first=$$(grep -m 1 '^FAIL ' $$output || true); \
+		if [ "$$status" -ne 1 ] || [ "$$first" != "FAIL $$expected" ]; then \
+			cat $$output >&2; \
+			echo "FAIL exec script lock $$mutation mutation rejection" >&2; \
+			exit 1; \
+		fi; \
+		echo "PASS exec script lock $$mutation mutation rejected"; \
+	done
+
+.PHONY: check-exec-script-lock-mutants
+
 # The RLIMIT_STACK call site of sendsig() in sig_machdep.c, extracted with
 # rlimit_stack_admits(), driven just inside and just past the limit.
 SENDSIG_STACK_MUTANTS=	limit-unchecked base-swapped frame-span-unchecked
@@ -3887,6 +3947,7 @@ check-ilp32:
 	    swap_ioctl_test32 tty_local_mode_test32 mem_span_test32 \
 	    ptrace_test32 rlimit_growth_test32 check-rlimit-growth-mutants \
 	    exec_clear_test32 check-exec-clear-mutants \
+	    exec_script_lock_test32 check-exec-script-lock-mutants \
 	    sendsig_stack_limit_test32 check-sendsig-stack-limit-mutants \
 	    mem_span_endpoint-admission.mutant32.test \
 	    check-tty-local-mode-ilp32-mutant \
@@ -3934,6 +3995,7 @@ check-ilp32:
 	${TEST_EXECUTION} run kernel.ptrace.ilp32 -- ./ptrace_test32
 	${TEST_EXECUTION} run kernel.rlimit-growth.ilp32 -- ./rlimit_growth_test32
 	${TEST_EXECUTION} run kernel.exec-clear.ilp32 -- ./exec_clear_test32
+	${TEST_EXECUTION} run kernel.exec-script-lock.ilp32 -- ./exec_script_lock_test32
 	${TEST_EXECUTION} run kernel.sendsig-stack-limit.ilp32 -- \
 	    ./sendsig_stack_limit_test32
 	@if ./mem_span_endpoint-admission.mutant32.test \
@@ -4151,6 +4213,9 @@ clean:
 	rm -f exec_clear_functions.c exec_clear_test32 \
 	    exec_clear_*.mutant.c exec_clear_*.mutant.test \
 	    exec_clear_*.mutant.out
+	rm -f exec_script_lock_functions.c exec_script_lock_test32 \
+	    exec_script_lock_*.mutant.c exec_script_lock_*.mutant.test \
+	    exec_script_lock_*.mutant.out
 	rm -f sendsig_stack_limit_functions.c sendsig_stack_limit_test32 \
 	    sendsig_stack_limit_*.mutant.c sendsig_stack_limit_*.mutant.test \
 	    sendsig_stack_limit_*.mutant.out

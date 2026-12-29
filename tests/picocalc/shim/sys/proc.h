@@ -7,6 +7,7 @@
 
 #define	PZERO	25
 #define	PRIBIO	20
+#define	PRIUBA	24
 
 int tsleep(caddr_t chan, int pri, int ticks);
 void sleep(caddr_t chan, int pri);

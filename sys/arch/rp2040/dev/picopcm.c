@@ -149,7 +149,7 @@ PWM_IRQ_WRAP_Handler(void)
 static void
 pcm_nap(void)
 {
-	(void)tsleep((caddr_t)&pcm, PRIBIO, PCM_NAP_TICKS);
+	(void)tsleep((caddr_t)&pcm, PRIUBA, PCM_NAP_TICKS);
 }
 
 /* Linearly sweep duty across [from..to] at PCM_RATE and wait for drain. */

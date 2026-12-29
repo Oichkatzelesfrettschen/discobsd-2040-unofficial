@@ -1847,7 +1847,8 @@ sched_next_candidate_case(int in_core_state)
  * before.
  */
 static void
-sched_disk_wait_case(int in_core_state, int priority, int slept, int resident)
+sched_disk_wait_case(int in_core_state, int priority, int slept,
+    int interruptible, int resident)
 {
 #ifdef SWAP_IMAGE_ALIGN
     size_t addresses[3], next;
@@ -1855,6 +1856,8 @@ sched_disk_wait_case(int in_core_state, int priority, int slept, int resident)
 
     sched_fixture(in_core_state);
     proc[0].p_flag &= ~P_SINTR;
+    if (interruptible)
+        proc[0].p_flag |= P_SINTR;
     proc[0].p_pri = priority;
     proc[0].p_slptime = slept;
 #ifdef SWAP_IMAGE_ALIGN
@@ -1906,19 +1909,25 @@ sched_disk_wait_case(int in_core_state, int priority, int slept, int resident)
 static void
 sched_disk_waits(void)
 {
-    sched_disk_wait_case(SSLEEP, PRIBIO, 0, 1);
-    sched_disk_wait_case(SSLEEP, PRIBIO + 1, 1, 1);
-    sched_disk_wait_case(SSLEEP, PINOD, 0, 1);
-    sched_disk_wait_case(SRUN, PRIBIO, 0, 1);
-    sched_disk_wait_case(SRUN, PINOD, 0, 1);
+    sched_disk_wait_case(SSLEEP, PRIBIO, 0, 0, 1);
+    sched_disk_wait_case(SSLEEP, PRIBIO + 1, 1, 0, 1);
+    sched_disk_wait_case(SSLEEP, PINOD, 0, 0, 1);
+    sched_disk_wait_case(SRUN, PRIBIO, 0, 0, 1);
+    sched_disk_wait_case(SRUN, PRIBIO + 1, 0, 0, 1);
+    sched_disk_wait_case(SRUN, PINOD, 0, 0, 1);
     /* Two seconds asleep, and the priorities on either side of the band. */
 #ifdef SWAP_IMAGE_ALIGN
     /* The unaligned fixture's swap device requires a running caller. */
-    sched_disk_wait_case(SSLEEP, PRIBIO, 2, 0);
-    sched_disk_wait_case(SSLEEP, PZERO, 0, 0);
-    sched_disk_wait_case(SSLEEP, PINOD - 1, 0, 0);
+    sched_disk_wait_case(SSLEEP, PRIBIO, 2, 0, 0);
+    sched_disk_wait_case(SSLEEP, PZERO, 0, 0, 0);
+    sched_disk_wait_case(SSLEEP, PRIUBA, 0, 0, 0);
+    sched_disk_wait_case(SSLEEP, PRIBIO + 2, 0, 0, 0);
+    sched_disk_wait_case(SSLEEP, PINOD - 1, 0, 0, 0);
+    /* An interruptible sleeper and a stopped process inside the band. */
+    sched_disk_wait_case(SSLEEP, PRIBIO, 0, 1, 0);
+    sched_disk_wait_case(SSTOP, PRIBIO, 0, 0, 0);
 #endif
-    sched_disk_wait_case(SRUN, PUSER, 0, 0);
+    sched_disk_wait_case(SRUN, PUSER, 0, 0, 0);
 }
 
 static void

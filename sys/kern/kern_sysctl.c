@@ -175,7 +175,7 @@ __sysctl(void)
 	if (uap->old != NULL) {
 		while (memlock.sl_lock) {
 			memlock.sl_want = 1;
-			sleep((caddr_t)&memlock, PRIBIO + 1);
+			sleep((caddr_t)&memlock, PRIUBA);
 			memlock.sl_locked++;
 		}
 		memlock.sl_lock = 1;

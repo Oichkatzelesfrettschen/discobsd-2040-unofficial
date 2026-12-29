@@ -223,10 +223,16 @@ sched(void)
          * holder that is swapped out can only release them after a swapin.
          * A sleeper that has waited two seconds is waiting for a holder
          * that is itself swapped out, and gives up the window as before.
+         * An interruptible sleeper (P_SINTR) is outside the rule: a sleep
+         * a signal can end is made with those resources released. A wait
+         * that holds neither a lock nor a buffer sleeps at PRIUBA, above
+         * the band (the keyboard request queue, the audio drain nap, the
+         * sysctl copy lock).
          */
         disk_wait = in_core->p_pri >= PINOD && in_core->p_pri <= PRIBIO + 1 &&
             (in_core->p_stat == SRUN ||
-             (in_core->p_stat == SSLEEP && in_core->p_slptime < 2));
+             (in_core->p_stat == SSLEEP &&
+              ! (in_core->p_flag & P_SINTR) && in_core->p_slptime < 2));
         if (! (in_core->p_flag & SLOCK) && ! disk_wait &&
             (in_core->p_stat == SSTOP ||
              (in_core->p_stat == SSLEEP && (in_core->p_flag & P_SINTR)) ||

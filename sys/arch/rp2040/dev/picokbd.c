@@ -684,10 +684,10 @@ picokbd_reg(int reg, int write, int val, int *out)
 	picokbd_poll_start();
 	s = spltty();
 	while (kbdreq_submit(&kbdq, reg, write, val) < 0)
-		sleep((caddr_t)&kbdq, PRIBIO);
+		sleep((caddr_t)&kbdq, PRIUBA);
 	timeout(kbdreq_timeout, (caddr_t)0, KBDREQ_TIMEOUT_TICKS);
 	while (kbdreq_pending(&kbdq))
-		sleep((caddr_t)&kbdq, PRIBIO);
+		sleep((caddr_t)&kbdq, PRIUBA);
 	untimeout(kbdreq_timeout, (caddr_t)0);
 	error = kbdreq_finish(&kbdq, out);
 	wakeup((caddr_t)&kbdq);

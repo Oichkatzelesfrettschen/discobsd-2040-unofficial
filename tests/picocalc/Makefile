@@ -2672,8 +2672,8 @@ picopcm-mutant-split-sleep:
 	@MUTANT_EXPECT='a callout can fire before sleep joins its queue' \
 	    sh ./mutant_unit.sh "${HOST_CC}" "${KCSTD}" "${DEV}" \
 	    picopcm_test.c picopcm.c \
-	    '/^pcm_nap/,/^}/{s/(void)tsleep((caddr_t)\&pcm, PRIBIO, PCM_NAP_TICKS);/timeout(wakeup, (char *)\&pcm, PCM_NAP_TICKS);\
-\tsleep((caddr_t)\&pcm, PRIBIO);/;}' ${PICOPCM_SRC}
+	    '/^pcm_nap/,/^}/{s/(void)tsleep((caddr_t)\&pcm, PRIUBA, PCM_NAP_TICKS);/timeout(wakeup, (char *)\&pcm, PCM_NAP_TICKS);\
+\tsleep((caddr_t)\&pcm, PRIUBA);/;}' ${PICOPCM_SRC}
 
 picoaudio-mutants: \
 	picoaudio-mutant-left-override \

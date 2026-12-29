@@ -183,6 +183,11 @@ MUTATIONS = {
         "        if (! (in_core->p_flag & SLOCK) && ! disk_wait &&\n",
         "        if (! (in_core->p_flag & SLOCK) && (disk_wait || ! disk_wait) &&\n",
     ),
+    # An interruptible sleeper inside the band counted as a disk-level wait.
+    "sched-swap-disk-wait-interruptible": (
+        "              ! (in_core->p_flag & P_SINTR) && in_core->p_slptime < 2));\n",
+        "              in_core->p_slptime < 2));\n",
+    ),
     # The reservation-free swapout of the scheduler before the refusal path.
     "sched-unreserved-swapout": (
         "                swapout (in_core, X_FREECORE, X_OLDSIZE, X_OLDSIZE,\n"

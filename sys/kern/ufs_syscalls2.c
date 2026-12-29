@@ -179,6 +179,22 @@ bdev_checkpoint(dev_t dev)
 }
 
 /*
+ * Tell the driver of dev that the contents of block blkno are dead (DIOCTRIM
+ * in sys/disk.h). free() calls it after the write that removed the block's
+ * last reference was submitted. A driver whose bdevsw row lacks D_TRIM is
+ * not called. A trim that fails leaves the block in the device's map, which
+ * costs wear and leaves the filesystem whole, so the answer is dropped.
+ */
+void
+bdev_trim(dev_t dev, daddr_t blkno)
+{
+    const struct bdevsw *driver = &bdevsw[major(dev)];
+
+    if (driver->d_flags & D_TRIM)
+        (void)(*driver->d_ioctl)(dev, DIOCTRIM, (caddr_t)&blkno, 0);
+}
+
+/*
  * 'ufs_sync' is the routine which syncs a single filesystem.  This was
  * created to replace 'update' which 'unmount' called.  It seemed silly to
  * sync _every_ filesystem when unmounting just one filesystem.

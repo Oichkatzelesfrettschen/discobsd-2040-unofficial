@@ -130,7 +130,7 @@ nosize(dev_t dev __unused)
 const struct bdevsw bdevsw[] = {
 	{	/* 0 - fl, the onboard QSPI flash */
 		flopen,		flclose,	flstrategy,
-		flsize,		flioctl,	0
+		flsize,		flioctl,	D_TRIM
 	},
 	{	/* 1 - sramc */
 		NOBDEV

@@ -286,6 +286,37 @@ fromtop:
 }
 
 /*
+ * Trim a block free() is about to return to the free list.
+ *
+ * The flash root's Dhara journal keeps one request order and a reset
+ * restores a prefix of it, so a restored trim comes with every request
+ * submitted before it. A block may be trimmed once the write that removes
+ * its last reference is submitted and until the allocator can hand it out
+ * again. Each caller of free() submits that write first: itrunc() writes
+ * the inode and indirtrunc() the cleared indirect block before they free,
+ * and bmap() frees a block that no pointer names. The trim precedes the
+ * push and the chain write in free(), so a block that becomes a free-list
+ * chain node is mapped again by that write.
+ *
+ * A write error latched in the mount means a releasing write may have
+ * failed, so the block stays mapped. A block smaller than the device block
+ * (V7FS) shares it with a neighbor and is left alone.
+ */
+static void
+free_trim(struct inode *ip __unused, struct fs *fs, daddr_t bno)
+{
+    struct mount *mp;
+
+#ifdef V7FS
+    if (FS_DBSHIFT(fs) != 0)
+        return;
+#endif
+    mp = (struct mount *)((caddr_t)fs - offsetof(struct mount, m_filsys));
+    if (mp->m_write_error == 0)
+        bdev_trim(INODE_DEVICE(ip), FSBTODB(fs, bno));
+}
+
+/*
  * Free a block or fragment.
  *
  * Place the specified disk block back on the free list of the
@@ -303,6 +334,7 @@ free(struct inode *ip, daddr_t bno)
         printf("bad block %ld, ino %d\n", bno, ip->i_number);
         return;
     }
+    free_trim(ip, fs, bno);
     while (fs->fs_flock)
         sleep((caddr_t)&fs->fs_flock, PINOD);
     if (fs->fs_nfree <= 0) {

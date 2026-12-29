@@ -73,5 +73,16 @@ struct diskpart {                   /* the partition table */
  * means the device has no checkpoint to take.
  */
 #define DIOCCHECKPOINT   _IOR('d', 5, int)              /* make writes durable */
+/*
+ * DIOCTRIM tells the driver that the contents of the DEV_BSIZE block whose
+ * partition-relative number the argument holds are dead, so a translation
+ * layer may stop keeping them. It is kernel-internal: free() in
+ * sys/kern/ufs_alloc.c issues it through bdev_trim() to a driver whose
+ * bdevsw row sets D_TRIM (sys/conf.h), with a flag argument of 0. ioctl(2)
+ * hands the driver this command with the descriptor's open flags and an
+ * unchecked user pointer, so the driver refuses a nonzero flag before it
+ * reads the argument.
+ */
+#define DIOCTRIM         _IOW('d', 6, daddr_t)          /* contents dead */
 
 #endif /* _SYS_DISK_H_ */

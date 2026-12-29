@@ -209,8 +209,21 @@ line arguments.
 If no members are specified, all the members of the archive are extracted into
 the current directory.
 .IP
-If the file does not exist, it is created; if it does exist, the owner
-and group will be unchanged.
+If the file does not exist, it is created.
+If it does exist,
+.I ar
+leaves it unchanged, writes an error message, continues with the remaining
+members and exits >0.
+With the \-u option,
+.I ar
+replaces the contents of an existing file when the archive member has a
+newer modification time, and the owner and group are unchanged.
+A regular file at least as new as the member is left in place without an
+error.
+.I Ar
+refuses to replace anything other than a regular file with a single link,
+owned by the real user ID, without the set-user-ID or set-group-ID bit, and
+distinct from the archive itself.
 The file access and modification times are the time of the extraction
 (but see the \-o option).
 The file permissions will be set to those of the file when it was entered

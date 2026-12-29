@@ -713,6 +713,7 @@ static int directory_entry_calls;
 static int directory_entry_error;
 static int regular_creation_calls;
 static int regular_creation_error;
+static int dupfdopen_succeeds;
 
 extern void kernel_open(void);
 extern void kernel_openat(void);
@@ -947,9 +948,13 @@ closef(struct file *file)
 int
 dupfdopen(int allocated, int source, int mode, int error)
 {
-    (void)allocated;
     (void)source;
     (void)mode;
+    if (dupfdopen_succeeds) {
+        /* The production ENODEV case copies the source's flags. */
+        u.u_pofile[allocated] = 0;
+        return 0;
+    }
     return error;
 }
 
@@ -1001,6 +1006,9 @@ openi(struct inode *inode, int mode)
         check_namespace_released();
     open_inode_calls++;
     open_inode_mode = mode;
+    /* fdopen() names the descriptor to duplicate. */
+    if (dupfdopen_succeeds)
+        u.u_dupfd = 0;
     return open_inode_error;
 }
 
@@ -1059,6 +1067,7 @@ reset_open_fixture(void)
     directory_entry_error = 0;
     regular_creation_calls = 0;
     regular_creation_error = 0;
+    dupfdopen_succeeds = 0;
     lock_calls = 0;
     unlock_calls = 0;
     access_calls = 0;
@@ -1182,6 +1191,33 @@ relative_and_legacy_open_publish_descriptor(void)
     HK_CHECK(u.u_error == 0);
     HK_CHECK(expected_directory_descriptor == AT_FDCWD);
     HK_CHECK(lookup_calls == 1 && open_inode_calls == 1);
+}
+
+static void
+close_on_exec_marks_only_the_descriptor(void)
+{
+    char relative[] = "leaf";
+
+    reset_open_fixture();
+    call_open(relative, O_RDONLY, 0);
+    HK_CHECK(u.u_error == 0 && u.u_pofile[3] == 0);
+
+    reset_open_fixture();
+    call_open(relative, O_RDONLY | O_CLOEXEC, 0);
+    HK_CHECK(u.u_error == 0 && u.u_pofile[3] == UF_EXCLOSE);
+    HK_CHECK(allocated_file.f_flag == FREAD);
+    HK_CHECK(OFLAGS(allocated_file.f_flag) == O_RDONLY);
+
+    reset_open_fixture();
+    call_openat(7, relative, O_RDONLY | O_CLOEXEC, 0);
+    HK_CHECK(u.u_error == 0 && u.u_pofile[3] == UF_EXCLOSE);
+
+    /* open() of a /dev/fd node, which dupfdopen() completes. */
+    reset_open_fixture();
+    open_inode_error = ENODEV;
+    dupfdopen_succeeds = 1;
+    call_open(relative, O_RDONLY | O_CLOEXEC, 0);
+    HK_CHECK(u.u_error == 0 && u.u_pofile[3] == UF_EXCLOSE);
 }
 
 static void
@@ -1498,6 +1534,7 @@ main(void)
     rooted_open_holds_and_releases_namespace_serialization();
     rooted_exclusive_create_owns_the_new_inode_until_open();
     rooted_mkdir_initializes_and_publishes_under_serialization();
+    close_on_exec_marks_only_the_descriptor();
     return hk_verdict("directory-relative open contract");
 }
 

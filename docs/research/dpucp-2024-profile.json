@@ -167,7 +167,7 @@
       "command": ": \"${PYTHON:?set PYTHON to the intended interpreter}\"; export PYTHON; bmake MACHINE=rp2040 check-dirent-contracts",
       "evidence": "host",
       "known_good": "tests/dirent_contracts/dirent_client.c",
-      "known_bad": "tests/dirent_contracts/opendir_mutate.py"
+      "known_bad": "tests/dirent_contracts/dirent_header_mutate.py"
     },
     "libc-dbm-open-host-contract": {
       "command": ": \"${PYTHON:?set PYTHON to the intended interpreter}\"; export PYTHON; bmake MACHINE=rp2040 check-libc-dbm-open",

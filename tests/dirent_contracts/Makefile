@@ -55,7 +55,8 @@ OPENDIR_MUTATIONS=	directory_type close_on_exec fcntl_error_loss \
 OPENDIR_MUTANT_BINS=	${OPENDIR_MUTATIONS:S/^/opendir_/:S/$/.mutant.test/}
 OPENDIR_MUTANT_STREAM_OBJS=	${HOST_OBJS:Ndirent_opendir.o}
 
-check-stream: dirent_contract_test check-opendir-mutants check-closedir-mutants
+check-stream: dirent_contract_test check-opendir-mutants check-closedir-mutants \
+    check-dirent-header-mutant
 	${TEST_EXECUTION} run libc.dirent.native -- ./dirent_contract_test
 .if ${ILP32_OK} == "yes"
 	@${MAKE} dirent_contract_test32
@@ -142,6 +143,18 @@ dirent_seekdir.o: ${TARGET_DIR}/seekdir.c
 
 dirent_telldir.o: ${TARGET_DIR}/telldir.c
 	${HOSTCC} ${HOST_CFLAGS} -c -o $@ ${TARGET_DIR}/telldir.c
+
+dirent_header_mutant.stamp: dirent_header_mutate.py ${TOPSRC}/include/dirent.h
+	@if [ -z "${PYTHON}" ]; then \
+		echo "PYTHON must name the interpreter for header mutations" >&2; \
+		exit 2; \
+	fi
+	${PYTHON} dirent_header_mutate.py ${TOPSRC}/include/dirent.h ${.CURDIR}
+	@touch $@
+
+check-dirent-header-mutant: dirent_header_mutant.stamp dirent_client.c \
+    check_dirent_header_mutant.sh
+	${TEST_EXECUTION} run libc.dirent.header-negative -- sh ./check_dirent_header_mutant.sh ${HOSTCC} ${HOST_CFLAGS}
 
 check-cross: ${TARGET_OBJS} check_dirent_imports.sh
 	sh ./check_dirent_imports.sh --self-test
@@ -248,6 +261,10 @@ clean:
 	rm -f ${CLOSEDIR_MUTANT_BINS} closedir_*.mutant.c \
 	    closedir_*.mutant.o closedir_*.mutant.log closedir_mutants.stamp
 	rm -f dirent_contract_test ${HOST_OBJS} ${TARGET_OBJS}
+	rm -f dirent_header_mutant.stamp dirent_header_control/dirent.h \
+	    dirent_header_control/dirent_client.o dirent_header_control/compile.log \
+	    dirent_header_mutant/dirent.h dirent_header_mutant/dirent_client.o \
+	    dirent_header_mutant/compile.log
 	rm -f dirent_contract_test32 dirent_contract_test_san \
 	    ${STREAM_OBJS32} ${STREAM_OBJS_SAN} ${OPENDIR_MUTANT_BINS}
 	rm -f opendir_*.mutant.c opendir_*.mutant.o opendir_*.mutant.log \
@@ -263,7 +280,7 @@ clean:
 all: check
 
 .PHONY: all check check-stream check-opendir-mutants check-cross check-scandir \
-	check-scandir-mutants check-scandir-cross clean
+	check-scandir-mutants check-scandir-cross check-dirent-header-mutant clean
 
 CLOSEDIR_MUTATIONS= result_loss errno_loss free_loss close_repeat
 CLOSEDIR_MUTANT_BINS= ${CLOSEDIR_MUTATIONS:S/^/closedir_/:S/$/.mutant.test/}

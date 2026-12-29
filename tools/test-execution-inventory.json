@@ -4378,6 +4378,26 @@
       "makefile": "tests/dirent_contracts/Makefile",
       "root_target": "check-dirent-contracts",
       "aliases": [],
+      "id": "libc.dirent.header-negative",
+      "width": "native",
+      "program": "sh",
+      "capability": "native compiler",
+      "target": "check-dirent-header-mutant",
+      "condition": "unconditional",
+      "recipe": "${TEST_EXECUTION} run libc.dirent.header-negative -- sh ./check_dirent_header_mutant.sh ${HOSTCC} ${HOST_CFLAGS}",
+      "script": "tests/dirent_contracts/check_dirent_header_mutant.sh",
+      "prerequisites": [
+        "dirent_header_mutant.stamp",
+        "dirent_client.c",
+        "check_dirent_header_mutant.sh"
+      ]
+    },
+    {
+      "owner": "firmware/posix-sh",
+      "directory": "tests/dirent_contracts",
+      "makefile": "tests/dirent_contracts/Makefile",
+      "root_target": "check-dirent-contracts",
+      "aliases": [],
       "id": "libc.closedir.negative",
       "width": "native",
       "program": "sh",

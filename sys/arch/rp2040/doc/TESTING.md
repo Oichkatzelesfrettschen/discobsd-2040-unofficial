@@ -1107,7 +1107,7 @@ tier 325 s, the qemu tier 99 s and the build 98 s.
 | `check-id-aliases` | id, whoami, groups and logname over stubbed identity calls |
 | `check-pty-runner` | bounded terminal-child completion, delayed output, output after script expectations, nonzero and signal status, terminal closure before exit, timeout cleanup and a rejected output-loss control; Linux and macOS host CI own execution |
 | `check-tiny-utility-multicall` | true, false and nohup dispatch, arguments, signals, priority, streams, terminal and exit status |
-| `check-portable-utilities` | getopt, yes, strings and users, with write-error injection |
+| `check-portable-utilities` | getopt, yes, strings and users, with write-error injection; chown's `owner:group` and `owner.group` operands on the caller's own file, its refusal of an empty owner or group, and rm's and mv's `--` and `-` operands |
 | `check-architecture-isolation` | the two maintained ARM tuples, invalid registry inputs, all generated ARM kernel Makefiles, default and opt-in traversal, the 1,032-row relocation map, the exact retained portability-selector set, filesystem composition, atomic tuple publication, and cleanup failure visibility; deliberate bad fixtures calibrate every class |
 | `check-legacy-pdp11-v7-runner` | with `BUILD_PDP11_V6=yes`, the unit tests of the isolated PDP-11 V7 reference runner; the three tests that publish evidence use Linux renameat2 and skip elsewhere, saying so |
 | `check-legacy-pdp11-v7-reference` | with `BUILD_PDP11_V6=yes` and `PDP11_V7_IMAGE`, the external SIMH/V7 image, profile, transcript, and simulator identity; the result does not test the repository emulator |

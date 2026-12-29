@@ -120,4 +120,104 @@ case "$output" in
 *) fail "users capacity diagnostic" ;;
 esac
 
+# The operand cases run unprivileged: the owner stays the caller, and the
+# group is a supplementary one where chgrp(1) accepts it, so that a parse
+# that drops the group is visible in the listing.
+programs=$(pwd)
+cd "$temporary_directory"
+user_id=$(id -u)
+user_name=$(id -un)
+: >owned
+: >probe
+# The listing is split into words on purpose.
+# shellcheck disable=SC2046
+set -- $(ls -ldn owned)
+first_group=$4
+other_group=$first_group
+for group_id in $(id -G); do
+	if [ "$group_id" != "$first_group" ] &&
+	    chgrp "$group_id" probe 2>/dev/null; then
+		other_group=$group_id
+		break
+	fi
+done
+
+expect_owner()
+{
+	operand=$1
+	want_group=$2
+	chgrp "$first_group" owned
+	"$programs/chown_host" "$operand" owned ||
+		fail "chown rejects $operand"
+	# shellcheck disable=SC2046
+	set -- $(ls -ldn owned)
+	[ "$3 $4" = "$user_id $want_group" ] ||
+		fail "chown $operand left owner $3 group $4"
+}
+
+expect_owner "$user_id:$other_group" "$other_group"
+expect_owner "$user_name:$other_group" "$other_group"
+expect_owner "$user_id.$other_group" "$other_group"
+expect_owner "$user_name" "$first_group"
+# shellcheck disable=SC2046
+set -- $(ls -ld probe)
+expect_owner "$user_name:$4" "$other_group"
+
+# An empty owner or an empty group is an unknown name. The diagnostic is
+# part of the check: an empty owner read as uid 0 also fails for an
+# unprivileged caller, with a permission error.
+expect_refusal()
+{
+	operand=$1
+	diagnostic=$2
+	chgrp "$first_group" owned
+	status=0
+	message=$("$programs/chown_host" "$operand" owned 2>&1) || status=$?
+	[ "$status" -ne 0 ] || fail "chown accepts '$operand'"
+	case "$message" in
+	*"$diagnostic"*) ;;
+	*) fail "chown '$operand' reports: $message" ;;
+	esac
+	# shellcheck disable=SC2046
+	set -- $(ls -ldn owned)
+	[ "$3 $4" = "$user_id $first_group" ] ||
+		fail "chown '$operand' left owner $3 group $4"
+}
+
+expect_refusal ":$other_group" "unknown user id"
+expect_refusal ".$other_group" "unknown user id"
+expect_refusal "" "unknown user id"
+expect_refusal ":" "unknown group"
+expect_refusal "." "unknown group"
+expect_refusal "$user_name:" "unknown group"
+expect_refusal "$user_id." "unknown group"
+
+# rm runs with a non-terminal standard input, which implies -f, so each case
+# checks the file and not the status alone.
+: >./-x
+"$programs/rm_host" -- -x </dev/null || fail "rm rejects --"
+[ ! -e ./-x ] || fail "rm -- left its operand"
+: >./--
+"$programs/rm_host" -f -- -- </dev/null || fail "rm rejects a second --"
+[ ! -e ./-- ] || fail "rm -- took a later -- as an option"
+: >./-f
+"$programs/rm_host" - -f </dev/null || fail "rm rejects a lone -"
+[ ! -e ./-f ] || fail "rm - no longer ends the options"
+if "$programs/rm_host" --x </dev/null 2>/dev/null; then
+	fail "rm accepts an unknown -- option"
+fi
+
+: >./-source
+"$programs/mv_host" -- -source -moved </dev/null || fail "mv rejects --"
+[ -f ./-moved ] && [ ! -e ./-source ] || fail "mv -- did not move"
+: >./--
+"$programs/mv_host" -f -- -- renamed </dev/null || fail "mv rejects a second --"
+[ -f renamed ] || fail "mv -- took a later -- as an option"
+"$programs/mv_host" - -moved -again </dev/null || fail "mv rejects a lone -"
+[ -f ./-again ] || fail "mv - no longer ends the options"
+if "$programs/mv_host" --x renamed other </dev/null 2>/dev/null; then
+	fail "mv accepts an unknown -- option"
+fi
+cd "$programs"
+
 echo "portable utility tests passed"

@@ -310,6 +310,17 @@ pack /usr/bin/awk
 #closure coremark
 pack /usr/bin/coremark
 #endclosure coremark
+#closure benchsuite
+pack /usr/bin/cm-Og
+pack /usr/bin/cm-O1
+pack /usr/bin/cm-O2
+pack /usr/bin/cm-O3
+pack /usr/bin/cm-Os
+pack /usr/bin/cm-Oz
+pack /usr/bin/cm-O2lto
+pack /usr/bin/cm-O3lto
+pack /usr/bin/cm-O3ltou
+#endclosure benchsuite
 #closure bc
 pack /usr/bin/bc
 #endclosure bc

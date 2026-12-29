@@ -206,7 +206,7 @@ write_failed:
     return((daddr_t)-1);
 
 bad_pointer:
-    /* A pointer outside the data area names no block of the file. */
+    /* The pointer lies outside the data area of the volume. */
     u.u_error = EIO;
     return((daddr_t)-1);
 }

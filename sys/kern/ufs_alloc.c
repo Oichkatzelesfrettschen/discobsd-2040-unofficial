@@ -285,8 +285,10 @@ fromtop:
     return(NULL);
 }
 
+#ifdef TRIM_ON_FREE
 /*
- * Trim a block free() is about to return to the free list.
+ * Trim a block free() is about to return to the free list. The option
+ * TRIM_ON_FREE selects it (sys/arch/rp2040/doc/STORAGE.md).
  *
  * The flash root's Dhara journal keeps one request order and a reset
  * restores a prefix of it, so a restored trim comes with every request
@@ -315,6 +317,7 @@ free_trim(struct inode *ip __unused, struct fs *fs, daddr_t bno)
     if (mp->m_write_error == 0)
         bdev_trim(INODE_DEVICE(ip), FSBTODB(fs, bno));
 }
+#endif
 
 /*
  * Free a block or fragment.
@@ -334,7 +337,9 @@ free(struct inode *ip, daddr_t bno)
         printf("bad block %ld, ino %d\n", bno, ip->i_number);
         return;
     }
+#ifdef TRIM_ON_FREE
     free_trim(ip, fs, bno);
+#endif
     while (fs->fs_flock)
         sleep((caddr_t)&fs->fs_flock, PINOD);
     if (fs->fs_nfree <= 0) {

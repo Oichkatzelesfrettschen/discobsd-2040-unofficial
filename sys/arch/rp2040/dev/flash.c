@@ -946,6 +946,7 @@ fl_checkpoint(void)
 	return error;
 }
 
+#ifdef TRIM_ON_FREE
 /*
  * Drop the Dhara sectors of DEV_BSIZE block blkno of partition p from the
  * map (DIOCTRIM). dhara_map_trim() rewrites a neighbor's radix path into
@@ -984,6 +985,7 @@ fl_trim(const struct diskpart *p, daddr_t blkno)
 	splx(s);
 	return error;
 }
+#endif
 
 /*
  * The four 16-byte partition entries and the two-byte MBR_MAGIC occupy
@@ -1388,6 +1390,7 @@ flioctl(dev_t dev, u_int cmd, caddr_t addr, int flag)
 		*(int *)addr = fl_checkpoint();
 		return 0;
 
+#ifdef TRIM_ON_FREE
 	case DIOCTRIM:
 		/*
 		 * bdev_trim() passes 0. ioctl(2) passes the open flags, and
@@ -1398,6 +1401,7 @@ flioctl(dev_t dev, u_int cmd, caddr_t addr, int flag)
 		if (unit == FL_UNIT_SWAP)
 			return EINVAL;
 		return fl_trim(dp, *(daddr_t *)addr);
+#endif
 	}
 	return EINVAL;
 }

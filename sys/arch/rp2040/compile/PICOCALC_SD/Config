@@ -32,8 +32,10 @@
 # register test (sys/arch/rp2040/doc/PANELTEST.md), the extended /dev/lcdgfx
 # commands (sys/sys/lcdgfx.h) and the second console ttyv1
 # (sys/arch/rp2040/dev/lcdcons.c), which the 128 KiB kernel leaves out for
-# room. The SD service resolves the first type-b7 partition
-# before root mount. Raw flash swap retains its standard location.
+# room. TRIM_ON_FREE is left out, so a flash filesystem mounted under this
+# kernel is not trimmed (sys/arch/rp2040/doc/STORAGE.md). The SD service
+# resolves the first type-b7 partition before root mount. Raw flash swap
+# retains its standard location.
 architecture    "rp2040"
 cpu             "RP2040"
 board           "PICOCALC_SD"

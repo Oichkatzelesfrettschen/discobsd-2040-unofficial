@@ -26,6 +26,9 @@ SD_PANEL_OPTIONS = ("options SYSTRACE", "options LCD_PANELTEST")
 # PICOCALC_LEAN omits.
 OPTIONAL_DEVICE_OPTIONS = ("options DEV_ADC", "options DEV_GPIO",
                            "options DEV_LCDGFX", "options DEV_PCM")
+# Trim at free serves a flash root, so the SD-root kernels leave it out
+# (sys/arch/rp2040/doc/STORAGE.md).
+FLASH_ROOT_OPTIONS = ("options TRIM_ON_FREE",)
 # The additions of PICOCALC_LEAN: without DEV_LCDGFX the tile atlas leaves
 # SRAM5 idle, and the kernel stages the swap exchange sector there
 # (sys/kern/vm_swap.c).
@@ -57,7 +60,7 @@ VARIANTS = (
       'options LCD_GFX_EXT', 'options DEV_GPIO_PWM', 'options LCD_VT',
       'options LCD_BLANK',
       'options "NPROC=32"', 'options "MAXUPRC=25"', 'options "SMAPSIZ=36"'),
-     ('ldscript "RP2040.ld"', 'config unix root on fl0a')),
+     ('ldscript "RP2040.ld"', 'config unix root on fl0a', *FLASH_ROOT_OPTIONS)),
     ("PICOCALC_SD_DIAG", "PICOCALC_SD", SD_DIAG_OPTIONS, ()),
 )
 COMPILE = Path("sys/arch/rp2040/compile")

@@ -178,6 +178,7 @@ bdev_checkpoint(dev_t dev)
     return (error);
 }
 
+#ifdef TRIM_ON_FREE
 /*
  * Tell the driver of dev that the contents of block blkno are dead (DIOCTRIM
  * in sys/disk.h). free() calls it after the write that removed the block's
@@ -193,6 +194,7 @@ bdev_trim(dev_t dev, daddr_t blkno)
     if (driver->d_flags & D_TRIM)
         (void)(*driver->d_ioctl)(dev, DIOCTRIM, (caddr_t)&blkno, 0);
 }
+#endif
 
 /*
  * 'ufs_sync' is the routine which syncs a single filesystem.  This was

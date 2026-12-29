@@ -39,7 +39,7 @@
 #include <unistd.h>
 
 int     build(char *);
-int     parse_mode(char *, mode_t *);
+static int parse_mode(char *, mode_t *);
 void    usage();
 
 extern int errno;
@@ -101,7 +101,7 @@ main(argc, argv)
  * 07777; a symbolic mode is refused. Returns 1 and stores the mode on
  * success, 0 otherwise.
  */
-int
+static int
 parse_mode(s, modep)
     char *s;
     mode_t *modep;

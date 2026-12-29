@@ -120,8 +120,9 @@ case "$output" in
 *) fail "users capacity diagnostic" ;;
 esac
 
-# mkdir -p takes a path relative to the temporary directory: the
-# inherited -p loop calls stat("") for a leading slash.
+# Only the -p case uses a relative path (run from the temporary directory):
+# the inherited -p loop calls stat("") for a leading slash. The other mkdir
+# cases use the absolute $temporary_directory path.
 mkdir_binary=$PWD/mkdir_host
 
 mode_of()

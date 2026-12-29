@@ -503,6 +503,26 @@ test_close_ownership(void)
 	return failures;
 }
 
+int dirent_client_list(const char *, ino_t *, char *, int);
+
+static int
+test_dirent_header_client(void)
+{
+	ino_t inodes[4];
+	char initials[4];
+	int failures = 0;
+
+	reset_fixture();
+	failures += check(dirent_client_list("fixture", inodes, initials, 4) == 3);
+	failures += check(inodes[0] == 11 && inodes[1] == 22 && inodes[2] == 33);
+	failures += check(initials[0] == 'a' && initials[1] == 'b' &&
+	    initials[2] == 'c');
+	failures += check(close_calls == 1 && free_calls == 1);
+	reset_fixture();
+	failures += check(dirent_client_list("absent", inodes, initials, 4) == -1);
+	return failures;
+}
+
 int
 main(void)
 {
@@ -512,5 +532,6 @@ main(void)
 	failures += test_admission();
 	failures += test_stream_positions();
 	failures += test_failures();
+	failures += test_dirent_header_client();
 	return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

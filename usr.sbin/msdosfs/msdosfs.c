@@ -53,6 +53,13 @@
 #include "msdos.h"
 #include "mkfs_msdos.h"
 
+/*
+ * A long FAT name is assembled into d_name, so a <dirent.h> with a shorter
+ * name buffer truncates names without a diagnostic from the imported code.
+ */
+_Static_assert(sizeof(((struct dirent *)0)->d_name) >= 256,
+    "msdosfs needs a dirent that holds a 255-byte name");
+
 static const char *program = "msdosfs";
 
 static int

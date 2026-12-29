@@ -31,6 +31,8 @@ readlink_test
 readlink_functions.c
 readlink.mutant.c
 readlink.mutant.test
+readlink.*.mutant.c
+readlink.*.mutant.test
 prf_log.mutant.c
 prf_log.mutant.test
 sigauth_test

@@ -1081,7 +1081,7 @@ tier 325 s, the qemu tier 99 s and the build 98 s.
 | `check-init-daemons` | init's `/etc/daemons` table from `sbin/init/daemons.c`, compiled from the tree against the tree's headers: fields parse from the right so the command keeps its spaces; comments and blank lines skip; a missing or unknown field, a relative command or chroot, an id outside 0..65535, an overlong command or chroot, and a command with more words than argv slots are refused rather than truncated; `backoff` waits 1, 2, 4 ... 60 seconds and `capped` waits 5 seconds and disables after 6 restarts; a 60-second run clears the count; argv splits within its slots; the console line names the exit code, signal or refused fork. The 105 checks run beside five mutations (`backoff-uncapped`, `healthy-reset-missing`, `capped-never-disables`, `id-range-unchecked`, `command-truncated`), each of which must fail a named check. Forks, chroot and credential changes stay outside the gate; confinement and restart on the board stand outside it. |
 | `check-libc-string-security` | explicit_bzero and timingsafe_bcmp compiled from the tree: zero, partial and complete erasure; zero length, equality and differences in the first, middle and final byte across all 256 byte values |
 | `check-scandir-contracts` | The production scanner and typed comparator compile as strict C17 at native width, optional ILP32 and optional ASan/UBSan. Deterministic directory and moving-realloc shims exercise empty and rejected selections, 4/8/16 selected-entry growth, compact record lengths, maximum names, duplicate keys, nested comparators, unchanged output on failure, deciding errno, and every allocation-failure ordinal. The fixture asserts retained requested bytes and the simultaneous old/new vector peak. Six source mutations remove read-error propagation, errno restoration, record cleanup, selected-entry growth, compact record length or per-call comparator state; every mutant must fail its named assertion. Root `check-host` and the designated ILP32 recipes reach the gate through the execution inventory. Unsupported optional runtimes produce skip receipts. The shims exclude allocator metadata, real DIR allocation and board heap/stack high-water. |
-| `check-dirent-contracts` | The five exact directory-stream members compile as strict C17 at native width, optional ILP32 and optional ASan/UBSan. Descriptor and allocation shims verify open/fstat/F_SETFD/malloc ordering, regular-file ENOTDIR rejection, FD_CLOEXEC readback, every admission failure, deciding errno and exactly-once cleanup. The inherited stream cases cover initialization, malformed records, read failure, free-entry skipping, allocation-free cookies, same-buffer/cross-buffer seeks and rewind. Five opendir mutations omit directory-type validation, flag setup, flag-error handling, descriptor cleanup or errno restoration; each fails its named assertion. The unchanged opener fails the admission fixture. Close-result cases inject EBADF, EIO and EINTR and an errno-clobbering free; four closedir mutations suppress the result, suppress errno restoration, skip free or repeat close. Every control fails its named assertion. Execution receipts distinguish successful variants from unavailable runtime skips; Linux firmware CI requires every designated variant through check-ilp32-execution. Host shims establish the exercised stream contracts, with kernel exec and board behavior outside their execution class. |
+| `check-dirent-contracts` | The five exact directory-stream members compile as strict C17 at native width, optional ILP32 and optional ASan/UBSan. Descriptor and allocation shims verify open/fstat/F_SETFD/malloc ordering, regular-file ENOTDIR rejection, FD_CLOEXEC readback, every admission failure, deciding errno and exactly-once cleanup. The inherited stream cases cover initialization, malformed records, read failure, free-entry skipping, allocation-free cookies, same-buffer/cross-buffer seeks and rewind. Five opendir mutations omit directory-type validation, flag setup, flag-error handling, descriptor cleanup or errno restoration; each fails its named assertion. The unchanged opener fails the admission fixture. Close-result cases inject EBADF, EIO and EINTR and an errno-clobbering free; four closedir mutations suppress the result, suppress errno restoration, skip free or repeat close. Every control fails its named assertion. A client whose sole include is `<dirent.h>` lists the fixture directory, and its header control compiles it against a verbatim copy of the header and requires the copy without the `struct dirent` spelling to fail on that type. Execution receipts distinguish successful variants from unavailable runtime skips; Linux firmware CI requires every designated variant through check-ilp32-execution. Host shims establish the exercised stream contracts, with kernel exec and board behavior outside their execution class. |
 | `check-getwd-lifetime` | Exact getwd source traverses same-device and cross-device child paths, root and empty parent under native, ILP32 and ASan/UBSan fixtures. The close shim clears and frees the real DIR allocation; pathname bytes and open/close counts establish the borrowed-entry lifetime. A release-before-copy mutation fails the named assertion. Required ILP32 CI executes the designated variants. |
 | `check-libc-casefold` | Exact strcasecmp/strncasecmp source compares all 65,536 byte pairs against an independent letter lookup oracle under signed and unsigned char. Native, ILP32 and ASan/UBSan variants exercise errno, NUL and count bounds. Four mutations corrupt high-byte mapping, signed ordering, bounded count or errno and fail named assertions. Required ILP32 CI records both signedness variants. |
 | `check-libcalc` | `lib/libcalc`, the clean-room implementation of `docs/research/picomite-maths-clean-room-spec.md` (scalar functions, statistics, vectors, row-major matrices with a 1-norm condition estimate, complex numbers, quaternions, FFT, interpolation, element-wise list operations, CRC, a seeded generator, base64 and a PID controller), compiles as strict C17 and runs `tests/libcalc/calc_test.c` against the specification vectors natively, at ILP32, under ASan/UBSan and against the tree's own `lib/libm` sources compiled for the host. FFT output agrees with a reference sum to 4 eps log2(n) sqrt(n) times the input 2-norm for n from 4 to 1024; an estimated condition number above 1/(n eps) returns `CALC_E_ILLCOND`. Every mutant `calc_mutate.py` writes must be rejected. The test calls every status-returning entry point once per required pointer with that pointer NULL (`check-null-sweep` holds the sweep to the entry points of `mathematics.h`, calibrated by a copy of the test without one entry), requires the exact power-of-two scale relation of the statistics, normalization, determinant, condition estimate, rescaling and interpolation at 2^-1000 to 2^1000, compares `atanh` and `atan` next to their poles with mpmath values, and checks the PID derivative against a ramp and a held step. `check-libcalc-cross` (cross tier) compiles the library for Cortex-M0+ and holds its imports to an allow-list that a `malloc` negative control must break, and `check-qemu` runs the test as a Thumb-1 program with libgcc soft-float under qemu-arm with `REQUIRE_QEMU=1`, without the host `<complex.h>` comparison grid. The gate establishes host and emulated behavior; the board's ROM float routines are unmeasured (`docs/research/libcalc-implementation.md`). |
@@ -1107,7 +1107,7 @@ tier 325 s, the qemu tier 99 s and the build 98 s.
 | `check-id-aliases` | id, whoami, groups and logname over stubbed identity calls |
 | `check-pty-runner` | bounded terminal-child completion, delayed output, output after script expectations, nonzero and signal status, terminal closure before exit, timeout cleanup and a rejected output-loss control; Linux and macOS host CI own execution |
 | `check-tiny-utility-multicall` | true, false and nohup dispatch, arguments, signals, priority, streams, terminal and exit status |
-| `check-portable-utilities` | getopt, yes, strings and users, with write-error injection |
+| `check-portable-utilities` | getopt, yes, strings and users, with write-error injection; chown's `owner:group` and `owner.group` operands on the caller's own file, its refusal of an empty owner or group, and rm's and mv's `--` and `-` operands |
 | `check-architecture-isolation` | the two maintained ARM tuples, invalid registry inputs, all generated ARM kernel Makefiles, default and opt-in traversal, the 1,032-row relocation map, the exact retained portability-selector set, filesystem composition, atomic tuple publication, and cleanup failure visibility; deliberate bad fixtures calibrate every class |
 | `check-legacy-pdp11-v7-runner` | with `BUILD_PDP11_V6=yes`, the unit tests of the isolated PDP-11 V7 reference runner; the three tests that publish evidence use Linux renameat2 and skip elsewhere, saying so |
 | `check-legacy-pdp11-v7-reference` | with `BUILD_PDP11_V6=yes` and `PDP11_V7_IMAGE`, the external SIMH/V7 image, profile, transcript, and simulator identity; the result does not test the repository emulator |
@@ -3798,6 +3798,21 @@ native address and undefined-behavior sanitizers, including alignment checks,
 when the compiler probe admits the runtime. The execution inventory records an
 explicit skipped state otherwise.
 
+The open fixture (`tests/kernel/openat_test.c`) links `vfs_vnops.c`,
+`ufs_syscalls.c` and `ufs_namei.c` with `-m32` and executes 734 checks over
+`open()`, the directory-relative forms and `mkdirat_beneath()`; a host
+compiler without a 32-bit sanitizer runtime prints a skip for it. The checks
+include `O_CLOEXEC` marking the descriptor while `f_flag` omits it, its
+admission beside `O_IDENTITY`, and a refused `/dev/fd` duplication that reports
+`dupfdopen()`'s error and releases the slot. Five mutants are rejected: an open
+that drops the close-on-exec flag, one that sets it on every open, one that
+keeps it in `f_flag`, an `O_IDENTITY` mask that refuses it, and a failed
+duplication reported as success. The descriptor fixture
+(`tests/kernel/file_owner_test.c`) links `kern_descrip.c` and `sys_generic.c`
+and executes 87 file-control checks. Two mutants are rejected:
+`F_DUPFD_CLOEXEC` leaving the copy without the flag, and `F_DUPFD_CLOEXEC`
+setting it on the source descriptor.
+
 The resource fixture (`tests/kernel/resource_test.c`) executes `ruadd()` over
 ten distinct counters, each given its own pair of operands, and `rucvt()` over a
 result pre-filled with 0xa5 bytes. Two calibrating mutants must fail it: `ruadd()`
@@ -3900,6 +3915,11 @@ fixture injects initialization failures in direct blocks, top-level indirect
 blocks, nested indirect blocks and indirect data blocks. It checks that failed
 allocations are reclaimed before pointer publication, busy parents are released,
 original errors survive cleanup and earlier valid ancestors remain intact.
+It also sets the data area to `[fs_isize, fs_fsize)` and checks that a
+pointer into the superblock, the i-list or past the volume returns `EIO`
+without allocating or changing the i-list block, while both ends of the data
+area and a hole keep working; the `block-pointer-unchecked` mutant must fail
+there first.
 The fixture uses NSHIFT for depth boundaries and only index zero; its native
 daddr_t width is not evidence about the target's on-disk encoding.
 A separate interval-timer fixture (`tests/kernel/itimer_test.c`) drives the
@@ -4193,11 +4213,15 @@ retain their own acceptance states.
 `check-kernel-ilp32` owns `kernel.openat-namei.ilp32`,
 `kernel.openat-namei-multifs.ilp32`, and `kernel.openat.ilp32`. All three ILP32
 programs link production `ufs_namei.c`, `vfs_vnops.c`, or `ufs_syscalls.c` as
-their exercised boundary requires. The one-mount lookup program executes 249
+their exercised boundary requires. The one-mount lookup program executes 395
 assertions over cwd, descriptor and root selection, path-copy precedence,
 permissions, restricted pathname syntax, symbolic links, locked-parent
-deletion, and balanced traversal references. The two-mount lookup program
-executes the same contracts plus mounted-filesystem refusal for 310 assertions.
+deletion, and balanced traversal references. Both lookup programs take a
+symbolic link's first block from the production `bmap()`: a pointer into the
+superblock, the i-list, past the volume, or a hole fails the lookup with `EIO`,
+does not read a block and releases both inodes, and a pointer in the data area
+resolves. The two-mount lookup program
+executes the same contracts plus mounted-filesystem refusal for 454 assertions.
 The open program executes 569 assertions over `O_NOFOLLOW`, `O_DIRECTORY`,
 `O_SEARCH`, `O_IDENTITY`, empty paths, descriptor allocation, interruption,
 device-open failure, rooted open and mkdir namespace ownership, and unchanged
@@ -4206,9 +4230,10 @@ grants `FIDENTITY` without data access, skips `openi()`, releases namespace
 ownership, and rejects fourteen contradictory flag classes before allocation
 or lookup.
 
-`check-openat-mutants` generates seventeen warning-clean source variants. Five
+`check-openat-mutants` generates eighteen warning-clean source variants. Six
 namei mutations cover directory/root selection, empty restricted paths,
-restricted symbolic links, and mounted filesystems. Three `vn_open_at()`
+restricted symbolic links, mounted filesystems, and a followed link whose
+refused block is read anyway. Three `vn_open_at()`
 mutations cover final-link following, namespace ownership across a provider,
 and forbidden provider dispatch for identity-only opens. Nine syscall
 mutations cover rooted lookup policy, namespace release and handoff, competing
@@ -4371,7 +4396,7 @@ exception, and remaining evidence boundaries.
 
 `check-kernel-ilp32` extends the three `openat` fixtures with
 `openat_beneath()` and `mkdirat_beneath()`. The single-filesystem namei
-fixture executes 249 assertions, the multi-filesystem fixture executes 310,
+fixture executes 395 assertions, the multi-filesystem fixture executes 454,
 and the syscall fixture executes 511 assertions over rooted lookup, exclusive regular
 creation, directory verification and creation, namespace acquisition and
 release, interruption, directory-write rollback, inode ownership, and

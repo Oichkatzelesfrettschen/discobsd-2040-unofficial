@@ -42,8 +42,9 @@ Issue 7 and Issue 8 require directory admission. Issue 8 incorporates Austin
 Group Defect 368 and requires FD_CLOEXEC for an associated opendir descriptor.
 The tree implements separate open and fcntl syscalls; the flag is established
 on return, while the interval between those syscalls remains a distinct
-inheritance boundary. Atomic `O_CLOEXEC` admission requires a separately
-designed kernel/public-flag change. The source search runs:
+inheritance boundary. The kernel and `sys/fcntl.h` provide `O_CLOEXEC`, which
+sets the flag within the open, while `opendir()` still uses `open` plus
+`fcntl`. The source search runs:
 
 ```sh
 rg -n 'F_SETFD|FD_CLOEXEC' sys/sys/fcntl.h sys/kern/kern_descrip.c

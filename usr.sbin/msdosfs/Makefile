@@ -29,8 +29,10 @@ OBJS=		${LOCAL_SRCS:.c=.o} ${NETBSD_SRCS:.c=.o}
 MSDOSFS_DEFS=	-DMAKEFS -DMSDOS_EI -DHAVE_NBTOOL_CONFIG_H=1 \
 		-include ${.CURDIR}/netbsd_compat.h -I${.CURDIR}/compat \
 		-I${TOPSRC}/usr.sbin/makefs -I${NEWFS}
-# GizmoBSD's libc has no <dirent.h>; see the header.
-GIZMOBSD_DEFS=	-I${.CURDIR}/compat/discobsd
+# These tools need a 255-byte d_name, so they replace <dirent.h>; see the header.
+# CC already searches include/, so an -I here loses to the tree's <dirent.h>.
+# The private header is included first and claims that header's guard.
+GIZMOBSD_DEFS=	-include ${.CURDIR}/compat/discobsd/dirent.h
 
 # The imported files keep NetBSD's dialect: unused parameters in the
 # portable forks and the formatter, a SIGINFO handler GizmoBSD never

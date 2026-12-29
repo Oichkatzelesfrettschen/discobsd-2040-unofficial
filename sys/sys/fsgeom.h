@@ -96,11 +96,9 @@ fs_part_resid(u_int resid, int bshift, daddr_t b)
 #define FSRESID(fs, bp, b)      \
         fs_part_resid((bp)->b_resid, FS_BSHIFT(fs), (b))
 /*
- * A V7 volume is foreign media: an address outside the data area or an
- * inode number outside the inode table is refused where it is read.
+ * A V7 volume is foreign media: an inode number outside the inode table
+ * is refused where it is read.
  */
-#define FS_BADADDR(fs, bn)      (FS_ISV7(fs) && \
-        ((u_long)(bn) < (fs)->fs_isize || (u_long)(bn) >= (fs)->fs_fsize))
 #define FS_BADINO(fs, ino)      (FS_ISV7(fs) && v7_badino((fs), (ino)))
 /* A value the format's 16-bit owner, group and device fields cannot hold. */
 #define FS_WIDE16(fs, v)        (FS_ISV7(fs) && (u_long)(v) > 0xffff)
@@ -216,7 +214,6 @@ int     v7_dirrw (struct inode *ip, struct uio *uio);
 #define FSBADDR(fs, bp, b)      ((bp)->b_addr)
 #define FSGETBLK(fs, dev, b)    getblk((dev), (b))
 #define FSRESID(fs, bp, b)      ((bp)->b_resid)
-#define FS_BADADDR(fs, bn)      0
 #define FS_BADINO(fs, ino)      0
 #define FS_WIDE16(fs, v)        0
 #define FS_LINK_MAX(fs)         NATIVE_LINK_MAX
@@ -245,6 +242,22 @@ int     v7_dirrw (struct inode *ip, struct uio *uio);
 #define DIRFOOT(ip, ep)         DIRSIZ(ep)
 
 #endif /* V7FS */
+
+/*
+ * Nonzero when block pointer bn lies outside the data area [fs_isize,
+ * fs_fsize) of either format, the range badblock() applies: the
+ * superblock, the i-list and addresses past the volume. Zero is outside
+ * it, so a caller tests for a hole first. The refusing paths are:
+ *  - bmap(): a direct pointer, an indirect root and the entry it takes
+ *    from an indirect block fail with EIO;
+ *  - indirtrunc(): the indirect block it is about to read fails with EIO;
+ *  - free(), through badblock(): every block a truncation releases.
+ * The read-ahead pointer bmap() leaves in rablock is not tested: rwip()
+ * passes it to breada(), so a corrupt one can start a read outside the
+ * data area. The bmap() of that logical block then refuses it.
+ */
+#define FS_BADADDR(fs, bn)      ((u_long)(bn) < (fs)->fs_isize || \
+        (u_long)(bn) >= (fs)->fs_fsize)
 
 #define FS_LINKS_FULL(ip) ((ip)->i_nlink >= FS_LINK_MAX(INODE_FILESYSTEM(ip)))
 

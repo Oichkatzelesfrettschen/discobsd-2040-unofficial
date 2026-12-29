@@ -800,6 +800,9 @@ test_sparse_seek(void)
     ip.i_mode = IFREG;
     ip.i_fs = &mount[0].m_filsys;
     ip.i_size = end;
+    /* bmap() refuses a pointer outside [fs_isize, fs_fsize). */
+    mount[0].m_filsys.fs_isize = 4;
+    mount[0].m_filsys.fs_fsize = 40;
     IADDR_SET(&ip, 1, 10);
     check_seek(&fp, SEEK_DATA, 5, 0, DEV_BSIZE);
     check_seek(&fp, SEEK_DATA, DEV_BSIZE + 7, 0, DEV_BSIZE + 7);
@@ -821,6 +824,8 @@ test_sparse_seek(void)
     check_seek(&fp, L_SET, -2, 0, -2);
     fp.f_type = DTYPE_PIPE;
     check_seek(&fp, SEEK_DATA, 0, ESPIPE, 0);
+    mount[0].m_filsys.fs_isize = 0;
+    mount[0].m_filsys.fs_fsize = 0;
 }
 
 void fsync(void);

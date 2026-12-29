@@ -193,6 +193,7 @@ ansi32_san_*.o
 ansi_shared_byte_bad.o
 ansi_shared_byte_bad_test
 ansi_shared_byte_bad.log
+stdio_lock_bad.log
 
 syslog_doprnt.o
 reallocarray_contract_test

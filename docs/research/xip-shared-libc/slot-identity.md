@@ -354,10 +354,12 @@ callback argument matched the public slot for each of `fflush` and
 public signal slot. This experiment exercised user instructions through
 registration; kernel signal delivery requires its own execution evidence.
 
-The provider replay uses the 531-member PIC archive captured from the shared
-provider sources. Three members differ from the preceding PIC replay. The
-static archive has the same SHA-256. The qualified archive, linked ELF and
-packaged flash image have separate digests in `compact-provider.json`.
+The provider replay uses the 540-member PIC archive captured at the
+`capture_commit` in `compact-provider.json`, nine POSIX stream members
+included. The link discards those members' unreferenced sections, so the
+linked ELF and packaged flash image keep the digests of the 531-member
+replay. The qualified archive, linked ELF and packaged flash image have
+separate digests in `compact-provider.json`.
 
 ```sh
 export PYTHON=${PYTHON:-python3}

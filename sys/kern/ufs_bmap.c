@@ -48,10 +48,8 @@ bmap(register struct inode *ip, daddr_t bn, int rwflg, int flags)
     if (bn < FS_NADDR(INODE_FILESYSTEM(ip))-3) {
         i = bn;
         nb = IADDR(ip, i);
-        if (nb != 0 && FS_BADADDR(INODE_FILESYSTEM(ip), nb)) {
-            u.u_error = EIO;
-            return((daddr_t)-1);
-        }
+        if (nb != 0 && FS_BADADDR(INODE_FILESYSTEM(ip), nb))
+            goto bad_pointer;
         if (nb == 0) {
             if (rwflg == B_READ || (bp = balloc(ip, flags)) == NULL)
                 return((daddr_t)-1);
@@ -99,10 +97,8 @@ bmap(register struct inode *ip, daddr_t bn, int rwflg, int flags)
      * fetch the first indirect block
      */
     nb = IADDR(ip, FS_NADDR(INODE_FILESYSTEM(ip))-j);
-    if (nb != 0 && FS_BADADDR(INODE_FILESYSTEM(ip), nb)) {
-        u.u_error = EIO;
-        return((daddr_t)-1);
-    }
+    if (nb != 0 && FS_BADADDR(INODE_FILESYSTEM(ip), nb))
+        goto bad_pointer;
     if (nb == 0) {
         if (rwflg == B_READ || (bp = balloc(ip, flags | B_CLRBUF)) == NULL)
             return((daddr_t) -1);
@@ -150,8 +146,7 @@ bmap(register struct inode *ip, daddr_t bn, int rwflg, int flags)
         nb = bap[i];
         if (nb != 0 && FS_BADADDR(INODE_FILESYSTEM(ip), nb)) {
             brelse(bp);
-            u.u_error = EIO;
-            return((daddr_t)-1);
+            goto bad_pointer;
         }
         /*
          * calculate read-ahead
@@ -208,5 +203,10 @@ write_failed:
     /* No pointer owns this allocation until its initialization succeeds. */
     free(ip, nb);
     u.u_error = error;
+    return((daddr_t)-1);
+
+bad_pointer:
+    /* The pointer lies outside the data area of the volume. */
+    u.u_error = EIO;
     return((daddr_t)-1);
 }

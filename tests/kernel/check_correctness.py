@@ -455,6 +455,19 @@ def main():
             True,
         ),
         ("leak-failed-allocation", "bmap", {"ufs_bmap.c": ("free(ip, nb);", "(void)ip;")}, True),
+        # ranges() in bmap_write_test.c fails first, at its i-list indirect block.
+        (
+            "block-pointer-unchecked",
+            "bmap",
+            {
+                "fsgeom.h": (
+                    "#define FS_BADADDR(fs, bn)      ((u_long)(bn) < (fs)->fs_isize || \\\n"
+                    "        (u_long)(bn) >= (fs)->fs_fsize)",
+                    "#define FS_BADADDR(fs, bn)      (0 & (int)(bn))",
+                )
+            },
+            True,
+        ),
         (
             "clock-positive-lower-bound",
             "io",
@@ -975,8 +988,13 @@ def main():
             if result.returncode != expected:
                 raise RuntimeError(label + ": unexpected result\n" + result.stdout + result.stderr)
             assertion = {"narrow-vm-counters": "sum.v_swtch ==",
-                         "skip-vm-meter-field": "sum.v_kbout =="}.get(label)
-            if assertion and assertion not in result.stdout + result.stderr:
+                         "skip-vm-meter-field": "sum.v_kbout ==",
+                         "block-pointer-unchecked": "result == -1 && u.u_error == EIO"}.get(label)
+            output = result.stdout + result.stderr
+            if label == "block-pointer-unchecked":
+                # The first failed check is the one refused() makes in ranges().
+                output = output.partition("\n")[0]
+            if assertion and assertion not in output:
                 raise RuntimeError(label + ": missing expected assertion\n"
                                    + result.stdout + result.stderr)
             # These mutants name the check that fails before any other.

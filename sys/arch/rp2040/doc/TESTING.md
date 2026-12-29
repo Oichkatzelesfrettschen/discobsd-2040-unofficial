@@ -3915,6 +3915,11 @@ fixture injects initialization failures in direct blocks, top-level indirect
 blocks, nested indirect blocks and indirect data blocks. It checks that failed
 allocations are reclaimed before pointer publication, busy parents are released,
 original errors survive cleanup and earlier valid ancestors remain intact.
+It also sets the data area to `[fs_isize, fs_fsize)` and checks that a
+pointer into the superblock, the i-list or past the volume returns `EIO`
+without allocating or changing the i-list block, while both ends of the data
+area and a hole keep working; the `block-pointer-unchecked` mutant must fail
+there first.
 The fixture uses NSHIFT for depth boundaries and only index zero; its native
 daddr_t width is not evidence about the target's on-disk encoding.
 A separate interval-timer fixture (`tests/kernel/itimer_test.c`) drives the
@@ -4208,11 +4213,15 @@ retain their own acceptance states.
 `check-kernel-ilp32` owns `kernel.openat-namei.ilp32`,
 `kernel.openat-namei-multifs.ilp32`, and `kernel.openat.ilp32`. All three ILP32
 programs link production `ufs_namei.c`, `vfs_vnops.c`, or `ufs_syscalls.c` as
-their exercised boundary requires. The one-mount lookup program executes 249
+their exercised boundary requires. The one-mount lookup program executes 395
 assertions over cwd, descriptor and root selection, path-copy precedence,
 permissions, restricted pathname syntax, symbolic links, locked-parent
-deletion, and balanced traversal references. The two-mount lookup program
-executes the same contracts plus mounted-filesystem refusal for 310 assertions.
+deletion, and balanced traversal references. Both lookup programs take a
+symbolic link's first block from the production `bmap()`: a pointer into the
+superblock, the i-list, past the volume, or a hole fails the lookup with `EIO`,
+reads no block and releases both inodes, and a pointer in the data area
+resolves. The two-mount lookup program
+executes the same contracts plus mounted-filesystem refusal for 454 assertions.
 The open program executes 569 assertions over `O_NOFOLLOW`, `O_DIRECTORY`,
 `O_SEARCH`, `O_IDENTITY`, empty paths, descriptor allocation, interruption,
 device-open failure, rooted open and mkdir namespace ownership, and unchanged
@@ -4221,9 +4230,10 @@ grants `FIDENTITY` without data access, skips `openi()`, releases namespace
 ownership, and rejects fourteen contradictory flag classes before allocation
 or lookup.
 
-`check-openat-mutants` generates seventeen warning-clean source variants. Five
+`check-openat-mutants` generates eighteen warning-clean source variants. Six
 namei mutations cover directory/root selection, empty restricted paths,
-restricted symbolic links, and mounted filesystems. Three `vn_open_at()`
+restricted symbolic links, mounted filesystems, and a followed link whose
+refused block is read anyway. Three `vn_open_at()`
 mutations cover final-link following, namespace ownership across a provider,
 and forbidden provider dispatch for identity-only opens. Nine syscall
 mutations cover rooted lookup policy, namespace release and handoff, competing
@@ -4386,7 +4396,7 @@ exception, and remaining evidence boundaries.
 
 `check-kernel-ilp32` extends the three `openat` fixtures with
 `openat_beneath()` and `mkdirat_beneath()`. The single-filesystem namei
-fixture executes 249 assertions, the multi-filesystem fixture executes 310,
+fixture executes 395 assertions, the multi-filesystem fixture executes 454,
 and the syscall fixture executes 511 assertions over rooted lookup, exclusive regular
 creation, directory verification and creation, namespace acquisition and
 release, interruption, directory-write rollback, inode ownership, and

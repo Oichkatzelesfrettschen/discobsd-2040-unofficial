@@ -71,6 +71,8 @@ isnumber(s)
 {
 	register int c;
 
+	if (*s == '\0')
+		return (0);
 	while(c = *s++)
 		if (!isdigit(c))
 			return (0);
@@ -171,7 +173,7 @@ main(argc, argv)
 				fatal(255, "unknown group: %s",group);
 			gid = grp -> gr_gid;
 			(void) endgrent();
-		} else if (*group != '\0')
+		} else
 			gid = atoi(group);
 	}
 	if (!isnumber(argv[0])) {

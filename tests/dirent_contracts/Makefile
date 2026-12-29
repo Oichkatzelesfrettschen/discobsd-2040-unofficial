@@ -20,10 +20,11 @@ TARGET_CFLAGS=	-std=c17 -Wall -Wextra -Werror -Wold-style-definition \
 		-nostdinc -I${TOPSRC}/include -Os -ffreestanding \
 		-fno-builtin -D_TIME_BITS=32
 HOST_OBJS=	dirent_opendir.o dirent_readdir.o dirent_closedir.o \
-		dirent_seekdir.o dirent_telldir.o
+		dirent_seekdir.o dirent_telldir.o dirent_client.o
 TARGET_OBJS=	dirent_opendir_target.o dirent_readdir_target.o \
 		dirent_closedir_target.o dirent_seekdir_target.o \
-		dirent_telldir_target.o dirent_layout_target.o
+		dirent_telldir_target.o dirent_layout_target.o \
+		dirent_client_target.o
 
 ILP32=		-m32
 ILP32_CC=	${HOSTCC}
@@ -112,6 +113,20 @@ check-opendir-mutants: ${OPENDIR_MUTANT_BINS} check_opendir_mutants.sh
 
 dirent_contract_test: dirent_contract_test.c ${HOST_OBJS}
 	${HOSTCC} ${HOST_CFLAGS} -o $@ dirent_contract_test.c ${HOST_OBJS}
+
+# The client includes <dirent.h> and nothing else, and links against the tree's
+# stream functions in every width the contract test runs.
+dirent_client.o: dirent_client.c ${TOPSRC}/include/dirent.h
+	${HOSTCC} ${HOST_CFLAGS} -c -o $@ dirent_client.c
+
+dirent_client32.o: dirent_client.c ${TOPSRC}/include/dirent.h
+	${HOSTCC} ${ILP32} ${HOST_CFLAGS} -c -o $@ dirent_client.c
+
+dirent_client_san.o: dirent_client.c ${TOPSRC}/include/dirent.h
+	${HOSTCC} ${SCANDIR_SAN_FLAGS} ${HOST_CFLAGS} -c -o $@ dirent_client.c
+
+dirent_client_target.o: dirent_client.c ${TOPSRC}/include/dirent.h
+	${ARM_COMPILER} ${TARGET_CFLAGS} -c -o $@ dirent_client.c
 
 dirent_opendir.o: ${TARGET_DIR}/opendir.c
 	${HOSTCC} ${HOST_CFLAGS} -c -o $@ ${TARGET_DIR}/opendir.c

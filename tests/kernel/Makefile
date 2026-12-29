@@ -164,7 +164,7 @@ OPENAT_RENAMES=	-Dopen=kernel_open -Dopenat=kernel_openat \
 OPENAT_SYSCALL_RENAMES=	${OPENAT_RENAMES} -Dmaknode=openat_syscalls_maknode
 OPENAT_NAMEI_MUTANTS=	cwd-instead-of-dirfd absolute-consults-dirfd \
 			accept-empty-beneath follow-beneath-symlink \
-			cross-beneath-mount
+			cross-beneath-mount follow-unchecked-link-block
 OPENAT_VNOPS_MUTANTS=	follow-final-symlink \
 			hold-namespace-during-open-provider \
 			open-identity-provider
@@ -2156,6 +2156,19 @@ openat_namei_multifs32.o: ${OPENAT_NAMEI_SRC} ${MACHINE_STAMP}
 	${HOST_CC} ${KERN_CFLAGS} ${OPENAT_MULTIFS_CFLAGS} ${ILP32} -c -o $@ \
 	    ${OPENAT_NAMEI_SRC}
 
+# The namei lookup gates take a symbolic link's block from the production
+# bmap(), under a name of its own beside the gate's stub.
+OPENAT_BMAP_SRC=	${TOPSRC}/sys/kern/ufs_bmap.c
+OPENAT_BMAP_RENAMES=	-Dbmap=ufs_bmap_real -Dfree=ufs_free
+
+openat_bmap32.o: ${OPENAT_BMAP_SRC} ${MACHINE_STAMP}
+	${HOST_CC} ${KERN_CFLAGS} ${OPENAT_CFLAGS} ${OPENAT_BMAP_RENAMES} \
+	    ${ILP32} -c -o $@ ${OPENAT_BMAP_SRC}
+
+openat_bmap_multifs32.o: ${OPENAT_BMAP_SRC} ${MACHINE_STAMP}
+	${HOST_CC} ${KERN_CFLAGS} ${OPENAT_MULTIFS_CFLAGS} \
+	    ${OPENAT_BMAP_RENAMES} ${ILP32} -c -o $@ ${OPENAT_BMAP_SRC}
+
 openat_vnops32.o: ${OPENAT_VNOPS_SRC} ${MACHINE_STAMP}
 	${HOST_CC} ${KERN_CFLAGS} ${OPENAT_CFLAGS} ${OPENAT_RENAMES} ${ILP32} \
 	    -c -o $@ ${OPENAT_VNOPS_SRC}
@@ -2164,16 +2177,17 @@ openat_syscalls32.o: ${OPENAT_SYSCALL_SRC} ${MACHINE_STAMP}
 	${HOST_CC} ${KERN_CFLAGS} ${OPENAT_CFLAGS} ${OPENAT_SYSCALL_RENAMES} ${ILP32} \
 	    -c -o $@ ${OPENAT_SYSCALL_SRC}
 
-openat_namei_test32: openat_test.c openat_namei32.o hostkern32.o
+openat_namei_test32: openat_test.c openat_namei32.o openat_bmap32.o \
+    hostkern32.o
 	${HOST_CC} ${GATE_CFLAGS} ${OPENAT_DEFS} ${ILP32} \
 	    -DOPENAT_NAMEI_CONTRACT ${OPENAT_LDFLAGS} -o $@ openat_test.c \
-	    openat_namei32.o hostkern32.o
+	    openat_namei32.o openat_bmap32.o hostkern32.o
 
 openat_namei_multifs_test32: openat_test.c openat_namei_multifs32.o \
-    hostkern32.o
+    openat_bmap_multifs32.o hostkern32.o
 	${HOST_CC} ${GATE_CFLAGS} ${OPENAT_MULTIFS_DEFS} ${ILP32} \
 	    -DOPENAT_NAMEI_CONTRACT ${OPENAT_LDFLAGS} -o $@ openat_test.c \
-	    openat_namei_multifs32.o hostkern32.o
+	    openat_namei_multifs32.o openat_bmap_multifs32.o hostkern32.o
 
 openat_test32: openat_test.c openat_vnops32.o openat_syscalls32.o \
     ufs_namespace_kernel32.o hostkern32.o
@@ -2832,12 +2846,13 @@ openat_${mutation}.mutant.c: openat_mutate.py ${OPENAT_NAMEI_SRC}
 	    --mutation ${mutation}
 
 openat_${mutation}.mutant.test: openat_${mutation}.mutant.c \
-    openat_test.c hostkern32.o hostkern.h ${MACHINE_STAMP}
+    openat_test.c openat_bmap_multifs32.o hostkern32.o hostkern.h \
+    ${MACHINE_STAMP}
 	${HOST_CC} ${KERN_CFLAGS} ${OPENAT_MULTIFS_CFLAGS} ${ILP32} \
 	    -c -o openat_${mutation}.mutant.o openat_${mutation}.mutant.c
 	${HOST_CC} ${GATE_CFLAGS} ${OPENAT_MULTIFS_DEFS} ${ILP32} \
 	    -DOPENAT_NAMEI_CONTRACT ${OPENAT_LDFLAGS} -o $@ openat_test.c \
-	    openat_${mutation}.mutant.o hostkern32.o
+	    openat_${mutation}.mutant.o openat_bmap_multifs32.o hostkern32.o
 .endfor
 
 .for mutation in ${OPENAT_VNOPS_MUTANTS}
@@ -2887,6 +2902,8 @@ check-openat-mutants: \
 		accept-empty-beneath) expected='namei_at(&name, 7) == NULL' ;; \
 		follow-beneath-symlink) expected='u.u_error == ELOOP' ;; \
 		cross-beneath-mount) expected='u.u_error == EXDEV' ;; \
+		follow-unchecked-link-block) \
+			expected='out_of_range_reads == 0' ;; \
 		follow-final-symlink) expected='u.u_error == ELOOP' ;; \
 		hold-namespace-during-open-provider) \
 			expected='!namespace_is_owned()' ;; \
@@ -4113,6 +4130,7 @@ clean:
 	    futimes_*.mutant.out
 	rm -f openat_namei32.o openat_namei_multifs32.o openat_vnops32.o \
 	    openat_syscalls32.o openat_namei_test32 \
+	    openat_bmap32.o openat_bmap_multifs32.o \
 	    openat_namei_multifs_test32 openat_test32
 	rm -f openat_*.mutant.c openat_*.mutant.o openat_*.mutant.test \
 	    openat_*.mutant.out

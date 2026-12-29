@@ -356,9 +356,7 @@ namei_at(register struct nameidata *ndp, int dirfd)
     int isdotdot;               /* != 0 if current name is ".." */
     int flag;                   /* op ie, LOOKUP, CREATE, or DELETE */
     off_t enduseful;            /* pointer past last used dir slot */
-#ifdef V7FS
     daddr_t linkbn;             /* first block of a symbolic link */
-#endif
     char    path[MAXPATHLEN];   /* current path */
 
     lockparent = ndp->ni_nameiop & LOCKPARENT;
@@ -1067,13 +1065,17 @@ haveino:
             goto bad2;
         }
 
-#ifdef V7FS
         linkbn = bmap(dp, (daddr_t)0, B_READ, 0);
+        /*
+         * -1 is a pointer bmap() refuses or a hole in a link of
+         * nonzero size; neither names a block to read.
+         */
+        if (linkbn == (daddr_t)-1) {
+            u.u_error = EIO;
+            goto bad2;
+        }
         bp = bread(INODE_DEVICE(dp),
             FSBTODB(INODE_FILESYSTEM(dp), linkbn));
-#else
-        bp = bread(INODE_DEVICE(dp), bmap(dp, (daddr_t)0, B_READ, 0));
-#endif
         if (bp->b_flags & B_ERROR) {
             brelse(bp);
             bp = NULL;

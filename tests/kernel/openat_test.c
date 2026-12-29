@@ -186,6 +186,14 @@ static struct inode symlink_inode;
 #ifndef SINGLE_UFS_ROOT
 static struct inode mounted_inode;
 #endif
+/* The data area [10, 200) and a block that holds a link's target, "/". */
+#define LINK_DATA_BLOCK 50
+static char link_data[DIRBLKSIZ] = "/";
+static struct buf link_buffer;
+static int link_reads;
+static int out_of_range_reads;
+daddr_t rablock;
+daddr_t ufs_bmap_real(struct inode *, daddr_t, int, int);
 static struct file descriptor_file;
 static struct inode *directory_target;
 static char *directory_entry_name;
@@ -240,9 +248,17 @@ bread(dev_t device, daddr_t block)
     u_int byte_index;
     u_int length;
 
-    directory_block_reads++;
     HK_CHECK(device == INODE_DEVICE(&descriptor_inode));
-    HK_CHECK(block == 1);
+    /* A link's block is served and counted; only the directory is at 1. */
+    if (block != 1) {
+        if (block == LINK_DATA_BLOCK)
+            link_reads++;
+        else
+            out_of_range_reads++;
+        link_buffer = (struct buf){ .b_addr = (caddr_t)link_data };
+        return &link_buffer;
+    }
+    directory_block_reads++;
     HK_CHECK(directory_target != NULL);
     HK_CHECK(directory_entry_name != NULL);
     for (byte_index = 0; byte_index < sizeof(directory_storage.bytes);
@@ -264,6 +280,9 @@ bread(dev_t device, daddr_t block)
 daddr_t
 bmap(struct inode *inode, daddr_t block, int operation, int size)
 {
+    /* A symbolic link's block comes from the production ufs_bmap.c. */
+    if (inode == &symlink_inode)
+        return ufs_bmap_real(inode, block, operation, size);
     HK_CHECK(inode == &descriptor_inode);
     HK_CHECK(block == 0);
     HK_CHECK(operation == B_READ);
@@ -274,8 +293,43 @@ bmap(struct inode *inode, daddr_t block, int operation, int size)
 void
 brelse(struct buf *buffer)
 {
+    if (buffer == &link_buffer)
+        return;
     HK_CHECK(buffer == &directory_buffer);
     directory_buffer_releases++;
+}
+
+/* The read-only lookup of a link's first block allocates and writes none. */
+struct buf *
+balloc(struct inode *inode, int flags)
+{
+    (void)inode;
+    (void)flags;
+    HK_CHECK(0);
+    return NULL;
+}
+
+int
+bwrite(struct buf *buffer)
+{
+    (void)buffer;
+    HK_CHECK(0);
+    return EIO;
+}
+
+void
+bdwrite(struct buf *buffer)
+{
+    (void)buffer;
+    HK_CHECK(0);
+}
+
+void
+ufs_free(struct inode *inode, daddr_t block)
+{
+    (void)inode;
+    (void)block;
+    HK_CHECK(0);
 }
 
 void
@@ -369,6 +423,8 @@ reset_namei_fixture(void)
     inode_get_calls = 0;
     directory_block_reads = 0;
     directory_buffer_releases = 0;
+    link_reads = 0;
+    out_of_range_reads = 0;
 }
 
 static struct inode *
@@ -586,6 +642,53 @@ restricted_lookup_rejects_symlinks(void)
     }
 }
 
+/* Follow a link whose first block pointer is pointer. */
+static struct inode *
+follow_link(daddr_t pointer)
+{
+    static char path[] = "link";
+
+    reset_namei_fixture();
+    configure_directory_entry("link", &symlink_inode);
+    mount[0].m_filsys.fs_isize = 10;
+    mount[0].m_filsys.fs_fsize = 200;
+    symlink_inode.i_size = 1;
+    symlink_inode.i_addr[0] = pointer;
+    return lookup_kernel_path(7, path);
+}
+
+static void
+followed_link_refuses_a_block_outside_the_data_area(void)
+{
+    /* The i-list, the superblock, past the volume, and a hole. */
+    static const daddr_t refused[] = { 2, 1, 200, 0 };
+    struct inode *result;
+    unsigned index;
+
+    for (index = 0; index < sizeof(refused) / sizeof(refused[0]); index++) {
+        result = follow_link(refused[index]);
+        HK_CHECK(out_of_range_reads == 0);
+        HK_CHECK(result == NULL);
+        HK_CHECK(u.u_error == EIO);
+        HK_CHECK(link_reads == 0);
+        HK_CHECK(directory_block_reads == 1);
+        HK_CHECK(directory_buffer_releases == 1);
+        HK_CHECK(descriptor_inode.i_count == 1);
+        HK_CHECK(symlink_inode.i_count == 1);
+        HK_CHECK((descriptor_inode.i_flag & ILOCKED) == 0);
+        HK_CHECK((symlink_inode.i_flag & ILOCKED) == 0);
+    }
+
+    result = follow_link(LINK_DATA_BLOCK);
+    HK_CHECK(result == &root_inode);
+    HK_CHECK(u.u_error == 0);
+    HK_CHECK(link_reads == 1 && out_of_range_reads == 0);
+    if (result != NULL)
+        iput(result);
+    HK_CHECK(symlink_inode.i_count == 1);
+    HK_CHECK(descriptor_inode.i_count == 1);
+}
+
 #ifndef SINGLE_UFS_ROOT
 static void
 restricted_lookup_rejects_mount_transitions(void)
@@ -669,6 +772,7 @@ main(void)
     restricted_lookup_accepts_plain_components();
     restricted_delete_requires_locked_parent();
     restricted_lookup_rejects_symlinks();
+    followed_link_refuses_a_block_outside_the_data_area();
 #ifndef SINGLE_UFS_ROOT
     restricted_lookup_rejects_mount_transitions();
 #endif

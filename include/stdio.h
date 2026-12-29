@@ -225,8 +225,8 @@ static __inline__ void __funlockfile(FILE *__fp) { (void)__fp; }
 #define funlockfile(p)          __funlockfile(p)
 #else
 /*
- * SmallerC has no inline functions, and the board's reduced libc.a omits the
- * lock members, so the calls expand in place without a type check.
+ * SmallerC does not compile inline functions, and the board's reduced libc.a
+ * omits the lock members, so the calls expand in place without a type check.
  */
 #define flockfile(p)            ((void)(p))
 #define ftrylockfile(p)         ((void)(p), 0)

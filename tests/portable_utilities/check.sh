@@ -159,6 +159,21 @@ expect_owner "$user_id:$other_group" "$other_group"
 expect_owner "$user_name:$other_group" "$other_group"
 expect_owner "$user_id.$other_group" "$other_group"
 expect_owner "$user_name" "$first_group"
+
+# rm runs with a non-terminal standard input, which implies -f, so each case
+# checks the file and not the status alone.
+: >./-x
+"$programs/rm_host" -- -x </dev/null || fail "rm rejects --"
+[ ! -e ./-x ] || fail "rm -- left its operand"
+: >./--
+"$programs/rm_host" -f -- -- </dev/null || fail "rm rejects a second --"
+[ ! -e ./-- ] || fail "rm -- took a later -- as an option"
+: >./-f
+"$programs/rm_host" - -f </dev/null || fail "rm rejects a lone -"
+[ ! -e ./-f ] || fail "rm - no longer ends the options"
+if "$programs/rm_host" --x </dev/null 2>/dev/null; then
+	fail "rm accepts an unknown -- option"
+fi
 cd "$programs"
 
 echo "portable utility tests passed"

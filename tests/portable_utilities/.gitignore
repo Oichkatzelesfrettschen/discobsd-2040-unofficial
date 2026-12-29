@@ -1,5 +1,6 @@
 chown_host
 fixture_writer
+rm_host
 getopt_host
 packed.aout
 raw-truncated.aout

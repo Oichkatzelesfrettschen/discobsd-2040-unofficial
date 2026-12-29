@@ -565,7 +565,8 @@ if command -v arm-none-eabi-gcc >/dev/null 2>&1; then
 	got=0
 	# shellcheck disable=SC2086
 	arm-none-eabi-gcc -std=gnu17 -mcpu=cortex-m0plus -mthumb -fsyntax-only \
-	    -nostdinc -I"$topsrc/include" -I"$dir/compat/discobsd" $defs \
+	    -nostdinc -I"$topsrc/include" \
+	    -include "$dir/compat/discobsd/dirent.h" $defs \
 	    "$work/no-vnops-patch/usr.sbin/makefs/msdos/msdosfs_vnops.c" \
 	    >"$work/mman.log" 2>&1 || got=$?
 	[ "$got" -ne 0 ] && grep -q 'sys/mman.h' "$work/mman.log" ||

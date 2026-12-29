@@ -120,4 +120,45 @@ case "$output" in
 *) fail "users capacity diagnostic" ;;
 esac
 
+# The operand cases run unprivileged: the owner stays the caller, and the
+# group is a supplementary one where chgrp(1) accepts it, so that a parse
+# that drops the group is visible in the listing.
+programs=$(pwd)
+cd "$temporary_directory"
+user_id=$(id -u)
+user_name=$(id -un)
+: >owned
+: >probe
+# The listing is split into words on purpose.
+# shellcheck disable=SC2046
+set -- $(ls -ldn owned)
+first_group=$4
+other_group=$first_group
+for group_id in $(id -G); do
+	if [ "$group_id" != "$first_group" ] &&
+	    chgrp "$group_id" probe 2>/dev/null; then
+		other_group=$group_id
+		break
+	fi
+done
+
+expect_owner()
+{
+	operand=$1
+	want_group=$2
+	chgrp "$first_group" owned
+	"$programs/chown_host" "$operand" owned ||
+		fail "chown rejects $operand"
+	# shellcheck disable=SC2046
+	set -- $(ls -ldn owned)
+	[ "$3 $4" = "$user_id $want_group" ] ||
+		fail "chown $operand left owner $3 group $4"
+}
+
+expect_owner "$user_id:$other_group" "$other_group"
+expect_owner "$user_name:$other_group" "$other_group"
+expect_owner "$user_id.$other_group" "$other_group"
+expect_owner "$user_name" "$first_group"
+cd "$programs"
+
 echo "portable utility tests passed"

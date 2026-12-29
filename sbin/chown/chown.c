@@ -157,11 +157,13 @@ main(argc, argv)
 		argv++, argc--;
 	}
 	if (argc < 2) {
-		fprintf(stderr, "usage: chown [-fR] owner[.group] file ...\n");
+		fprintf(stderr, "usage: chown [-fR] owner[:group] file ...\n");
 		exit(-1);
 	}
 	gid = -1;
-	group = index(argv[0], '.');
+	group = index(argv[0], ':');
+	if (group == NULL)
+		group = index(argv[0], '.');
 	if (group != NULL) {
 		*group++ = '\0';
 		if (!isnumber(group)) {

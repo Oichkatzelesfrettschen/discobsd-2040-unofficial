@@ -27,7 +27,7 @@
  */
 
 /*
- * A process has one thread, so a stream has no lock to release.
+ * A process has one thread, so a stream does not release a lock.
  */
 #include <stdio.h>
 

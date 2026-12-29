@@ -11,9 +11,18 @@ the ordering and the basis of each item.
 "Measured" names a figure a build or a gate produced. "Estimate" names an
 instruction count or a survey figure that a build has yet to confirm. Every
 kernel item is costed in text and in RAM, because both budgets are tight
-(decision D21). The tightest measured budgets: PICOCALC_SD_DIAG has 3,376
-bytes of flash headroom and PICO has 31,928 (measured on the ufs-badaddr-range
-build); PICOCALC_SD_DIAG has 6,432 bytes of kernel RAM free
+(decision D21). The tightest measured budgets depend on the compiler. Under
+arm-none-eabi-gcc 16.2.0, the build host's compiler, PICOCALC_SD_DIAG has
+3,376 bytes of flash headroom and PICO has 31,928 (measured on the
+ufs-badaddr-range build). Under arm-none-eabi-gcc 13.2.1, the compiler of the
+hosted runs, PICOCALC_SD_DIAG has 1,272 bytes against a margin of 1,024, and
+its text ends 12 bytes below the next 256-byte step of the `.board`
+alignment in sys/arch/rp2040/conf/kern.ldscript (measured at 432495777 in an
+Ubuntu 24.04 container; main before that merge ended 216 bytes below the
+step). One more step leaves 1,016 bytes and fails
+tools/check_kernel_headroom.py. The byte costs in the tables below are gcc
+16.2.0 figures unless a row names the other compiler. PICOCALC_SD_DIAG has
+6,432 bytes of kernel RAM free
 (docs/research/rp2040-memory-ledger/kernel-memory-ledger.tsv).
 
 ## Landed with this document
@@ -96,6 +105,15 @@ value per byte, then structure.
 10. The slot-table form of the shared libc (R17).
 11. The handoff ledger stays a local untracked file or becomes a tracked
     pool with a resolved file, in the form the gororoba workspace uses.
+12. The headroom gate and its compiler: the per-push step passed at
+   8e6d5e20c while PICOCALC_SD_DIAG stood at 1,016 bytes under gcc 13.2.1,
+   and the SD system step of the full run refused it two hours in (run
+   52494577420). The choices: recover text in the diagnostic kernel, set its
+   margin apart from the shipped kernels, or add PICOCALC_SD_DIAG to the
+   per-push headroom step.
+13. The release-signatures job (Ed25519 and ML-DSA-65) of the hosted workflow
+   stays, or leaves with its policy proofs, given the owner's statement that
+   cryptography is an antipattern for this system.
 
 ## Donor trees
 
@@ -126,7 +144,7 @@ image and adopts single mechanisms whose cost is measured in bytes.
    (kernel-size-flags/stack-4eb0f4eb3/syscalls.tsv). The count that falls
    under the bound when flash writes leave the caller's stack decides Q04.
 4. PICOCALC_SD_DIAG flash headroom reads 7,992, then 4,144, then 3,376
-   bytes across three records. measure_kernel_memory.py at each merge
+   bytes across three gcc 16.2.0 records, and 1,272 under gcc 13.2.1. measure_kernel_memory.py at each merge
    between names the merges that spent it.
 5. tools/analysis/branch_relaxation_fixed_point.py totals the text that long
    conditional branches waste; the total has yet to be taken on a current

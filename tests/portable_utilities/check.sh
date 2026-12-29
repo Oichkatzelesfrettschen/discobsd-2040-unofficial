@@ -220,4 +220,37 @@ if "$programs/mv_host" --x renamed other </dev/null 2>/dev/null; then
 fi
 cd "$programs"
 
+# Only the -p case uses a relative path (run from the temporary directory):
+# the inherited -p loop calls stat("") for a leading slash. The other mkdir
+# cases use the absolute $temporary_directory path.
+mkdir_binary=$PWD/mkdir_host
+
+mode_of()
+{
+	stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"
+}
+
+./mkdir_host -m 0700 "$temporary_directory/mode-owner" ||
+	fail "mkdir -m rejects octal 0700"
+[ "$(mode_of "$temporary_directory/mode-owner")" = 700 ] ||
+	fail "mkdir -m does not set the octal mode"
+(umask 077 && ./mkdir_host -m 755 "$temporary_directory/mode-umask") ||
+	fail "mkdir -m fails under umask 077"
+[ "$(mode_of "$temporary_directory/mode-umask")" = 755 ] ||
+	fail "mkdir -m is masked by the umask"
+(cd "$temporary_directory" && "$mkdir_binary" -p -m 750 mode-parent/leaf) ||
+	fail "mkdir -p -m fails"
+[ "$(mode_of "$temporary_directory/mode-parent/leaf")" = 750 ] ||
+	fail "mkdir -p -m does not set the final directory"
+for mode in 888 10000 77777 rwx u+x ''; do
+	target=$temporary_directory/mode-refused
+	status=0
+	./mkdir_host -m "$mode" "$target" \
+	    >/dev/null 2>"$temporary_directory/mkdir.err" || status=$?
+	[ "$status" -eq 1 ] || fail "mkdir accepts mode '$mode'"
+	[ ! -e "$target" ] || fail "mkdir creates before refusing mode '$mode'"
+	grep -Fq "invalid file mode" "$temporary_directory/mkdir.err" ||
+		fail "mkdir invalid-mode diagnostic for '$mode'"
+done
+
 echo "portable utility tests passed"

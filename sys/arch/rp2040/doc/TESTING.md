@@ -3798,6 +3798,21 @@ native address and undefined-behavior sanitizers, including alignment checks,
 when the compiler probe admits the runtime. The execution inventory records an
 explicit skipped state otherwise.
 
+The open fixture (`tests/kernel/openat_test.c`) links `vfs_vnops.c`,
+`ufs_syscalls.c` and `ufs_namei.c` with `-m32` and executes 734 checks over
+`open()`, the directory-relative forms and `mkdirat_beneath()`; a host
+compiler without a 32-bit sanitizer runtime prints a skip for it. The checks
+include `O_CLOEXEC` marking the descriptor while `f_flag` omits it, its
+admission beside `O_IDENTITY`, and a refused `/dev/fd` duplication that reports
+`dupfdopen()`'s error and releases the slot. Five mutants are rejected: an open
+that drops the close-on-exec flag, one that sets it on every open, one that
+keeps it in `f_flag`, an `O_IDENTITY` mask that refuses it, and a failed
+duplication reported as success. The descriptor fixture
+(`tests/kernel/file_owner_test.c`) links `kern_descrip.c` and `sys_generic.c`
+and executes 87 file-control checks. Two mutants are rejected:
+`F_DUPFD_CLOEXEC` leaving the copy without the flag, and `F_DUPFD_CLOEXEC`
+setting it on the source descriptor.
+
 The resource fixture (`tests/kernel/resource_test.c`) executes `ruadd()` over
 ten distinct counters, each given its own pair of operands, and `rucvt()` over a
 result pre-filled with 0xa5 bytes. Two calibrating mutants must fail it: `ruadd()`

@@ -119,6 +119,8 @@ and
 .IR fcntl (2).
 .I Fcntl
 F_GETFL does not report O_CLOEXEC; F_GETFD reports the close-on-exec flag.
+An O_IDENTITY open, which retains a regular file without data access, admits
+only O_NOFOLLOW and O_CLOEXEC beside it and fails with EINVAL for another flag.
 .PP
 The system imposes a limit on the number of file descriptors
 open simultaneously by one process.

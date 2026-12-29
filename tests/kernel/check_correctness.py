@@ -926,6 +926,13 @@ def main():
             True,
         ),
         (
+            "open-identity-refuses-close-on-exec",
+            "openat-ilp32",
+            {"ufs_syscalls.c": ("~(O_IDENTITY | O_NOFOLLOW | O_CLOEXEC)",
+                                "~(O_IDENTITY | O_NOFOLLOW)")},
+            True,
+        ),
+        (
             "dupfd-cloexec-drops-flag",
             "descriptor",
             {"kern_descrip.c": ("== F_DUPFD_CLOEXEC ? UF_EXCLOSE : 0",
@@ -971,6 +978,7 @@ def main():
                 "open-always-closes-on-exec": "u.u_pofile[3] == 0",
                 "open-keeps-close-on-exec-in-f-flag":
                     "allocated_file.f_flag == FREAD",
+                "open-identity-refuses-close-on-exec": "u.u_error != EINVAL",
                 "dupfd-cloexec-drops-flag": "u.u_pofile[copy] == UF_EXCLOSE",
                 "dupfd-cloexec-marks-the-original": "u.u_pofile[FD] == 0",
             }.get(label)

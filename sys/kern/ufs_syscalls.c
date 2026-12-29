@@ -113,7 +113,7 @@ copen(int dirfd, int mode, int cmode, caddr_t fname, int namei_policy)
         (mode & (O_CREAT | O_TRUNC | O_EXCL | O_IDENTITY)) != 0))
         return EINVAL;
     if ((mode & O_IDENTITY) &&
-        (mode & ~(O_IDENTITY | O_NOFOLLOW)) != 0)
+        (mode & ~(O_IDENTITY | O_NOFOLLOW | O_CLOEXEC)) != 0)
         return EINVAL;
     if (! fname)
         fname = "";

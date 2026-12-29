@@ -1305,6 +1305,15 @@ identity_open_retains_regular_inode_without_data_access(void)
     HK_CHECK(u.u_error == EFTYPE);
     HK_CHECK(open_inode_calls == 0 && inode_put_calls == 1);
 
+    reset_open_fixture();
+    expected_lookup_modifiers = NOFOLLOW;
+    call_openat_beneath(7, relative,
+        O_IDENTITY | O_NOFOLLOW | O_CLOEXEC, 0);
+    HK_CHECK(u.u_error != EINVAL);
+    HK_CHECK(u.u_error == 0 && u.u_pofile[3] == UF_EXCLOSE);
+    HK_CHECK((allocated_file.f_flag & FIDENTITY) != 0);
+    check_namespace_released();
+
     for (flag_index = 0;
         flag_index < sizeof(contradictory_flags) /
         sizeof(contradictory_flags[0]); flag_index++) {

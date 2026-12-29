@@ -40,8 +40,22 @@ exec_finish(struct exec_params *epp, struct inode *ip)
     terminate = (epp->flags & EXEC_COMMITTED_FAILURE) != 0;
     close_pending = (epp->flags & EXEC_CLOSE_PENDING) != 0;
     exec_alloc_freeall(epp);
-    if (ip != NULL)
-        iput(ip);
+    if (ip != NULL) {
+        int error = u.u_error;
+
+        /*
+         * exec_script_check() released a script's lock ahead of the
+         * interpreter lookup, so another process may hold that lock, or
+         * may have unlinked the script. Dropping the last reference of an
+         * unlinked file truncates it, and an error of that truncation is
+         * not the exec's result.
+         */
+        if (epp->flags & EXEC_SCRIPT_UNLOCKED)
+            irele(ip);
+        else
+            iput(ip);
+        u.u_error = error;
+    }
     if (terminate)
         exit(SIGKILL);
     /*

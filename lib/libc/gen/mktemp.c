@@ -15,7 +15,9 @@
 #define	YES	1
 #define	NO	0
 
-static int
+int _gettemp(char *as, int *doopen);
+
+int
 _gettemp(char *as, int *doopen)
 {
 	register char	*start, *trv;

@@ -220,7 +220,8 @@ replaces the contents of an existing file when the archive member has a
 newer modification time, and the owner and group are unchanged.
 A regular file at least as new as the member is left in place without an
 error.
-It refuses to replace anything other than a regular file with a single link,
+.I Ar
+refuses to replace anything other than a regular file with a single link,
 owned by the real user ID, without the set-user-ID or set-group-ID bit, and
 distinct from the archive itself.
 The file access and modification times are the time of the extraction

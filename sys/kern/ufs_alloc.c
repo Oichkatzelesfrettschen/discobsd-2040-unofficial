@@ -100,7 +100,7 @@ balloc(struct inode *ip __unused, int flags)
         /*
          * The flag is read here, after the sleeps above: smount() may have
          * taken the mount out of MNT_ASYNC meanwhile, and free() trims on
-         * the premise that such a mount keeps no delayed superblock.
+         * the premise that the superblock of such a mount is never delayed.
          */
         if (!(fs->fs_flags & MNT_ASYNC))
             bwrite(bp);

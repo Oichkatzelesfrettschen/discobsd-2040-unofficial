@@ -1,0 +1,265 @@
+/*
+ * Copyright (c) 2026 GizmoBSD
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions are met:
+ * 1. Redistributions of source code must retain the above copyright notice,
+ *    this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright notice,
+ *    this list of conditions and the following disclaimer in the documentation
+ *    and/or other materials provided with the distribution.
+ * 3. Neither the name of the copyright holder nor the names of its contributors
+ *    may be used to endorse or promote products derived from this software
+ *    without specific prior written permission.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+ * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ * ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+ * LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+ * CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+ * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+ * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+ * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ * POSSIBILITY OF SUCH DAMAGE.
+ */
+
+/*
+ * The 8254 of pc.c while the host runs late, through its ports and
+ * pc_poll() with a host clock this file moves (tests/check.py). A pause of
+ * the clock between two polls is a host that slept past counter 0's
+ * deadlines, so every value below is exact. Each case runs in a child of
+ * its own, since pc.c keeps its state in static variables. Prints
+ * "pit: N cases pass" and exits 0, or "FAIL case: ..." for each failed
+ * check and exits 1.
+ */
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#include "../i86.h"
+#include "../mem.h"
+#include "../pc.h"
+
+#define PERIOD	1193u		/* counter 0's count: 1 kHz */
+#define PAUSE	5500u		/* us: five periods and 597 clocks */
+#define GONE	6562u		/* the clocks of PAUSE */
+
+static struct i86 cpu;
+static unsigned long host = 5000000UL;	/* the host's clock in us */
+static const char *name;
+static int failed;
+
+/* What main.c supplies to pc.c. */
+int
+host_ready(int ms)
+{
+	(void)ms;
+	return (0);
+}
+
+int
+host_getc(void)
+{
+	return (-1);
+}
+
+void
+host_write(const char *p, unsigned n)
+{
+	(void)fwrite(p, 1, n, stderr);
+}
+
+unsigned long
+host_ms(void)
+{
+	return (host / 1000UL);
+}
+
+unsigned long
+host_us(void)
+{
+	return (host);
+}
+
+void
+host_sleep(unsigned ms)
+{
+	host += ms * 1000UL;
+}
+
+void
+host_exit(int code)
+{
+	fprintf(stderr, "pittest: the emulator exits %d\n", code);
+	_exit(2);
+}
+
+static void
+want(const char *what, unsigned long got, unsigned long expect)
+{
+	if (got != expect) {
+		failed = 1;
+		printf("FAIL %s: %s: %lu, expected %lu\n", name, what, got, expect);
+	}
+}
+
+/* A poll after the host's clock moved us with no instruction run. */
+static void
+idle(unsigned long us)
+{
+	pc_step = 0;
+	host += us;
+	pc_poll(&cpu);
+	pc_step = 0;
+}
+
+static void
+out(unsigned port, unsigned v)
+{
+	pc_out(&cpu, port, v, 0);
+}
+
+static void
+load(unsigned n, unsigned mode, unsigned count)
+{
+	out(0x43, n << 6 | 0x30 | mode << 1);
+	out(0x40 + n, count & 0xff);
+	out(0x40 + n, count >> 8 & 0xff);
+}
+
+/* Counter n, latched. */
+static unsigned
+count(unsigned n)
+{
+	unsigned v;
+
+	out(0x43, n << 6);
+	v = pc_in(&cpu, 0x40 + n, 0);
+	return (v | pc_in(&cpu, 0x40 + n, 0) << 8);
+}
+
+/* The clocks counter 2 counted in mode 0 from FFFFh. */
+static unsigned
+gone(void)
+{
+	return (0xffffu - count(2));
+}
+
+/* Whether the processor takes a timer interrupt, whose handler ends. */
+static unsigned
+tick(void)
+{
+	if (!cpu.irq || !(cpu.fl & F_IF))
+		return (0);
+	(void)pc_inta(&cpu);
+	out(0x20, 0x20);
+	return (1);
+}
+
+/* The interrupts taken with a poll after each and the host's clock still. */
+static unsigned
+drain(void)
+{
+	unsigned n = 0, k;
+
+	for (k = 0; k < 40; k++) {
+		n += tick();
+		idle(0);
+	}
+	return (n);
+}
+
+/* Counter 0 at 1 kHz and counter 2 from FFFFh in mode 0, both loaded at
+ * one instant with every earlier interrupt taken. */
+static void
+start(void)
+{
+	idle(0);
+	(void)drain();
+	out(0x61, 1);
+	load(0, 2, PERIOD);
+	load(2, 0, 0xffff);
+}
+
+/* The same, then a pause that leaves one interrupt raised and four
+ * waiting, the oldest due at two periods. */
+static void
+late(void)
+{
+	start();
+	idle(PAUSE);
+}
+
+static void
+hold(void)
+{
+	unsigned k;
+
+	late();
+	for (k = 2; k <= 5; k++) {
+		want("clocks at a waiting interrupt", gone(), k * PERIOD);
+		want("an interrupt is raised", tick(), 1);
+		idle(0);
+	}
+	want("clocks with the last one raised", gone(), GONE);
+	want("the last interrupt", tick(), 1);
+	want("interrupts left", drain(), 0);
+}
+
+int
+main(int argc, char **argv)
+{
+	static const struct {
+		const char *name;
+		void (*run)(void);
+	} cases[] = {
+		{ "hold", hold },
+	};
+	struct pc_config cf;
+	unsigned i, n = sizeof(cases) / sizeof(cases[0]);
+	int status, bad = 0;
+
+	if (argc != 2) {
+		fprintf(stderr, "usage: pittest image\n");
+		return (2);
+	}
+	memset(&cf, 0, sizeof(cf));
+	cf.disk[0] = argv[1];
+	cf.keys = "";
+	cf.ram_kb = 64;
+	cf.cols = 80;
+	cf.khz = 4770;
+	cf.cpi10 = 131;
+	cf.quiet = 1;
+	cf.readonly = 1;
+	for (i = 0; i < n; i++) {
+		pid_t pid;
+
+		(void)fflush(stdout);
+		if ((pid = fork()) == 0) {
+			name = cases[i].name;
+			if (mem_init(64UL << 10, 64, "pittest.page") != 0)
+				_exit(2);
+			pc_init(&cpu, &cf);
+			cases[i].run();
+			(void)fflush(stdout);
+			_exit(failed);
+		}
+		if (pid < 0 || waitpid(pid, &status, 0) != pid ||
+		    !WIFEXITED(status) || WEXITSTATUS(status) > 1) {
+			fprintf(stderr, "pittest: case %s did not finish\n",
+			    cases[i].name);
+			return (2);
+		}
+		bad += WEXITSTATUS(status);
+	}
+	if (bad)
+		return (1);
+	printf("pit: %u cases pass\n", n);
+	return (0);
+}

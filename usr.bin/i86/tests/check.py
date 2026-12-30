@@ -108,8 +108,15 @@ TAIL = [
     "DONE",
 ]
 
-# pit_view() letting a guest read see time past waiting interrupts.
+# A guest read of the 8254 let past waiting interrupts.
 HOLD_BAD = ("pc.c", "\theld = ticks_due;\n", "\theld = 0;\n")
+
+# The 8254 behind a late host, through tests/pittest.c alone: the case each
+# mutant must fail first, then the mutant.
+PIT_MUTANTS = [
+    # Reads see time past the interrupts that wait.
+    ("hold",) + HOLD_BAD,
+]
 
 MUTANTS = [
     # clock.c, each through tests/clocktest.c: a step back counted as a
@@ -524,10 +531,6 @@ MUTANTS = [
         "(cf.keys != NULL || key_eof))\n\t\t\thost_exit(0);",
         "(cf.keys != NULL || key_eof))\n\t\t\thost_exit(ems_on ? 3 : 0);",
     ),
-    # A guest read of the 8254 seeing time past waiting interrupts: the
-    # interrupt count falls out of step with counter 2 on a host whose
-    # sleeps run long (test_oversleep, hold_agrees).
-    HOLD_BAD,
 ]
 
 
@@ -561,6 +564,7 @@ def mutate(src, tree, number, name, old, new):
             "tests/panel.c",
             "tests/clocktest.c",
             "tests/draintest.c",
+            "tests/pittest.c",
         ]
     ):
         shutil.copyfile(os.path.join(src, item), os.path.join(tree, item))
@@ -1307,6 +1311,46 @@ def test_clock(clocktest):
     if done.returncode != 0 or not done.stdout.startswith("clock: "):
         raise Failure("clock steps:\n" + done.stdout + done.stderr)
     return done.stdout.strip()
+
+
+def run_pittest(pittest, work):
+    """tests/pittest.c with the timer guest's image as its disk: its lines
+    of output when it finishes. A run that stops short is an error of its
+    own, never a verdict on the timer."""
+    done = subprocess.run(
+        [pittest, "pit.img"], cwd=work, capture_output=True, text=True, timeout=30, check=False
+    )
+    lines = done.stdout.splitlines()
+    passed = done.returncode == 0 and len(lines) == 1 and lines[0].startswith("pit: ")
+    failed = done.returncode == 1 and lines and all(s.startswith("FAIL ") for s in lines)
+    if not passed and not failed:
+        raise Failure("tests/pittest.c did not finish:\n" + done.stdout + done.stderr)
+    return lines
+
+
+def test_late_host(pittest, work):
+    """The 8254 while the host runs late, on a clock tests/pittest.c moves,
+    so that every count is exact and no run is repeated."""
+    lines = run_pittest(pittest, work)
+    if lines[0].startswith("FAIL "):
+        raise Failure("8254 behind a late host:\n" + "\n".join(lines))
+    return lines[0]
+
+
+def test_pit_mutants(src, work, cc, sources):
+    """Every mutant of PIT_MUTANTS must fail tests/pittest.c, and first at
+    the case it names. One that does not build or finish is an error."""
+    for number, (case, name, old, new) in enumerate(PIT_MUTANTS, 1):
+        tree = os.path.join(work, "mutant")
+        shutil.rmtree(tree, ignore_errors=True)
+        os.makedirs(os.path.join(tree, "tests"))
+        mutate(src, tree, number, name, old, new)
+        mutant = os.path.join(work, "pittest-mutant")
+        build(tree, mutant, cc, sources)
+        lines = run_pittest(mutant, work)
+        if not lines[0].startswith("FAIL %s: " % case):
+            raise Failure("timer mutant %d, not rejected at %r: %s" % (number, case, lines[0]))
+        print("i86 timer mutant %d of %d rejected at %s" % (number, len(PIT_MUTANTS), case))
 
 
 def test_drain(draintest):
@@ -2184,6 +2228,10 @@ def main(argv):
             clocktest = os.path.join(work, "clocktest")
             build(src, clocktest, cc, csources)
             print(test_clock(clocktest))
+            tsources = ["tests/pittest.c"] + [s for s in SOURCES if s != "main.c"]
+            pittest = os.path.join(work, "pittest")
+            build(src, pittest, cc, tsources)
+            print(test_late_host(pittest, work))
             # Independent of the emulator, so once, not for every mutant.
             test_wait_draining()
             test_host_clock_judge()
@@ -2240,7 +2288,7 @@ def main(argv):
             print("i86 panel display test passed")
             if "--no-mutants" in argv:
                 return 0
-            rejected = 0
+            test_pit_mutants(src, work, cc, tsources)
             for number, (name, old, new) in enumerate(MUTANTS, 1):
                 tree = os.path.join(work, "mutant")
                 shutil.rmtree(tree, ignore_errors=True)
@@ -2258,7 +2306,7 @@ def main(argv):
                     test_vectors(sstrun + "-mutant", src, work, suite="80286")
                     test_undefined(sstrun + "-mutant", work)
                     test_rep_burst(sstrun + "-mutant", work)
-                    hold_ran = test_oversleep(tree, work, cc)
+                    test_oversleep(tree, work, cc)
                 except (Failure, subprocess.TimeoutExpired, subprocess.CalledProcessError):
                     # A mutant that hangs or dies has failed like any other. The
                     # line keeps the step's idle timer fed through the stage.
@@ -2266,13 +2314,9 @@ def main(argv):
                         "i86 mutant %d of %d rejected: %s" % (number, len(MUTANTS), name),
                         flush=True,
                     )
-                    rejected += 1
-                    continue
-                if (name, old, new) == HOLD_BAD and not hold_ran:
-                    print("NOT RUN i86 mutant %d: hold fixture unavailable" % number)
                     continue
                 raise Failure("mutant %d survives: %s: %r" % (number, name, old))
-            print("%d mutants rejected, %d not run" % (rejected, len(MUTANTS) - rejected))
+            print("%d mutants rejected" % len(MUTANTS))
             for number, (name, old, new) in enumerate(panel.MUTANTS, 1):
                 tree = os.path.join(work, "mutant")
                 shutil.rmtree(tree, ignore_errors=True)

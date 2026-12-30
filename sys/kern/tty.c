@@ -1525,6 +1525,8 @@ checktandem:
  * control, but don't let the tty run amok.
  * Sleeps here are not interruptible, but we return prematurely
  * if new signals come in.
+ *
+ * uprintf() and tprintf() both pass a wait of 0 and so never sleep here.
  */
 int
 ttycheckoutq (register struct tty *tp, int wait)

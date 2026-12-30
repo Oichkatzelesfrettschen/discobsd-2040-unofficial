@@ -16,8 +16,11 @@
 
 typedef struct fblk *FBLKP;
 
-/* The second balloc() last reported a full file system in. */
-static long full_reported;
+/*
+ * The second balloc() last reported a full file system in; -1, which the
+ * clock does not show, until the first report.
+ */
+static long full_reported = -1;
 
 /*
  * Allocate a block in the file system.

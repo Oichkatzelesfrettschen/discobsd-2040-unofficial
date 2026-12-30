@@ -250,9 +250,12 @@ sched(void)
              * (exec_text_restore()), so with their holder swapped out it
              * could wait for a lock that the holder alone releases. A
              * process gives up the processor in the kernel only by sleeping.
-             * One that holds a lock or a buffer sleeps for nothing but
-             * another lock or buffer, which is busy only while its own holder
-             * is off the processor, so holders do not sleep at all.
+             * One that holds a lock or a buffer sleeps only for another
+             * inode lock or buffer, the buffer free list, a free-list lock
+             * of the filesystem or the block-device lock. Each of those is
+             * taken only while its own holder is off the processor, so a
+             * holder sleeps only where one process needs more than the NBUF
+             * buffers by itself, which stops it for good.
              */
             if (holds_inode_or_buf (in_core))
                 panic ("K68");

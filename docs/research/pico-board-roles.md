@@ -36,3 +36,12 @@ roles separately. A role list counts assignments.
 
 These assignments document evidence. Board access and destructive wear tests
 require separate authorization.
+
+## Third-party board reports
+
+Reports from users on boards the maintainers do not hold. Each row is a user
+report, not a maintainer measurement.
+
+| Board | Source | Observation | Open points |
+|---|---|---|---|
+| Vicharak Shrike Lite (RP2040, Renesas SLG47910 FPGA, W25Q32 4 MB flash, JEDEC ef4016) | Issue 988: `picofetch` output at 03:20:21 and 00:40:31 of uptime | The PICO USB-console kernel and flash root built from commit dacfcd1 with `MACHINE=rp2040`; login, the shell, the C compiler and file writes reported working. | The LED is on GPIO4: `options "LED_GPIO=4"` in the kernel configuration selects it (`sys/arch/rp2040/rp2040/machdep.c`); the option moves the compiled pin mask from bit 25 to bit 4 (`led_control()` disassembly, arm-none-eabi-gcc 16.2), and a kernel built that way has not run on the board. `hw.model` is empty on every RP2040 kernel, so `picofetch` prints `rp2040` on its Board line; a board name option is not built, because `config` writes an option value into the compiler flags unquoted and a name of several words splits there. `picofetch` reports `Reset watchdog timeout` after a UF2 load; hypothesis, unverified: the boot ROM restarts the chip through the watchdog after it writes a UF2, which sets the timeout bit that `machdep.watchdog_reason` reports. Console input stalled after about 3 KB a process during a paste; `sys/arch/rp2040/doc/BOARD-CONSOLE.md` records the same stall on a Pico. |

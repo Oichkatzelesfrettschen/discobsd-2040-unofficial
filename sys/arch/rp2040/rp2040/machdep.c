@@ -374,8 +374,13 @@ swap_cursor_publish(size_t next)
 #define	PADS_BANK0_GPIO(n)	(0x04 + 4 * (n))
 #define	PADS_OD			(1UL << 7)
 
-/* The Pico carries one LED, on GP25. */
+/*
+ * The Pico carries one LED, on GP25. A kernel configuration for a board
+ * whose LED sits on another pin names it (options "LED_GPIO=4").
+ */
+#ifndef LED_GPIO
 #define	LED_GPIO		25
+#endif
 
 #define	SYSINFO_BASE		0x40000000UL
 #define	SYSINFO_CHIP_ID		0x00

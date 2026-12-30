@@ -38,6 +38,13 @@ int exec_script_check(struct exec_params *epp);
 int exec_aout_check(struct exec_params *epp);
 int exec_elf_check(struct exec_params *epp);
 
+/*
+ * exec_check() tries the handlers in order and stops at the first result
+ * other than ENOEXEC. The script handler stays last: it sets
+ * EXEC_INTERPRETED before it has parsed the first line, replaces the header
+ * and the inode with the interpreter's, and returns the interpreter's own
+ * verdict, so a handler placed after it would receive that state.
+ */
 const struct execsw execsw[] = {
 #ifdef EXEC_HSAOUT
     { exec_hsaout_check,    "a.out.hs" },   /* packed a.out binaries */

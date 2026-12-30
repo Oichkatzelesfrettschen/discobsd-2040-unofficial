@@ -107,6 +107,9 @@ size_t  mbstowcs (wchar_t *, const char *, size_t);
 int     mbtowc (wchar_t *, const char *, size_t);
 char    *mktemp (char *);
 int     mkstemp (char *);
+#if _DISCOBSD_BSD_VISIBLE || _DISCOBSD_POSIX_VISIBLE >= 200809L
+char    *mkdtemp (char *);
+#endif
 void    *bsearch (const void *, const void *, size_t, size_t,
             int (*)(const void *, const void *));
 int     heapsort (void *, size_t, size_t,

@@ -31,9 +31,9 @@
  * reset semantics.
  *
  * The production ufs_inode.c (itrunc, indirtrunc, iupdat, iget, iput),
- * ufs_alloc.c (alloc, free, ialloc), ufs_bmap.c, ufs_bio.c, ufs_subr.c and
- * ufs_syscalls2.c (ufs_sync, bdev_trim, bdev_checkpoint) run at the
- * target's width in the PICO configuration, TRIM_ON_FREE included. The
+ * ufs_alloc.c (alloc, free, ialloc), ufs_bmap.c, ufs_bio.c, ufs_subr.c,
+ * ufs_mount.c (smount, umount) and ufs_syscalls2.c (ufs_sync, bdev_trim,
+ * bdev_checkpoint) run at the target's width in the PICO configuration, TRIM_ON_FREE included. The
  * block device below them is the production flash driver: flstrategy(),
  * flioctl() and fl_trim() of dev/flash.c over the vendored Dhara map and a
  * NOR model (trim_flash.c). This file sits between the two and records
@@ -57,12 +57,14 @@
 #include <sys/systm.h>
 #include <sys/buf.h>
 #include <sys/conf.h>
+#include <sys/dir.h>
 #include <sys/disk.h>
 #include <sys/errno.h>
 #include <sys/fs.h>
 #include <sys/inode.h>
 #include <sys/kernel.h>
 #include <sys/mount.h>
+#include <sys/namei.h>
 #include <sys/user.h>
 
 #include "trim_flash.h"
@@ -83,7 +85,6 @@ int copyin(const caddr_t a, caddr_t b, u_int n) { (void)a; (void)b; (void)n; ret
 int copyout(const caddr_t a, caddr_t b, u_int n) { (void)a; (void)b; (void)n; return EFAULT; }
 struct file *getf(int fd) { (void)fd; return NULL; }
 struct inode *getinode(int fd) { (void)fd; return NULL; }
-struct inode *namei(struct nameidata *ndp) { (void)ndp; return NULL; }
 int ufs_setattr(struct inode *ip, struct vattr *vap) { (void)ip; (void)vap; return EROFS; }
 void uprintf(char *fmt, ...) { (void)fmt; }
 void wakeup(caddr_t chan) { (void)chan; }
@@ -91,6 +92,19 @@ void log(int level, char *fmt, ...) { (void)level; (void)fmt; }
 void cacheinval(struct inode *ip) { (void)ip; }
 int chrtoblk(dev_t dev) { (void)dev; return NODEV; }
 int blkdev_same_unit(dev_t a, dev_t b) { return a == b; }
+int suser(void) { return 1; }
+void nchinval(dev_t dev) { (void)dev; }
+
+int
+copystr(caddr_t from, caddr_t to, u_int maxlen, u_int *done)
+{
+	u_int n = 0;
+
+	while (n < maxlen && (to[n] = from[n]) != '\0')
+		n++;
+	*done = n;
+	return 0;
+}
 
 /* One process runs and the device completes at once, so a sleep is a fault. */
 void
@@ -143,6 +157,36 @@ on_free_list(daddr_t blkno)
 	return 0;
 }
 
+/* Whether the buffer cache holds a delayed write of the superblock. */
+static int
+superblock_delayed(void)
+{
+	struct buf *bp;
+
+	for (bp = buf; bp < &buf[NBUF]; bp++)
+		if (bp->b_dev == makedev(0, 0) &&
+		    bp->b_blkno == fsbtodb(SUPERB) &&
+		    (bp->b_flags & (B_DELWRI | B_INVAL)) == B_DELWRI)
+			return 1;
+	return 0;
+}
+
+/*
+ * With watch_flag set, each request that reaches the driver while the
+ * superblock write is delayed must find MNT_ASYNC set: a free() running at
+ * a sleep there would trim otherwise. watched counts those requests.
+ */
+static int watch_flag, watched;
+
+static void
+check_flag(void)
+{
+	if (!watch_flag || !superblock_delayed())
+		return;
+	watched++;
+	HK_CHECK((fs->fs_flags & MNT_ASYNC) != 0);
+}
+
 static int
 tdopen(dev_t dev, int flag, int mode)
 {
@@ -153,6 +197,7 @@ tdopen(dev_t dev, int flag, int mode)
 static void
 tdstrategy(struct buf *bp)
 {
+	check_flag();
 	bp->b_resid = 0;
 	if (bp->b_flags & B_READ) {
 		if (tf_read((unsigned)bp->b_blkno, (u_char *)bp->b_addr) < 0) {
@@ -220,6 +265,7 @@ const struct bdevsw bdevsw[] = {
 	{ tdopen, tdopen, tdstrategy, tdsize, tdioctl, D_TRIM },
 	{ 0 },
 };
+const int nblkdev = 1;
 
 #define	DEV	makedev(0, 0)
 
@@ -240,6 +286,43 @@ init_buffers(void)
 		bp->b_flags = B_BUSY | B_INVAL;
 		brelse(bp);
 	}
+}
+
+/*
+ * Pathnames for smount() and umount(): "dev" is the block node of the root's
+ * device and "root" its root inode, each returned referenced and locked. The
+ * node lies outside the inode table and keeps one reference of its own.
+ */
+static struct inode device_node;
+
+struct inode *
+namei(struct nameidata *ndp)
+{
+	if (hk_streq(ndp->ni_dirp, "root"))
+		return iget(DEV, fs, ROOTINO);
+	HK_CHECK(hk_streq(ndp->ni_dirp, "dev"));
+	if (device_node.i_count == 0) {
+		device_node.i_mode = IFBLK | 0600;
+		device_node.i_nlink = 1;
+		device_node.i_number = ROOTINO + 1;
+		device_node.i_rdev = DEV;
+		device_node.i_count = 1;
+	}
+	device_node.i_count++;
+	device_node.i_flag |= ILOCKED;
+	return &device_node;
+}
+
+/* mount -u: smount() with MNT_UPDATE and the new flags. */
+static int
+update_mount(int flags)
+{
+	u.u_error = 0;
+	u.u_arg[0] = (int)"dev";
+	u.u_arg[1] = (int)"root";
+	u.u_arg[2] = MNT_UPDATE | flags;
+	smount();
+	return u.u_error;
 }
 
 /* Boot over the device's current state: what mountfs() does for the root. */
@@ -653,25 +736,23 @@ test_chain(void)
 }
 
 /*
- * i. On an MNT_ASYNC mount the allocation that empties the in-core list
- * takes a chain block and delays the superblock write, so the superblock on
- * the device still names the block. A truncate that frees it must leave it
- * mapped: a reset then finds a free list that walks to its end.
+ * Mount with MNT_ASYNC and allocate block lbn of a one-block file so that
+ * the allocation empties the in-core list: it takes a chain block and delays
+ * the superblock write, so the superblock on the device still names the
+ * block. Returns the chain block, and the file through ipp; 0 on a failure.
  */
-static void
-test_async_refill(void)
+static daddr_t
+take_chain_block(struct inode **ipp, daddr_t file_lbn)
 {
-	u_char block[DEV_BSIZE];
-	const struct fs *dfs = (const struct fs *)block;
-	struct inode *filler, *ip;
+	struct inode *filler;
 	daddr_t chain, lbn;
 
 	fresh(1);
-	ip = make_file(1);
+	*ipp = make_file(1);
 	lbn = NDADDR + 1;
 	filler = make_file((int)lbn);
-	if (ip == NULL || filler == NULL)
-		return;
+	if (*ipp == NULL || filler == NULL)
+		return 0;
 	/* The indirect block exists, so each bmap() allocates one block. */
 	for (; fs->fs_nfree > 1 && u.u_error == 0; lbn++)
 		HK_CHECK(bmap(filler, lbn, B_WRITE, 0) > 0);
@@ -679,20 +760,142 @@ test_async_refill(void)
 	filler->i_flag |= IUPD | ICHG;
 	sync_root();
 	chain = fs->fs_free[0];
-	/* A direct block: the truncate then reads the inode block alone. */
-	HK_CHECK(bmap(ip, 1, B_WRITE, 0) == chain);
-	ip->i_size = 2 * DEV_BSIZE;
+	/* A direct block: a truncate then reads the inode block alone. */
+	HK_CHECK(bmap(*ipp, file_lbn, B_WRITE, 0) == chain);
+	(*ipp)->i_size = (off_t)(file_lbn + 1) * DEV_BSIZE;
+	return chain;
+}
+
+/* Whether the superblock on the device names chain as its only entry. */
+static int
+device_names(daddr_t chain)
+{
+	u_char block[DEV_BSIZE];
+	const struct fs *dfs = (const struct fs *)block;
+
+	HK_CHECK(tf_read(SUPERB, block) == 0);
+	return dfs->fs_nfree == 1 && (daddr_t)dfs->fs_free[0] == chain;
+}
+
+/*
+ * i. On an MNT_ASYNC mount a truncate that frees a chain block the device's
+ * superblock still names must leave it mapped: a reset then finds a free
+ * list that walks to its end.
+ */
+static void
+test_async_refill(void)
+{
+	struct inode *ip;
+	daddr_t chain;
+
+	chain = take_chain_block(&ip, 1);
+	if (chain == 0)
+		return;
 	nlog = 0;
 	log_on = 1;
 	itrunc(ip, DEV_BSIZE, 0);
 	log_on = 0;
 	HK_CHECK(u.u_error == 0 && on_free_list(chain));
-	HK_CHECK(tf_read(SUPERB, block) == 0);
-	HK_CHECK(dfs->fs_nfree == 1 && dfs->fs_free[0] == chain);
+	HK_CHECK(device_names(chain));
 	HK_CHECK(count_requests(REQ_TRIM) == 0);
 	HK_CHECK(checkpoint() == 0);
 	tf_reset();
 	HK_CHECK(walk_free_chain() > 0);
+}
+
+/*
+ * j. mount -u without MNT_ASYNC writes the delayed superblock before it
+ * clears the flag, so the trim of the next free() finds the device's
+ * superblock current. Block 1 is allocated after the refill: it leaves room
+ * in the in-core list, so the freed chain block is not written again.
+ */
+static void
+test_leave_async(void)
+{
+	u_char block[DEV_BSIZE];
+	const struct fs *dfs = (const struct fs *)block;
+	struct inode *ip;
+	daddr_t chain;
+
+	chain = take_chain_block(&ip, 2);
+	if (chain == 0)
+		return;
+	HK_CHECK(bmap(ip, 1, B_WRITE, 0) > 0);
+	HK_CHECK(superblock_delayed() && device_names(chain));
+	watch_flag = 1;
+	HK_CHECK(update_mount(0) == 0);
+	watch_flag = 0;
+	HK_CHECK((fs->fs_flags & MNT_ASYNC) == 0);
+	HK_CHECK(!superblock_delayed());
+	HK_CHECK(tf_read(SUPERB, block) == 0);
+	HK_CHECK(dfs->fs_nfree == fs->fs_nfree &&
+	    bcmp(dfs->fs_free, fs->fs_free,
+	    fs->fs_nfree * sizeof(fs->fs_free[0])) == 0);
+	nlog = 0;
+	log_on = 1;
+	itrunc(ip, 2 * DEV_BSIZE, 0);
+	log_on = 0;
+	HK_CHECK(u.u_error == 0 && on_free_list(chain));
+	HK_CHECK(first_index(REQ_TRIM, chain) >= 0);
+	HK_CHECK(first_index(REQ_WRITE, chain) < 0);
+	HK_CHECK(checkpoint() == 0);
+	tf_reset();
+	HK_CHECK(walk_free_chain() > 0);
+}
+
+/*
+ * k. A flush that fails refuses the update: MNT_ASYNC stays set and the new
+ * flags are not merged.
+ */
+static void
+test_leave_async_error(void)
+{
+	struct inode *ip;
+	daddr_t chain;
+
+	chain = take_chain_block(&ip, 1);
+	if (chain == 0)
+		return;
+	fail_write = SUPERB;
+	HK_CHECK(update_mount(MNT_NOATIME) == EIO);
+	HK_CHECK(fail_write == -1);
+	HK_CHECK(fs->fs_flags == MNT_ASYNC);
+	HK_CHECK(mount[0].m_write_error == EIO);
+	u.u_error = 0;
+	mount[0].m_write_error = 0;
+}
+
+/*
+ * l. sync(2) and an unmount refused for a busy file keep MNT_ASYNC set over
+ * every request they submit while the superblock write is delayed. The
+ * dirty inode's block is out of the cache, so its read comes first.
+ */
+static void
+test_flag_over_sync(int unmounting)
+{
+	struct inode *ip;
+	daddr_t chain;
+
+	chain = take_chain_block(&ip, 1);
+	if (chain == 0)
+		return;
+	ip->i_flag |= IUPD | ICHG;
+	ip->i_flag &= ~ILOCKED;
+	HK_CHECK(superblock_delayed());
+	watch_flag = 1;
+	watched = 0;
+	if (unmounting) {
+		u.u_error = 0;
+		u.u_arg[0] = (int)"dev";
+		umount();
+		HK_CHECK(u.u_error == EBUSY);
+		u.u_error = 0;
+	} else
+		sync();
+	watch_flag = 0;
+	HK_CHECK(watched > 0);
+	HK_CHECK((fs->fs_flags & MNT_ASYNC) != 0);
+	HK_CHECK(!superblock_delayed());
 }
 
 /* d. A trimmed block allocated again and written survives a reset. */
@@ -857,7 +1060,7 @@ test_failed_trim(void)
 }
 
 /*
- * j. The driver's EINVAL refuses a trim it has not started: the mount's
+ * m. The driver's EINVAL refuses a trim it has not started: the mount's
  * write error stays clear and the next free of the truncate asks again.
  */
 static void
@@ -896,6 +1099,10 @@ main(int argc, char **argv)
 	test_truncate(1, (NDADDR + 5) * DEV_BSIZE);
 	test_chain();
 	test_async_refill();
+	test_leave_async();
+	test_leave_async_error();
+	test_flag_over_sync(0);
+	test_flag_over_sync(1);
 	test_reuse();
 	test_live_share();
 	test_unlink_open();

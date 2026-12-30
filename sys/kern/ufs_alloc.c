@@ -305,10 +305,12 @@ fromtop:
  * trim that fails inside Dhara can leave the journal in recovery or live
  * sectors unreadable, so later frees stop trimming and ufs_sync() reports
  * the error. Its EINVAL refuses a block or unit it keeps no map for and
- * writes nothing, so it does not latch. On an MNT_ASYNC mount balloc() delays the superblock
- * write that follows a refill, so the superblock on the device can still
- * name bno as a chain block, and the block stays mapped. A block smaller
- * than the device block (V7FS) shares it with a neighbor and is left alone.
+ * writes nothing, so it does not latch. On an MNT_ASYNC mount balloc()
+ * delays the superblock write that follows a refill, so the superblock on
+ * the device can still name bno as a chain block, and the block stays
+ * mapped; smount() writes that superblock before it clears the flag. A
+ * block smaller than the device block (V7FS) shares it with a neighbor and
+ * is left alone.
  */
 static void
 free_trim(struct inode *ip __unused, struct fs *fs, daddr_t bno)

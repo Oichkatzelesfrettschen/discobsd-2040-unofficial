@@ -542,9 +542,11 @@ has written nothing.
 An `MNT_ASYNC` mount does not trim either. `balloc()` delays its superblock
 write there after it takes a block off the free-list chain, so the superblock
 on the device can still name a block that `free()` releases, and a trimmed
-chain block would read 0xff after a reset. `mount -u` can clear the flag
-without flushing that superblock, so the same window then lasts until the
-next sync. `check-trim-order` rebuilds every reset cut of a
+chain block would read 0xff after a reset. `mount -u` without the async option
+runs `ufs_sync()` on the mount before it clears the flag, so the superblock on
+the device is current before the first trim; a failed flush refuses the update
+and leaves the flags as they were. `sync()` and the unmount path keep the flag
+set while they flush. `check-trim-order` rebuilds every reset cut of a
 truncate, and `check-flash-checkpoint` covers the driver half.
 
 The option is on by the owner's ruling of 2026-12-29 and the measurement

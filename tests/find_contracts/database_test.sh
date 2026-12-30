@@ -279,12 +279,51 @@ sorted() {
 	LC_ALL=C sort "$1"
 }
 
-for start in tree/dir tree/dir/ tree/dir//; do
+walk "find tree/dir" tree/dir
+check "find tree/dir: exit status" 0 "${RC}"
+check "find tree/dir: listing" "${listing}" "$(sorted "${OUT}")"
+check "find tree/dir: standard error" "" "$(cat "${ERR}")"
+
+# A start path is printed as given: its trailing slashes stay, and one of
+# them serves as the separator in front of each name below it.
+for start in tree/dir/ tree/dir//; do
 	walk "find ${start}" "${start}"
 	check "find ${start}: exit status" 0 "${RC}"
-	check "find ${start}: listing" "${listing}" "$(sorted "${OUT}")"
+	check "find ${start}: listing" \
+	    "$(printf '%s\n%ssub\n%ssub/file' "${start}" "${start}" "${start}")" \
+	    "$(sorted "${OUT}")"
 	check "find ${start}: standard error" "" "$(cat "${ERR}")"
 done
+
+# -name matches the last component without the trailing slashes.
+run "find -name over a slash-ended start" "${FIND}" empty tree/dir/ -name dir -print
+check "find -name over a slash-ended start: listing" "tree/dir/" "$(cat "${OUT}")"
+run "find -name sub" "${FIND}" empty tree/dir// -name sub -print
+check "find -name sub: listing" "tree/dir//sub" "$(cat "${OUT}")"
+
+# The slash makes the kernel resolve a link and refuse a file.
+ln -s tree/dir lnk
+walk "find lnk/" lnk/
+check "find lnk/: exit status" 0 "${RC}"
+check "find lnk/: listing" "$(printf 'lnk/\nlnk/sub\nlnk/sub/file')" \
+    "$(sorted "${OUT}")"
+walk "find lnk" lnk
+check "find lnk: listing" "lnk" "$(cat "${OUT}")"
+walk "find empty/" empty/
+check "find empty/: exit status" 1 "${RC}"
+check "find empty/: listing" "" "$(cat "${OUT}")"
+check "find empty/: names it" "find: bad status < empty/ >" "$(cat "${ERR}")"
+
+# A start path that cannot be read fails the run and leaves the others walked,
+# whichever comes first.
+run "find missing start, then a tree" "${FIND}" empty nothere tree/dir -print
+check "find missing start, then a tree: exit status" 1 "${RC}"
+check "find missing start, then a tree: listing" "${listing}" "$(sorted "${OUT}")"
+check "find missing start, then a tree: names it" \
+    "find: bad status < nothere >" "$(cat "${ERR}")"
+run "find a tree, then a missing start" "${FIND}" empty tree/dir nothere/ -print
+check "find a tree, then a missing start: exit status" 1 "${RC}"
+check "find a tree, then a missing start: listing" "${listing}" "$(sorted "${OUT}")"
 
 # "/" is the one start path whose last component is empty. host_compat.h
 # places it at FIND_ROOT.
@@ -295,6 +334,8 @@ walk "find /" /
 check "find /: exit status" 0 "${RC}"
 check "find /: listing" "$(printf '/\n/a\n/a/file')" "$(sorted "${OUT}")"
 check "find /: standard error" "" "$(cat "${ERR}")"
+run "find / -name /" "${FIND}" empty / -name / -print
+check "find / -name /: listing" "/" "$(cat "${OUT}")"
 unset FIND_ROOT
 
 # Mode 000 refuses chdir; mode 100 admits chdir and refuses opendir. Both

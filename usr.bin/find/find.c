@@ -23,7 +23,7 @@ struct anode {
 } Node[MAXNODES];
 int Nn;  /* number of nodes */
 char	*Fname;
-int	Status;	/* 1 once a subtree could not be read */
+int	Status;	/* 1 once a file or a subtree could not be read */
 time_t	Now;
 int	Argc,
 	Ai,
@@ -131,16 +131,24 @@ usage:		fprintf(stderr, "Usage: find path-list predicate-list\n");
 		sp = 0;
 		fchdir(Home);
 		strcpy(Pathname, Argv[Pi]);
-		for (len = strlen(Pathname); len > 1 && Pathname[len-1] == '/'; )
-			Pathname[--len] = '\0';
-		if(cp = rindex(Pathname, '/')) {
-			sp = cp + 1;
-			*cp = '\0';
+		/*
+		 * The operand stays as given, trailing slashes included, so
+		 * the kernel resolves "link/" to the directory and refuses
+		 * "file/". The last component starts after the last slash
+		 * that has a name byte behind it.
+		 */
+		for (len = strlen(Pathname); len > 0 && Pathname[len-1] == '/'; )
+			--len;
+		for (cp = Pathname + len; cp > Pathname && cp[-1] != '/'; )
+			--cp;
+		if (cp > Pathname) {
+			sp = cp;
+			cp[-1] = '\0';
 			if(chdir(*Pathname? Pathname: "/") == -1) {
 				fprintf(stderr, "find: bad starting directory\n");
 				exit(2);
 			}
-			*cp = '/';
+			cp[-1] = '/';
 		}
 		Fname = (sp && *sp)? sp: Pathname;
 		if (!Xdev)
@@ -378,8 +386,18 @@ glob(p)
 register struct { int f; char *pat; } *p;
 {
 	int gmatch();
+	register char *end;
+	int matched;
+	char c;
 
-	return(gmatch(Fname, p->pat));
+	/* A start path keeps its trailing slashes; the basename does not. */
+	for (end = Fname + strlen(Fname); end > Fname + 1 && end[-1] == '/'; )
+		--end;
+	c = *end;
+	*end = '\0';
+	matched = gmatch(Fname, p->pat);
+	*end = c;
+	return(matched);
 }
 
 int
@@ -718,6 +736,7 @@ descend(name, fname, exlist)
 
 	if (lstat(fname, &Statb)<0) {
 		fprintf(stderr, "find: bad status < %s >\n", name);
+		Status = 1;
 		return(0);
 	}
 	(*exlist->F)(exlist);
@@ -766,6 +785,7 @@ ret:
 	if(chdir("..") == -1) {
 		*endofname = '\0';
 		fprintf(stderr, "find: bad directory <%s>\n", name);
+		Status = 1;
 		rv = 1;
 	}
 	return(rv);

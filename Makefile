@@ -1263,6 +1263,14 @@ check-clifford-t: check-python
 
 .PHONY: check-clifford-t
 
+# usr.bin/cliffordt: the C program over the same Z[w] form.
+# tests/cliffordt compares a host build with the oracle above, state for
+# state, and rejects six mutants of the source at a named check each.
+check-cliffordt: check-python
+		${MAKE} -C tests/cliffordt check
+
+.PHONY: check-cliffordt
+
 check-cat-contracts-cross:
 		${MAKE} -C tests/cat_contracts check-cross
 
@@ -2214,7 +2222,7 @@ check-elf2aout:	tools
 # include.
 HOST_GATES=	check-architecture-isolation check-kernel-abi-contracts check-packed-exec-pair-summary check-rp2040-storage-delta \
 		check-agent-instructions check-uf2-validator check-nightly-report check-mutant-pool \
-		check-clifford-t \
+		check-clifford-t check-cliffordt \
 		check-kernel-headroom-validator check-hot-layout-validator \
 		check-version-outside-git check-osrev-generator \
 		check-run-logging check-compiler-matrix-harness check-callgraph-capture check-battlestar-generation \

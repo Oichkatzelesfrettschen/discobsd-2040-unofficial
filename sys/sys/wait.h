@@ -60,15 +60,27 @@ union wait  {
 #define WNOHANG     1           /* dont hang in wait */
 #define WUNTRACED   2           /* tell about stopped, untraced children */
 
-#define WIFSTOPPED(x)   (((union wait*)&(x))->w_stopval == WSTOPPED)
-#define WIFSIGNALED(x)  (((union wait*)&(x))->w_stopval != WSTOPPED &&\
-                        (((union wait*)&(x))->w_termsig != 0))
-#define WIFEXITED(x)    (((union wait*)&(x))->w_stopval != WSTOPPED &&\
-                        (((union wait*)&(x))->w_termsig == 0))
-#define WEXITSTATUS(x)  (((union wait*)&(x))->w_retcode)
-#define WTERMSIG(x)     (((union wait*)&(x))->w_termsig)
-#define WCOREDUMP(x)    (((union wait*)&(x))->w_coredump)
-#define WSTOPSIG(x)     (((union wait*)&(x))->w_stopsig)
+/*
+ * __wait_status_i and __wait_status_u reduce an int or a union wait argument
+ * to its int status word. _Generic selects one by the argument type, so the
+ * unselected function is never called; the argument is evaluated once and may
+ * be an rvalue such as WEXITSTATUS(f()).
+ */
+static inline int __wait_status_i(int __s) { return __s; }
+static inline int __wait_status_u(union wait __u) { return __u.w_status; }
+#define __WAIT_STATUS(x) _Generic((x), union wait: __wait_status_u, \
+                        default: __wait_status_i)(x)
+#define __WAIT_AS_UNION(x) ((union wait){ .w_status = __WAIT_STATUS(x) })
+
+#define WIFSTOPPED(x)   (__WAIT_AS_UNION(x).w_stopval == WSTOPPED)
+#define WIFSIGNALED(x)  (__WAIT_AS_UNION(x).w_stopval != WSTOPPED &&\
+                        (__WAIT_AS_UNION(x).w_termsig != 0))
+#define WIFEXITED(x)    (__WAIT_AS_UNION(x).w_stopval != WSTOPPED &&\
+                        (__WAIT_AS_UNION(x).w_termsig == 0))
+#define WEXITSTATUS(x)  (__WAIT_AS_UNION(x).w_retcode)
+#define WTERMSIG(x)     (__WAIT_AS_UNION(x).w_termsig)
+#define WCOREDUMP(x)    (__WAIT_AS_UNION(x).w_coredump)
+#define WSTOPSIG(x)     (__WAIT_AS_UNION(x).w_stopsig)
 
 #define W_STOPCODE(sig)     ((sig << 8) | WSTOPPED)
 #define W_EXITCODE(ret,sig) ((ret << 8) | (sig))

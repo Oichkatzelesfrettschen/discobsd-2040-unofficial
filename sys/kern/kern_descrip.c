@@ -137,6 +137,7 @@ fcntl(void)
     pop = &u.u_pofile[uap->fdes];
     switch(uap->cmd) {
     case F_DUPFD:
+    case F_DUPFD_CLOEXEC:
         i = uap->arg;
         if (i < 0 || i >= NOFILE) {
             u.u_error = EINVAL;
@@ -144,7 +145,8 @@ fcntl(void)
         }
         if ((i = ufalloc(i)) < 0)
             return;
-        dupit(i, fp, *pop &~ UF_EXCLOSE);
+        dupit(i, fp, (*pop &~ UF_EXCLOSE) |
+            (uap->cmd == F_DUPFD_CLOEXEC ? UF_EXCLOSE : 0));
         break;
 
     case F_GETFD:

@@ -138,6 +138,21 @@ int     rename (const char *, const char *);
 int     getw(FILE *stream);
 int     putw(int w, FILE *stream);
 
+/*
+ * POSIX stream names beyond C17. A process has one thread, so the unlocked
+ * forms are the plain forms and a stream lock is always held by its caller.
+ * off_t is long, the width fseek() and ftell() take.
+ */
+int     getc_unlocked (FILE *);
+int     getchar_unlocked (void);
+int     putc_unlocked (int, FILE *);
+int     putchar_unlocked (int);
+void    flockfile (FILE *);
+int     ftrylockfile (FILE *);
+void    funlockfile (FILE *);
+int     fseeko (FILE *, off_t, int);
+off_t   ftello (FILE *);
+
 size_t  fread (void *, size_t, size_t, FILE *);
 size_t  fwrite (const void *, size_t, size_t, FILE *);
 
@@ -194,6 +209,35 @@ void    perror (const char *);
 
 #define getchar()       getc(stdin)
 #define putchar(x)      putc(x,stdout)
+/*
+ * The full lib/libc.a also holds each POSIX name as a member, for a caller
+ * that takes its address; the board's reduced archive
+ * (distrib/rp2040/boardlibc-members) omits these members. A call through the
+ * forms below does not link one.
+ */
+#define getc_unlocked(p)        getc(p)
+#define getchar_unlocked()      getchar()
+#define putc_unlocked(x, p)     putc(x, p)
+#define putchar_unlocked(x)     putchar(x)
+#ifdef __GNUC__
+/* Inline functions check the argument's type and allow a bare statement. */
+static __inline__ void __flockfile(FILE *__fp) { (void)__fp; }
+static __inline__ int __ftrylockfile(FILE *__fp) { (void)__fp; return 0; }
+static __inline__ void __funlockfile(FILE *__fp) { (void)__fp; }
+#define flockfile(p)            __flockfile(p)
+#define ftrylockfile(p)         __ftrylockfile(p)
+#define funlockfile(p)          __funlockfile(p)
+#else
+/*
+ * SmallerC does not compile inline functions, and the board's reduced libc.a
+ * omits the lock members, so the calls expand in place without a type check.
+ */
+#define flockfile(p)            ((void)(p))
+#define ftrylockfile(p)         ((void)(p), 0)
+#define funlockfile(p)          ((void)(p))
+#endif
+#define fseeko(p, off, whence)  fseek(p, off, whence)
+#define ftello(p)               ftell(p)
 #define __sfeof(p)      (((p)->_flag&_IOEOF)!=0)
 #define __sferror(p)    (((p)->_flag&_IOERR)!=0)
 #define __sfileno(p)    ((p)->_file)

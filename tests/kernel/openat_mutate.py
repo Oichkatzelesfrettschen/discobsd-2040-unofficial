@@ -51,6 +51,17 @@ def mutate(source: str, mutation: str) -> str:
             "",
             mutation,
         )
+    if mutation == "follow-unchecked-link-block":
+        return replace_once(
+            source,
+            """        if (linkbn == (daddr_t)-1) {
+            u.u_error = EIO;
+            goto bad2;
+        }
+""",
+            "",
+            mutation,
+        )
     if mutation == "cross-beneath-mount":
         return replace_once(
             source,

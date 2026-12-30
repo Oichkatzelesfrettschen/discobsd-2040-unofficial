@@ -1,4 +1,7 @@
+chown_host
 fixture_writer
+mv_host
+rm_host
 getopt_host
 packed.aout
 raw-truncated.aout
@@ -12,3 +15,4 @@ users.utmp
 users_host
 yes_error_test
 yes_host
+mkdir_host

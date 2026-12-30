@@ -507,6 +507,99 @@ check_buffer_failure(void)
 	(void)unlink(path);
 }
 
+/* The POSIX names keep the prototypes a caller takes the address of. */
+#define SIGNATURE(name, type) \
+	_Static_assert(_Generic(&(name), type: 1, default: 0), #name)
+SIGNATURE(getc_unlocked, int (*)(FILE *));
+SIGNATURE(getchar_unlocked, int (*)(void));
+SIGNATURE(putc_unlocked, int (*)(int, FILE *));
+SIGNATURE(putchar_unlocked, int (*)(int));
+SIGNATURE(flockfile, void (*)(FILE *));
+SIGNATURE(ftrylockfile, int (*)(FILE *));
+SIGNATURE(funlockfile, void (*)(FILE *));
+SIGNATURE(fseeko, int (*)(FILE *, off_t, int));
+SIGNATURE(ftello, off_t (*)(FILE *));
+
+/*
+ * Each name is exercised as the macro and, parenthesized, as the libc
+ * member. The standard streams borrow caller storage as string streams.
+ * fseeko() and ftello() expand to fseek() and ftell(), which name the tree's
+ * members here as they do in ansi_fseeko.o and ansi_ftello.o.
+ */
+#define fseek db_fseek
+#define ftell db_ftell
+static void
+check_posix_names(void)
+{
+	char path[] = "/tmp/stdioposixXXXXXX";
+	char input[] = "mf";
+	char output[3];
+	struct _iobuf saved_input, saved_output;
+	FILE *stream;
+	int fd, macro_byte, function_byte, end;
+	int macro_put, function_put;
+
+	saved_input = _iob[0];
+	saved_output = _iob[1];
+	memset(&_iob[0], 0, sizeof _iob[0]);
+	_iob[0]._flag = _IOREAD|_IOSTRG;
+	_iob[0]._ptr = _iob[0]._base = input;
+	_iob[0]._cnt = 2;
+	memset(&_iob[1], 0, sizeof _iob[1]);
+	_iob[1]._flag = _IOWRT|_IOSTRG;
+	_iob[1]._ptr = _iob[1]._base = output;
+	_iob[1]._cnt = sizeof output;
+	macro_byte = getchar_unlocked();
+	function_byte = (getchar_unlocked)();
+	end = (getchar_unlocked)();
+	macro_put = putchar_unlocked('M');
+	function_put = (putchar_unlocked)('F');
+	_iob[0] = saved_input;
+	_iob[1] = saved_output;
+	check(macro_byte == 'm' && function_byte == 'f' && end == EOF,
+	    "getchar_unlocked does not read stdin");
+	check(macro_put == 'M' && function_put == 'F' &&
+	    memcmp(output, "MF", 2) == 0,
+	    "putchar_unlocked does not write stdout");
+
+	fd = mkstemp(path);
+	check(fd >= 0, "mkstemp for the POSIX names failed");
+	if (fd < 0)
+		return;
+	(void)unlink(path);
+	stream = db_fdopen(fd, "w+");
+	check(stream != NULL, "fdopen for the POSIX names failed");
+	if (stream == NULL) {
+		(void)close(fd);
+		return;
+	}
+	flockfile(stream);
+	(flockfile)(stream);
+	check(ftrylockfile(stream) == 0 && (ftrylockfile)(stream) == 0,
+	    "ftrylockfile refuses the only thread");
+	check(putc_unlocked('a', stream) == 'a' &&
+	    (putc_unlocked)('b', stream) == 'b',
+	    "putc_unlocked does not return its byte");
+	check(ftello(stream) == 2 && (ftello)(stream) == 2,
+	    "ftello does not count buffered output");
+	check((fseeko)(stream, (off_t)0, SEEK_SET) == 0,
+	    "fseeko does not seek to the start");
+	check(fseeko(stream, (off_t)0, SEEK_SET) == 0,
+	    "the fseeko macro does not seek to the start");
+	check(getc_unlocked(stream) == 'a' && (getc_unlocked)(stream) == 'b',
+	    "getc_unlocked does not read what was written");
+	check((fseeko)(stream, (off_t)-1, SEEK_END) == 0 &&
+	    (ftello)(stream) == 1 && (getc_unlocked)(stream) == 'b',
+	    "fseeko does not honor SEEK_END");
+	check((fseeko)(stream, (off_t)-1, SEEK_SET) == -1,
+	    "fseeko accepts a negative position");
+	(funlockfile)(stream);
+	funlockfile(stream);
+	check(db_fclose(stream) == 0, "closing the POSIX stream fails");
+}
+#undef fseek
+#undef ftell
+
 #ifdef ANSI_REAL_FINDIOP
 static void
 check_stream_growth(void)
@@ -556,6 +649,7 @@ main(void)
 	check_fflush_all(fd);
 	check_append();
 	check_exclusive();
+	check_posix_names();
 
 	(void)close(fd);
 #ifdef ANSI_REAL_FINDIOP

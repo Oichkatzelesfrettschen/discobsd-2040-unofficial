@@ -2031,7 +2031,7 @@ clean:
 
 	rm -f ansi_contract_test ansi_contract_test32 ansi_contract_test32_san \
 		${ANSI_OBJS} ${ANSI_OBJS32} ${ANSI_SAN32_OBJS} \
-		ansi_shared_byte_bad.o ansi_shared_byte_bad_test ansi_shared_byte_bad.log
+		ansi_shared_byte_bad.o ansi_shared_byte_bad_test ansi_shared_byte_bad.log stdio_lock_bad.log
 	rm -f waitpid_contract_test waitpid_contract.o
 	rm -f ${QEMU_TESTS} ${QEMU_STRTOX_OBJS} ${QEMU_PRINTF_OBJS} ${QEMU_SCANF_OBJS} \
 		random_random_arm.o qemu_support_direct.o qemu_stdio_shim.o
@@ -2194,7 +2194,8 @@ ANSI_RENAMES=	${ANSI_MACROS} -Dfflush=db_fflush \
 ANSI_CFLAGS=	-std=c17 -pedantic-errors -Wall -Wextra -Werror -nostdinc \
 		-isystem ${TOPSRC}/include
 ANSI_MEMBERS=	flags fopen fdopen freopen filbuf flsbuf fseek ftell rew \
-		setvbuf fgetpos ungetc
+		setvbuf fgetpos ungetc flockfile funlockfile ftrylockfile fseeko ftello \
+	getc_unlocked getchar_unlocked putc_unlocked putchar_unlocked
 ANSI_OBJS=	${ANSI_MEMBERS:C/^/ansi_/:C/$/.o/} ansi_open_shim.o
 ANSI_OBJS32=	${ANSI_MEMBERS:C/^/ansi32_/:C/$/.o/} ansi32_findiop.o \
 		ansi32_open_shim.o
@@ -2204,7 +2205,22 @@ ANSI_SAN32_OK!= sh ${TOPSRC}/tools/compiler-probe.sh ilp32 ${HOSTCC} ${ILP32} ${
 ANSI_SAN32_OBJS= ${ANSI_MEMBERS:C/^/ansi32_san_/:C/$/.o/} \
 		ansi32_san_findiop.o ansi32_san_open_shim.o
 
-check-ansi: ansi_contract_test ansi_shared_byte_bad_test
+STDIO_LOCK_CFLAGS=	-std=c17 -fno-builtin -Wall -Wextra -Werror -nostdinc \
+		-I${TOPSRC}/include -fsyntax-only
+
+check-stdio-lock-compile: stdio_lock_compile.c ${TOPSRC}/include/stdio.h
+	${HOSTCC} ${STDIO_LOCK_CFLAGS} stdio_lock_compile.c
+.for _f in flockfile ftrylockfile funlockfile
+	@if ${HOSTCC} ${STDIO_LOCK_CFLAGS} -DBAD_ARGUMENT=${_f} \
+	    stdio_lock_compile.c > stdio_lock_bad.log 2>&1; then \
+		echo "stdio: ${_f}(1) compiled" >&2; exit 1; fi
+	@grep -q 'int-conversion' stdio_lock_bad.log
+	@echo "stdio: ${_f}(1) diagnosed"
+.endfor
+
+.PHONY: check-stdio-lock-compile
+
+check-ansi: check-stdio-lock-compile ansi_contract_test ansi_shared_byte_bad_test
 	${TEST_EXECUTION} run libc.ansi.native -- ./ansi_contract_test
 	${TEST_EXECUTION} run libc.ansi.shared-byte-negative -- \
 	    ./ansi_shared_byte_bad_test > ansi_shared_byte_bad.log 2>&1

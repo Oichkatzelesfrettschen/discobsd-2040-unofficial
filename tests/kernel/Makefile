@@ -164,7 +164,7 @@ OPENAT_RENAMES=	-Dopen=kernel_open -Dopenat=kernel_openat \
 OPENAT_SYSCALL_RENAMES=	${OPENAT_RENAMES} -Dmaknode=openat_syscalls_maknode
 OPENAT_NAMEI_MUTANTS=	cwd-instead-of-dirfd absolute-consults-dirfd \
 			accept-empty-beneath follow-beneath-symlink \
-			cross-beneath-mount
+			cross-beneath-mount follow-unchecked-link-block
 OPENAT_VNOPS_MUTANTS=	follow-final-symlink \
 			hold-namespace-during-open-provider \
 			open-identity-provider
@@ -248,6 +248,14 @@ UFS_DISK_FLAGS_kern_descrip= -Dgetf=ufs_disk_getf -Dgetinode=ufs_disk_getinode \
 	-Dclose=ufs_disk_close -Dfcntl=ufs_disk_fcntl -Dfstat=ufs_disk_fstat \
 	-Dflock=ufs_disk_flock
 UFS_DISK_OBJECTS=	${UFS_DISK_SOURCES:@s@ufs_disk_${s}.o@}
+UFS_DISK_DIAG_OBJECTS=	${UFS_DISK_SOURCES:@s@ufs_disk_diagnostic_${s}.o@}
+# Each mutant names its source and the assertion it must fail first.
+UFS_DISK_DIAG_MUTANTS=	holder-unrecorded ufs_inode ilock_macro_tags \
+	holder-igrab-untagged ufs_inode igrab_tags \
+	holder-iget-hit-untagged ufs_inode iget_hit_tags \
+	holder-irele-untagged ufs_inode irele_tags \
+	holder-iget-miss-untagged ufs_inode iget_miss_tags \
+	holder-syncinodes-untagged ufs_syscalls2 syncinodes_tags
 UFS_DISK_CONF_SRC=	${TOPSRC}/sys/arch/rp2040/rp2040/conf.c
 UFS_DISK_FLASH_SRC=	${TOPSRC}/sys/arch/rp2040/dev/flash.c
 UFS_DISK_FLASH_HDR=	${TOPSRC}/sys/arch/rp2040/dev/flash.h
@@ -336,7 +344,9 @@ SWAP_IOCTL_C17_CFLAGS=	${GATE_CFLAGS} -std=c17 -pedantic-errors \
 SWAP_IOCTL_MUTANTS=	release-fallthrough media-size-fallthrough \
 	shortage-output-suppression unrounded-free stale-released-size \
 	ignore-descriptor-mode omit-root-check open-writes-live-swap \
-	transfer-writes-live-swap open-forwards-live-swap close-forwards-live-swap
+	transfer-writes-live-swap open-forwards-live-swap close-forwards-live-swap \
+	missing-unit-uncompleted unallocated-uncompleted past-end-uncompleted \
+	refused-residual-omitted
 SWAP_IOCTL_HEADER_DEPS=	hostkern.h hostintr.h \
 	${TOPSRC}/sys/sys/buf.h ${TOPSRC}/sys/sys/cdefs.h \
 	${TOPSRC}/sys/sys/conf.h ${TOPSRC}/sys/sys/disk.h \
@@ -380,6 +390,9 @@ BUFFER_BUSY_LDFLAGS=	-Wl,--gc-sections
 .endif
 BUFFER_BUSY_MUTANTS=	no-capacity-note eviction-capacity-note \
 			no-freelist-wakeup eviction-drops-write
+# The same gate over a DIAGNOSTIC ufs_bio.c, whose buf_hold() records the
+# process that takes a buffer.
+BUFFER_BUSY_DIAG_MUTANTS= holder-unrecorded
 
 # The protection syscalls and the process lookups they decide with.
 CRED_SRC=	${TOPSRC}/sys/kern/kern_prot.c ${TOPSRC}/sys/kern/kern_prot2.c \
@@ -1252,8 +1265,13 @@ check-swap-ioctl-mutants: \
 		transfer-writes-live-swap) expected='live_transfers == (level ? 0U : 1U)' ;; \
 		open-forwards-live-swap) expected='live_opens == 0' ;; \
 		close-forwards-live-swap) expected='live_closes == 0' ;; \
+		missing-unit-uncompleted) expected='missing_unit_completes' ;; \
+		unallocated-uncompleted) expected='unallocated_unit_completes' ;; \
+		past-end-uncompleted) expected='start_past_end_completes' ;; \
+		refused-residual-omitted) expected='missing_unit_completes' ;; \
 		esac; \
-		if [ "$$status" -ne 1 ] || ! grep -F "$$expected" $$output >/dev/null; then \
+		if [ "$$status" -ne 1 ] || \
+		    ! grep '^FAIL' $$output | head -1 | grep -F "$$expected" >/dev/null; then \
 			cat $$output >&2; \
 			echo "FAIL swap ioctl $$mutation mutation rejection" >&2; \
 			exit 1; \
@@ -1841,15 +1859,20 @@ check-file-status-mutants: \
 hostkern32.o: hostkern.c hostkern.h
 	${HOST_CC} ${HARNESS_CFLAGS} ${ILP32} -c -o $@ hostkern.c
 
-prf_test: prf_test.c ${PRF_SRC} hostkern_kern.c hostkern32.o hostkern.h \
-    ${MACHINE_STAMP}
+# prf_test.c includes ttycheckoutq() as sys/kern/tty.c defines it.
+prf_ttycheckoutq.c: ${TTY_SRC}
+	{ sed -n '/^enum .*TTMAXHIWAT/p' ${TTY_SRC}; echo int; \
+	    sed -n '/^ttycheckoutq (/,/^}/p' ${TTY_SRC}; } > $@
+
+prf_test: prf_test.c prf_ttycheckoutq.c ${PRF_SRC} hostkern_kern.c \
+    hostkern32.o hostkern.h ${MACHINE_STAMP}
 	${HOST_CC} ${PRF_KERN_CFLAGS} -c -o prf_kernel.o ${PRF_SRC}
 	${HOST_CC} ${PRF_KERN_CFLAGS} -c -o prf_shim.o hostkern_kern.c
 	${HOST_CC} ${PRF_GATE_CFLAGS} -o $@ \
 	    prf_test.c prf_kernel.o prf_shim.o hostkern32.o
 
-prf_log_test: prf_test.c ${PRF_SRC} hostkern_kern.c hostkern32.o hostkern.h \
-    ${MACHINE_STAMP}
+prf_log_test: prf_test.c prf_ttycheckoutq.c ${PRF_SRC} hostkern_kern.c \
+    hostkern32.o hostkern.h ${MACHINE_STAMP}
 	${HOST_CC} ${PRF_KERN_CFLAGS} -DLOG_ENABLED -c -o prf_log_kernel.o ${PRF_SRC}
 	${HOST_CC} ${PRF_KERN_CFLAGS} -DLOG_ENABLED -c -o prf_log_shim.o hostkern_kern.c
 	${HOST_CC} ${PRF_GATE_CFLAGS} -DLOG_ENABLED -o $@ \
@@ -1892,16 +1915,30 @@ check-readlink-mutant: readlink_test readlink_extract.py
 	done
 
 check-prf-log-mutant: prf_log_test prf_mutate.py
-	${PYTHON} prf_mutate.py ${PRF_SRC} prf_log.mutant.c
-	${HOST_CC} ${PRF_KERN_CFLAGS} -DLOG_ENABLED -c -o prf_log.mutant.o prf_log.mutant.c
-	${HOST_CC} ${PRF_GATE_CFLAGS} -DLOG_ENABLED -o prf_log.mutant.test \
-	    prf_test.c prf_log.mutant.o prf_log_shim.o hostkern32.o
-	@if ./prf_log.mutant.test >prf_log.mutant.out 2>&1; then \
-		echo 'FAIL formatter mutant accepted' >&2; exit 1; \
-	else status=$$?; fi; \
-	if [ "$$status" -ne 1 ] || ! grep -F 'hk_streq(console, "7 event")' prf_log.mutant.out >/dev/null; then \
-		cat prf_log.mutant.out >&2; exit 1; \
-	fi; echo 'PASS formatter log-to-console mutant rejected'
+	@set -eu; for mutation in log-replay-dropped uprintf-waits; do \
+		${PYTHON} prf_mutate.py ${PRF_SRC} prf_$$mutation.mutant.c \
+		    --mutation $$mutation; \
+		${HOST_CC} ${PRF_KERN_CFLAGS} -DLOG_ENABLED -c \
+		    -o prf_$$mutation.mutant.o prf_$$mutation.mutant.c; \
+		${HOST_CC} ${PRF_GATE_CFLAGS} -DLOG_ENABLED \
+		    -o prf_$$mutation.mutant.test prf_test.c \
+		    prf_$$mutation.mutant.o prf_log_shim.o hostkern32.o; \
+		case $$mutation in \
+		log-replay-dropped) expected='hk_streq(console, "7 event")' ;; \
+		uprintf-waits) expected='returned_without_sleep' ;; \
+		esac; \
+		output=prf_$$mutation.mutant.out; \
+		if ./prf_$$mutation.mutant.test >$$output 2>&1; then status=0; \
+		else status=$$?; fi; \
+		first=$$(grep '^FAIL' $$output | head -1); \
+		case $$first in *": $$expected") ;; *) status=0 ;; esac; \
+		if [ "$$status" -ne 1 ]; then \
+			cat $$output >&2; \
+			echo "FAIL formatter $$mutation mutant: first failure '$$first'" >&2; \
+			exit 1; \
+		fi; \
+		echo "PASS formatter $$mutation mutant rejected: $$expected"; \
+	done
 
 sigauth_test: sigauth_test.c ${SIGAUTH_SRC} hostkern_kern.c hostkern32.o \
     hostkern.h ${MACHINE_STAMP}
@@ -2052,6 +2089,43 @@ balloc_test_pico: balloc_test.c ${BALLOC_SRC} hostkern_kern.c hostkern32.o \
 	    ${ILP32} -o $@ balloc_test.c balloc_kernel_pico.o \
 	    balloc_shim_pico.o hostkern32.o
 
+# Each mutant is one edit of ufs_alloc.c and must fail first at the assertion
+# that names its property: a refusal that sleeps, a report for every refusal
+# and one that misses the second after a report.
+BALLOC_MUTANTS=	refusal-sleeps report-unthrottled report-skips-a-second
+BALLOC_SED_refusal-sleeps= \
+	s/^    u.u_error = ENOSPC;$$/    sleep((caddr_t)\&full_reported, PRIBIO);&/
+BALLOC_SED_report-unthrottled=	s/if (full_reported != time.tv_sec)/if (1)/
+BALLOC_SED_report-skips-a-second= \
+	s/if (full_reported != time.tv_sec)/if (full_reported + 1 < time.tv_sec)/
+BALLOC_FIRST_refusal-sleeps=	refused_without_sleep
+BALLOC_FIRST_report-unthrottled=	one_report_inside_a_second
+BALLOC_FIRST_report-skips-a-second=	next_second_reports_again
+
+check-balloc-mutants: balloc_test
+.for mutation in ${BALLOC_MUTANTS}
+	@sed '${BALLOC_SED_${mutation}}' ${BALLOC_SRC} \
+	    > balloc_${mutation}.mutant.c; \
+	if cmp -s ${BALLOC_SRC} balloc_${mutation}.mutant.c; then \
+		echo "balloc mutant ${mutation}: no source change" >&2; \
+		exit 1; fi; \
+	${HOST_CC} ${KERN_CFLAGS} ${BALLOC_RENAMES} ${ILP32} -c \
+	    -o balloc_${mutation}.mutant.o balloc_${mutation}.mutant.c && \
+	${HOST_CC} ${GATE_CFLAGS} ${BALLOC_RENAMES} ${ILP32} \
+	    -o balloc_${mutation}.mutant.test balloc_test.c \
+	    balloc_${mutation}.mutant.o balloc_shim.o hostkern32.o || exit 1; \
+	if ./balloc_${mutation}.mutant.test \
+	    > balloc_${mutation}.mutant.out 2>&1; then status=0; \
+	else status=$$?; fi; \
+	first=$$(grep '^FAIL' balloc_${mutation}.mutant.out | head -1); \
+	case $$first in *": ${BALLOC_FIRST_${mutation}}") ;; *) status=0 ;; esac; \
+	if [ "$$status" -ne 1 ]; then \
+		cat balloc_${mutation}.mutant.out >&2; \
+		echo "FAIL balloc ${mutation} mutant: first failure '$$first'" >&2; \
+		exit 1; fi; \
+	echo "PASS balloc ${mutation} mutant rejected: ${BALLOC_FIRST_${mutation}}"
+.endfor
+
 ufs_explicit_time_cred.o: ${UFS_EXPLICIT_TIME_CRED_SRC} ${MACHINE_STAMP}
 	${HOST_CC} ${CRED_KERN_CFLAGS} ${UFS_EXPLICIT_TIME_DEFS} ${ILP32} \
 	    ${UFS_EXPLICIT_TIME_CFLAGS} -c -o $@ ${UFS_EXPLICIT_TIME_CRED_SRC}
@@ -2113,6 +2187,139 @@ check-itrunc-order-mutants: \
 		echo "PASS itrunc order $$mutation rejected"; \
 	done
 
+# The order in which a truncate releases and trims blocks, against the flash
+# root's reset semantics: the production ufs_inode.c, ufs_alloc.c, ufs_bmap.c,
+# ufs_bio.c, ufs_mount.c, ufs_subr.c and ufs_syscalls2.c at the target's width
+# in the PICO configuration, over the production flash driver text and the vendored Dhara
+# map (trim_flash.c), on an image the tree's fsutil makes. trim_order_test.c
+# states the claims. FSUTIL names the fsutil binary; the root Makefile's
+# check-trim-order passes it.
+FSUTIL?=
+TRIM_ORDER_SOURCES=	ufs_bio ufs_inode ufs_alloc ufs_bmap ufs_mount ufs_subr \
+			ufs_syscalls2
+TRIM_ORDER_DEFS=	${IALLOC_PICO_DEFS} -DTRIM_ON_FREE -Dfree=ufs_free \
+			-include ${.CURDIR}/ufs_disk_checkpoint.h
+TRIM_ORDER_CFLAGS=	-ffunction-sections -fdata-sections ${TRIM_ORDER_DEFS}
+TRIM_ORDER_OBJECTS=	${TRIM_ORDER_SOURCES:@s@trim_order_${s}.o@}
+TRIM_FLASH_MODEL=	${TOPSRC}/tests/rp2040/flash_checkpoint
+TRIM_FLASH_SRC=		${TOPSRC}/sys/arch/rp2040/dev/flash.c
+TRIM_FLASH_DHARA=	${TOPSRC}/sys/arch/rp2040/dhara
+TRIM_FLASH_SHIM=	trim_flash_shim/sys
+TRIM_FLASH_CFLAGS=	-std=c17 -O1 -g -Wall -Wextra -Werror ${ILP32} \
+			-DTRIM_ON_FREE -Itrim_flash_shim \
+			-iquote ${TRIM_FLASH_MODEL} -iquote ${TOPSRC}/sys/sys \
+			-I${TOPSRC}/sys/arch
+TRIM_DHARA_OBJECTS=	trim_dhara_error.o trim_dhara_journal.o trim_dhara_map.o
+TRIM_ORDER_LINK=	${TRIM_DHARA_OBJECTS} hostkern_kern.c hostkern32.o
+TRIM_ORDER_KERNEL_MUTANTS=	inode-after-frees ufs_inode \
+				inode-write-delayed ufs_inode \
+				trim-after-chain ufs_alloc trim-skipped ufs_alloc \
+				trim-error-dropped ufs_alloc async-trimmed ufs_alloc \
+				trim-refusal-latched ufs_alloc \
+				leave-async-unflushed ufs_mount \
+				sync-clears-async ufs_subr unmount-clears-async ufs_mount
+TRIM_ORDER_MUTANTS=	inode-after-frees inode-write-delayed \
+			trim-after-chain trim-skipped trim-error-dropped \
+			async-trimmed trim-refusal-latched \
+			leave-async-unflushed sync-clears-async \
+			unmount-clears-async map-trim-skipped
+
+.for source in ${TRIM_ORDER_SOURCES}
+trim_order_${source}.o: ${TOPSRC}/sys/kern/${source}.c ${MACHINE_STAMP}
+	${HOST_CC} ${KERN_CFLAGS} ${TRIM_ORDER_CFLAGS} ${ILP32} -c -o $@ \
+	    ${TOPSRC}/sys/kern/${source}.c
+.endfor
+
+# The driver model takes the C library's <stdint.h> for the kernel's
+# <sys/stdint.h> and the ioctl command encoding alone for <sys/ioctl.h>, as
+# tests/rp2040/flash_checkpoint/check.sh arranges for its own build.
+${TRIM_FLASH_SHIM}/ioctl.h: Makefile
+	mkdir -p ${TRIM_FLASH_SHIM}
+	echo '#include <stdint.h>' >${TRIM_FLASH_SHIM}/stdint.h
+	{ echo '#define _IOC_(d, g, n, t) ((d) | ((sizeof(t) & 0xffffu) << 16) | ((g) << 8) | (n))'; \
+	  echo '#define _IO(g, n) (0x20000000u | ((g) << 8) | (n))'; \
+	  echo '#define _IOR(g, n, t) _IOC_(0x40000000u, g, n, t)'; \
+	  echo '#define _IOW(g, n, t) _IOC_(0x80000000u, g, n, t)'; } >$@
+
+trim_flash_driver.c: ${TRIM_FLASH_MODEL}/extract.py ${TRIM_FLASH_SRC}
+	${PYTHON} ${TRIM_FLASH_MODEL}/extract.py --source ${TRIM_FLASH_SRC} \
+	    --output $@
+
+trim_flash.o: trim_flash.c trim_flash.h trim_flash_driver.c \
+    ${TRIM_FLASH_MODEL}/flash_checkpoint_test.c ${TRIM_FLASH_SHIM}/ioctl.h
+	${HOST_CC} ${TRIM_FLASH_CFLAGS} \
+	    -DFLASH_CHECKPOINT_DRIVER='"${.OBJDIR}/trim_flash_driver.c"' \
+	    -c -o $@ trim_flash.c
+
+.for part in error journal map
+trim_dhara_${part}.o: ${TRIM_FLASH_DHARA}/${part}.c
+	${HOST_CC} ${TRIM_FLASH_CFLAGS} -c -o $@ ${TRIM_FLASH_DHARA}/${part}.c
+.endfor
+
+trim_order_test: trim_order_test.c trim_flash.h trim_flash.o \
+    ${TRIM_ORDER_OBJECTS} ${TRIM_ORDER_LINK} hostkern.h ${MACHINE_STAMP}
+	${HOST_CC} ${GATE_CFLAGS} ${TRIM_ORDER_DEFS} ${ILP32} -Wl,--gc-sections \
+	    -o $@ trim_order_test.c ${TRIM_ORDER_OBJECTS} trim_flash.o \
+	    ${TRIM_ORDER_LINK}
+
+trim_order.img: Makefile
+	@[ -n "${FSUTIL}" ] || { echo "FSUTIL is not set" >&2; exit 2; }
+	rm -f $@
+	FSUTIL_CLOCK=1700000000 ${FSUTIL} --new --size=988 $@ >/dev/null
+
+# Each mutant replaces one object of one build of the gate.
+.for mutation source in ${TRIM_ORDER_KERNEL_MUTANTS}
+trim_order_${mutation}.mutant.c: trim_order_mutate.py itrunc_order_mutate.py \
+    ${TOPSRC}/sys/kern/${source}.c
+	${PYTHON} trim_order_mutate.py --root ${TOPSRC} --mutation ${mutation} \
+	    --output $@
+
+trim_order_${mutation}.mutant.test: trim_order_${mutation}.mutant.c \
+    trim_order_test.c trim_flash.h trim_flash.o ${TRIM_ORDER_OBJECTS} \
+    ${TRIM_ORDER_LINK} hostkern.h ${MACHINE_STAMP}
+	${HOST_CC} ${KERN_CFLAGS} ${TRIM_ORDER_CFLAGS} ${ILP32} -c -o \
+	    trim_order_${mutation}.mutant.o trim_order_${mutation}.mutant.c
+	${HOST_CC} ${GATE_CFLAGS} ${TRIM_ORDER_DEFS} ${ILP32} -Wl,--gc-sections \
+	    -o $@ trim_order_test.c trim_order_${mutation}.mutant.o \
+	    ${TRIM_ORDER_OBJECTS:Ntrim_order_${source}.o} trim_flash.o \
+	    ${TRIM_ORDER_LINK}
+.endfor
+
+trim_order_map-trim-skipped.mutant.test: trim_order_mutate.py \
+    itrunc_order_mutate.py ${TRIM_FLASH_SRC} trim_order_test.c \
+    trim_flash.c trim_flash.o ${TRIM_ORDER_OBJECTS} ${TRIM_ORDER_LINK} \
+    hostkern.h ${MACHINE_STAMP}
+	${PYTHON} trim_order_mutate.py --root ${TOPSRC} \
+	    --mutation map-trim-skipped --output trim_order_map-trim-skipped.mutant.c
+	${PYTHON} ${TRIM_FLASH_MODEL}/extract.py \
+	    --source trim_order_map-trim-skipped.mutant.c \
+	    --output trim_order_map-trim-skipped.mutant.driver.c
+	${HOST_CC} ${TRIM_FLASH_CFLAGS} -c -o trim_order_map-trim-skipped.mutant.o \
+	    -DFLASH_CHECKPOINT_DRIVER='"${.OBJDIR}/trim_order_map-trim-skipped.mutant.driver.c"' \
+	    trim_flash.c
+	${HOST_CC} ${GATE_CFLAGS} ${TRIM_ORDER_DEFS} ${ILP32} -Wl,--gc-sections \
+	    -o $@ trim_order_test.c ${TRIM_ORDER_OBJECTS} \
+	    trim_order_map-trim-skipped.mutant.o ${TRIM_ORDER_LINK}
+
+.if ${ILP32_OK} == "yes"
+check-trim-order: trim_order_test trim_order.img \
+    ${TRIM_ORDER_MUTANTS:@m@trim_order_${m}.mutant.test@}
+	${TEST_EXECUTION} run kernel.trim-order.ilp32 -- ./trim_order_test trim_order.img
+	@set -eu; for mutation in ${TRIM_ORDER_MUTANTS}; do \
+		output=trim_order_$$mutation.mutant.out; \
+		if ./trim_order_$$mutation.mutant.test trim_order.img \
+		    >$$output 2>&1; then status=0; else status=$$?; fi; \
+		${PYTHON} trim_order_mutate.py --mutation $$mutation \
+		    --status $$status --judge $$output || \
+		    { cat $$output >&2; exit 1; }; \
+	done
+.else
+check-trim-order:
+	${TEST_EXECUTION} skip kernel.trim-order.ilp32 "check-trim-order: ${HOST_CC} cannot compile and execute ILP32 binaries"
+.endif
+
+.PHONY: check-trim-order
+
 ufs_explicit_time_test: ufs_explicit_time_test.c ${UFS_EXPLICIT_TIME_SRC} \
     ufs_explicit_time_cred.o hostkern32.o hostkern.h ${MACHINE_STAMP}
 	${HOST_CC} ${KERN_CFLAGS} ${UFS_EXPLICIT_TIME_DEFS} ${ILP32} \
@@ -2156,6 +2363,19 @@ openat_namei_multifs32.o: ${OPENAT_NAMEI_SRC} ${MACHINE_STAMP}
 	${HOST_CC} ${KERN_CFLAGS} ${OPENAT_MULTIFS_CFLAGS} ${ILP32} -c -o $@ \
 	    ${OPENAT_NAMEI_SRC}
 
+# The namei lookup gates take a symbolic link's block from the production
+# bmap(), under a name of its own beside the gate's stub.
+OPENAT_BMAP_SRC=	${TOPSRC}/sys/kern/ufs_bmap.c
+OPENAT_BMAP_RENAMES=	-Dbmap=ufs_bmap_real -Dfree=ufs_free
+
+openat_bmap32.o: ${OPENAT_BMAP_SRC} ${MACHINE_STAMP}
+	${HOST_CC} ${KERN_CFLAGS} ${OPENAT_CFLAGS} ${OPENAT_BMAP_RENAMES} \
+	    ${ILP32} -c -o $@ ${OPENAT_BMAP_SRC}
+
+openat_bmap_multifs32.o: ${OPENAT_BMAP_SRC} ${MACHINE_STAMP}
+	${HOST_CC} ${KERN_CFLAGS} ${OPENAT_MULTIFS_CFLAGS} \
+	    ${OPENAT_BMAP_RENAMES} ${ILP32} -c -o $@ ${OPENAT_BMAP_SRC}
+
 openat_vnops32.o: ${OPENAT_VNOPS_SRC} ${MACHINE_STAMP}
 	${HOST_CC} ${KERN_CFLAGS} ${OPENAT_CFLAGS} ${OPENAT_RENAMES} ${ILP32} \
 	    -c -o $@ ${OPENAT_VNOPS_SRC}
@@ -2164,16 +2384,17 @@ openat_syscalls32.o: ${OPENAT_SYSCALL_SRC} ${MACHINE_STAMP}
 	${HOST_CC} ${KERN_CFLAGS} ${OPENAT_CFLAGS} ${OPENAT_SYSCALL_RENAMES} ${ILP32} \
 	    -c -o $@ ${OPENAT_SYSCALL_SRC}
 
-openat_namei_test32: openat_test.c openat_namei32.o hostkern32.o
+openat_namei_test32: openat_test.c openat_namei32.o openat_bmap32.o \
+    hostkern32.o
 	${HOST_CC} ${GATE_CFLAGS} ${OPENAT_DEFS} ${ILP32} \
 	    -DOPENAT_NAMEI_CONTRACT ${OPENAT_LDFLAGS} -o $@ openat_test.c \
-	    openat_namei32.o hostkern32.o
+	    openat_namei32.o openat_bmap32.o hostkern32.o
 
 openat_namei_multifs_test32: openat_test.c openat_namei_multifs32.o \
-    hostkern32.o
+    openat_bmap_multifs32.o hostkern32.o
 	${HOST_CC} ${GATE_CFLAGS} ${OPENAT_MULTIFS_DEFS} ${ILP32} \
 	    -DOPENAT_NAMEI_CONTRACT ${OPENAT_LDFLAGS} -o $@ openat_test.c \
-	    openat_namei_multifs32.o hostkern32.o
+	    openat_namei_multifs32.o openat_bmap_multifs32.o hostkern32.o
 
 openat_test32: openat_test.c openat_vnops32.o openat_syscalls32.o \
     ufs_namespace_kernel32.o hostkern32.o
@@ -2635,6 +2856,17 @@ ufs_disk_${source}.o: ${TOPSRC}/sys/kern/${source}.c ${MACHINE_STAMP} \
 	    ${TOPSRC}/sys/kern/${source}.c
 .endfor
 
+# The same sources under DIAGNOSTIC, where inode_hold() records the process
+# that locks an inode.
+.for source in ${UFS_DISK_SOURCES}
+ufs_disk_diagnostic_${source}.o: ${TOPSRC}/sys/kern/${source}.c ${MACHINE_STAMP} \
+    ${TOPSRC}/sys/sys/inode.h ${TOPSRC}/sys/sys/buf.h \
+    ${TOPSRC}/sys/sys/mount.h ufs_disk_checkpoint.h Makefile
+	${HOST_CC} ${KERN_CFLAGS} ${UFS_DISK_CFLAGS} -DDIAGNOSTIC \
+	    ${UFS_DISK_FLAGS_${source}} ${ILP32} -c -o $@ \
+	    ${TOPSRC}/sys/kern/${source}.c
+.endfor
+
 ufs_disk_schedule.o: ufs_disk_schedule.c ufs_disk_schedule.h
 	${HOST_CC} -std=c17 -Wall -Wextra -Werror ${ILP32} -c -o $@ \
 	    ufs_disk_schedule.c
@@ -2665,8 +2897,16 @@ ufs_disk_test: ufs_disk_test.c ${UFS_DISK_OBJECTS} \
 	    ${OPENAT_LDFLAGS} -o $@ ufs_disk_test.c ${UFS_DISK_OBJECTS} \
 	    ${UFS_DISK_LINK}
 
-check-ufs-disk-ilp32: ufs_disk_test
+ufs_disk_test_diagnostic: ufs_disk_test.c ${UFS_DISK_DIAG_OBJECTS} \
+    ufs_disk_conf_functions.c ufs_disk_flash_functions.c \
+    ${UFS_DISK_LINK} hostkern.h ${MACHINE_STAMP}
+	${HOST_CC} ${GATE_CFLAGS} ${UFS_DISK_DEFS} -DDIAGNOSTIC ${ILP32} \
+	    ${OPENAT_LDFLAGS} -o $@ ufs_disk_test.c ${UFS_DISK_DIAG_OBJECTS} \
+	    ${UFS_DISK_LINK}
+
+check-ufs-disk-ilp32: ufs_disk_test ufs_disk_test_diagnostic
 	${TEST_EXECUTION} run kernel.ufs-disk.ilp32 -- ./ufs_disk_test
+	${TEST_EXECUTION} run kernel.ufs-disk-diagnostic.ilp32 -- ./ufs_disk_test_diagnostic
 
 .for mutation in ${UFS_DISK_MOUNT_MUTANTS}
 ufs_disk_mount_${mutation}.mutant.c: ufs_disk_mutate.py \
@@ -2808,11 +3048,32 @@ UFS_DISK_MUTANT_TESTS=	\
     ${UFS_DISK_CONF_MUTANTS:@m@ufs_disk_conf_${m}.mutant.test@} \
     ${UFS_DISK_FLASH_MUTANTS:@m@ufs_disk_flash_${m}.mutant.test@}
 
-ufs_disk_test ${UFS_DISK_MUTANT_TESTS}: ufs_disk_stm32_unit_functions.c
+.for mutation source expected in ${UFS_DISK_DIAG_MUTANTS}
+ufs_disk_${mutation}.mutant.c: ufs_disk_mutate.py ${TOPSRC}/sys/kern/${source}.c
+	${PYTHON} ufs_disk_mutate.py --source ${TOPSRC}/sys/kern/${source}.c \
+	    --output $@ --mutation ${mutation}
+
+ufs_disk_${mutation}.mutant.test: ufs_disk_${mutation}.mutant.c \
+    ufs_disk_test.c ${UFS_DISK_DIAG_OBJECTS} ufs_disk_conf_functions.c \
+    ufs_disk_flash_functions.c ${UFS_DISK_LINK} hostkern.h ${MACHINE_STAMP}
+	${HOST_CC} ${KERN_CFLAGS} ${UFS_DISK_CFLAGS} -DDIAGNOSTIC \
+	    ${UFS_DISK_FLAGS_${source}} ${ILP32} -c -o \
+	    ufs_disk_${mutation}.mutant.o ufs_disk_${mutation}.mutant.c
+	${HOST_CC} ${GATE_CFLAGS} ${UFS_DISK_DEFS} -DDIAGNOSTIC ${ILP32} \
+	    ${OPENAT_LDFLAGS} -o $@ ufs_disk_test.c \
+	    ufs_disk_${mutation}.mutant.o \
+	    ${UFS_DISK_DIAG_OBJECTS:Nufs_disk_diagnostic_${source}.o} ${UFS_DISK_LINK}
+
+UFS_DISK_DIAG_TESTS+= ufs_disk_${mutation}.mutant.test
+UFS_DISK_DIAG_FIRST+= ufs_disk_${mutation}.mutant:${expected}
+.endfor
+
+ufs_disk_test ufs_disk_test_diagnostic ${UFS_DISK_MUTANT_TESTS} \
+    ${UFS_DISK_DIAG_TESTS}: ufs_disk_stm32_unit_functions.c
 
 # A mutant must fail through the gate's own verdict, not by a crash, a hang
 # or a build error: the gate exits 1 after naming the failed checks.
-check-ufs-disk-mutants: ${UFS_DISK_MUTANT_TESTS}
+check-ufs-disk-mutants: ${UFS_DISK_MUTANT_TESTS} ${UFS_DISK_DIAG_TESTS}
 	@set -eu; for test in ${UFS_DISK_MUTANT_TESTS}; do \
 		output=$${test%.test}.out; \
 		if ./$$test >$$output 2>&1; then status=0; \
@@ -2825,6 +3086,18 @@ check-ufs-disk-mutants: ${UFS_DISK_MUTANT_TESTS}
 		fi; \
 		echo "PASS ufs disk $$test rejected"; \
 	done
+	@set -eu; for entry in ${UFS_DISK_DIAG_FIRST}; do \
+		name=$${entry%:*}; expected=$${entry##*:}; \
+		if ./$$name.test >$$name.out 2>&1; then status=0; \
+		else status=$$?; fi; \
+		if [ "$$status" -ne 1 ] || ! grep '^FAIL' $$name.out | head -1 | \
+		    grep ": $$expected$$" >/dev/null; then \
+			cat $$name.out >&2; \
+			echo "FAIL ufs disk $$name first failure is not $$expected" >&2; \
+			exit 1; \
+		fi; \
+		echo "PASS ufs disk $$name rejected: $$expected"; \
+	done
 
 .for mutation in ${OPENAT_NAMEI_MUTANTS}
 openat_${mutation}.mutant.c: openat_mutate.py ${OPENAT_NAMEI_SRC}
@@ -2832,12 +3105,13 @@ openat_${mutation}.mutant.c: openat_mutate.py ${OPENAT_NAMEI_SRC}
 	    --mutation ${mutation}
 
 openat_${mutation}.mutant.test: openat_${mutation}.mutant.c \
-    openat_test.c hostkern32.o hostkern.h ${MACHINE_STAMP}
+    openat_test.c openat_bmap_multifs32.o hostkern32.o hostkern.h \
+    ${MACHINE_STAMP}
 	${HOST_CC} ${KERN_CFLAGS} ${OPENAT_MULTIFS_CFLAGS} ${ILP32} \
 	    -c -o openat_${mutation}.mutant.o openat_${mutation}.mutant.c
 	${HOST_CC} ${GATE_CFLAGS} ${OPENAT_MULTIFS_DEFS} ${ILP32} \
 	    -DOPENAT_NAMEI_CONTRACT ${OPENAT_LDFLAGS} -o $@ openat_test.c \
-	    openat_${mutation}.mutant.o hostkern32.o
+	    openat_${mutation}.mutant.o openat_bmap_multifs32.o hostkern32.o
 .endfor
 
 .for mutation in ${OPENAT_VNOPS_MUTANTS}
@@ -2887,6 +3161,8 @@ check-openat-mutants: \
 		accept-empty-beneath) expected='namei_at(&name, 7) == NULL' ;; \
 		follow-beneath-symlink) expected='u.u_error == ELOOP' ;; \
 		cross-beneath-mount) expected='u.u_error == EXDEV' ;; \
+		follow-unchecked-link-block) \
+			expected='out_of_range_reads == 0' ;; \
 		follow-final-symlink) expected='u.u_error == ELOOP' ;; \
 		hold-namespace-during-open-provider) \
 			expected='!namespace_is_owned()' ;; \
@@ -3039,6 +3315,15 @@ buffer_busy_test: buffer_busy_test.c capacity_uarea.c ${BUFFER_BUSY_SRC} \
 	    buffer_busy_test.c buffer_busy_kernel.o buffer_busy_capacity.o \
 	    buffer_busy_uarea.o hostkern_kern.c hostkern32.o
 
+buffer_busy_test_diagnostic: buffer_busy_test
+	${HOST_CC} ${KERN_CFLAGS} ${BUFFER_BUSY_DEFS} -DDIAGNOSTIC \
+	    ${BUFFER_BUSY_CFLAGS} ${ILP32} -c -o buffer_busy_kernel_diagnostic.o \
+	    ${BUFFER_BUSY_SRC}
+	${HOST_CC} ${GATE_CFLAGS} ${BUFFER_BUSY_DEFS} -DDIAGNOSTIC \
+	    ${BUFFER_BUSY_LDFLAGS} ${ILP32} -o $@ buffer_busy_test.c \
+	    buffer_busy_kernel_diagnostic.o buffer_busy_capacity.o \
+	    buffer_busy_uarea.o hostkern_kern.c hostkern32.o
+
 # The USB console's transmit state across bus events. usb_console_extract.py
 # routes the production driver's register macros to the gate's controller
 # model; tty.c and tty_subr.c compile unchanged at the target's width, since
@@ -3169,7 +3454,8 @@ check-usb-console: usb_console_test \
 # check that states the property the defect breaks.
 check-buffer-busy-mutants:
 .if ${ILP32_OK} == "yes"
-check-buffer-busy-mutants: buffer_busy_test buffer_busy_mutate.py
+check-buffer-busy-mutants: buffer_busy_test buffer_busy_test_diagnostic \
+    buffer_busy_mutate.py
 	@if [ -z "${PYTHON}" ]; then \
 		echo "PYTHON must name the interpreter for check-buffer-busy-mutants" >&2; \
 		exit 2; \
@@ -3199,6 +3485,29 @@ check-buffer-busy-mutants: buffer_busy_test buffer_busy_mutate.py
 			exit 1; \
 		fi; \
 		echo "PASS buffer busy $$mutation mutation rejected"; \
+	done
+	@set -eu; for mutation in ${BUFFER_BUSY_DIAG_MUTANTS}; do \
+		${HOST_CC} ${KERN_CFLAGS} ${BUFFER_BUSY_DEFS} -DDIAGNOSTIC \
+		    ${BUFFER_BUSY_CFLAGS} ${ILP32} \
+		    -c -o buffer_busy_$$mutation.mutant.o \
+		    buffer_busy_$$mutation.mutant.c; \
+		${HOST_CC} ${GATE_CFLAGS} ${BUFFER_BUSY_DEFS} -DDIAGNOSTIC \
+		    ${BUFFER_BUSY_LDFLAGS} ${ILP32} \
+		    -o buffer_busy_$$mutation.mutant.test buffer_busy_test.c \
+		    buffer_busy_$$mutation.mutant.o buffer_busy_capacity.o \
+		    buffer_busy_uarea.o hostkern_kern.c hostkern32.o; \
+		if ./buffer_busy_$$mutation.mutant.test \
+		    >buffer_busy_$$mutation.mutant.out 2>&1; then status=0; \
+		else status=$$?; fi; \
+		expected='FAIL holder/new-block-records-its-taker'; \
+		if [ "$$status" -ne 1 ] || \
+		    ! grep 'FAIL' buffer_busy_$$mutation.mutant.out | head -1 | \
+		    grep -F "$$expected" >/dev/null; then \
+			cat buffer_busy_$$mutation.mutant.out >&2; \
+			echo "FAIL buffer busy $$mutation mutation rejection (exit $$status)" >&2; \
+			exit 1; \
+		fi; \
+		echo "PASS buffer busy $$mutation mutation rejected: $$expected"; \
 	done
 .else
 	@echo "SKIP check-buffer-busy-mutants: ${HOST_CC} cannot compile and execute ILP32 binaries"
@@ -3679,6 +3988,66 @@ check-exec-clear-mutants: \
 
 .PHONY: check-exec-clear-mutants
 
+# exec_script_check() and exec_finish(), extracted from exec_script.c and
+# kern_exec.c, held to the lock rule of a script exec: the interpreter lookup
+# runs with the script's inode unlocked, and exec_finish() drops the reference
+# without unlocking. Each mutant fails first at the assertion named here.
+EXEC_SCRIPT_LOCK_MUTANTS=	lookup-locked release-unrecorded finish-unlocks \
+    release-error-kept
+EXEC_SCRIPT_SRC=	${TOPSRC}/sys/kern/exec_script.c
+
+exec_script_lock_functions.c: exec_script_lock_extract.py \
+    swap_ioctl_extract.py ${EXEC_SCRIPT_SRC} ${KERN_EXEC_SRC}
+	@if [ -z "${PYTHON}" ]; then \
+		echo "PYTHON must name the interpreter for exec_script extraction" >&2; \
+		exit 2; \
+	fi
+	${PYTHON} exec_script_lock_extract.py --root ${TOPSRC} --output $@
+
+exec_script_lock_test32: exec_script_lock_test.c exec_script_lock_functions.c
+	${HOST_CC} ${SYSCALL_GATE_CFLAGS} ${ILP32} -o $@ exec_script_lock_test.c
+
+.for mutation in ${EXEC_SCRIPT_LOCK_MUTANTS}
+exec_script_lock_${mutation}.mutant.c: exec_script_lock_extract.py \
+    swap_ioctl_extract.py ${EXEC_SCRIPT_SRC} ${KERN_EXEC_SRC}
+	@if [ -z "${PYTHON}" ]; then \
+		echo "PYTHON must name the interpreter for exec_script extraction" >&2; \
+		exit 2; \
+	fi
+	${PYTHON} exec_script_lock_extract.py --root ${TOPSRC} --output $@ \
+	    --mutation ${mutation}
+
+# A mutant leaves a release stub of the fixture uncalled.
+exec_script_lock_${mutation}.mutant.test: exec_script_lock_test.c \
+    exec_script_lock_${mutation}.mutant.c
+	${HOST_CC} ${SYSCALL_GATE_CFLAGS} -Wno-unused-function ${ILP32} \
+	    -DEXEC_SCRIPT_LOCK_FUNCTIONS='"exec_script_lock_${mutation}.mutant.c"' \
+	    -o $@ exec_script_lock_test.c
+.endfor
+
+check-exec-script-lock-mutants: \
+    ${EXEC_SCRIPT_LOCK_MUTANTS:@mutation@exec_script_lock_${mutation}.mutant.test@}
+	@set -eu; for mutation in ${EXEC_SCRIPT_LOCK_MUTANTS}; do \
+		output=exec_script_lock_$$mutation.mutant.out; \
+		if ./exec_script_lock_$$mutation.mutant.test >$$output 2>&1; then \
+			status=0; else status=$$?; fi; \
+		case $$mutation in \
+		lookup-locked) expected='the interpreter lookup runs with the script unlocked' ;; \
+		release-unrecorded) expected='exec_script_check records the released script lock' ;; \
+		finish-unlocks) expected='exec_finish leaves a lock another process took on the script' ;; \
+		release-error-kept) expected="exec_finish keeps an error of the release out of the exec's result" ;; \
+		esac; \
+		first=$$(grep -m 1 '^FAIL ' $$output || true); \
+		if [ "$$status" -ne 1 ] || [ "$$first" != "FAIL $$expected" ]; then \
+			cat $$output >&2; \
+			echo "FAIL exec script lock $$mutation mutation rejection" >&2; \
+			exit 1; \
+		fi; \
+		echo "PASS exec script lock $$mutation mutation rejected"; \
+	done
+
+.PHONY: check-exec-script-lock-mutants
+
 # The RLIMIT_STACK call site of sendsig() in sig_machdep.c, extracted with
 # rlimit_stack_admits(), driven just inside and just past the limit.
 SENDSIG_STACK_MUTANTS=	limit-unchecked base-swapped frame-span-unchecked
@@ -3745,6 +4114,7 @@ check-ilp32:
 	    swap_ioctl_test32 tty_local_mode_test32 mem_span_test32 \
 	    ptrace_test32 rlimit_growth_test32 check-rlimit-growth-mutants \
 	    exec_clear_test32 check-exec-clear-mutants \
+	    exec_script_lock_test32 check-exec-script-lock-mutants \
 	    sendsig_stack_limit_test32 check-sendsig-stack-limit-mutants \
 	    mem_span_endpoint-admission.mutant32.test \
 	    check-tty-local-mode-ilp32-mutant \
@@ -3757,7 +4127,7 @@ check-ilp32:
 	    exec_elf_text_ownership_mutant exec_spool_lost-unmarked_mutant \
 	    sysctl_test_compact sysctl_test_wide check-sysctl-proc-mutants \
 	    ialloc_test ialloc_test_pico ialloc_test_diagnostic \
-	    balloc_test balloc_test_pico \
+	    balloc_test balloc_test_pico check-balloc-mutants \
 	    itrunc_order_test check-itrunc-order-mutants \
 	    ufs_explicit_time_test ufs_explicit_time_bad \
 	    ufs_explicit_time_signed_bad futimes_test32 \
@@ -3769,7 +4139,7 @@ check-ilp32:
 	    check-ufs-namespace-ilp32 check-ufs-namespace-mutants \
 	    check-ufs-topology-ilp32 check-ufs-topology-mutants \
 	    check-ufs-disk-ilp32 check-ufs-disk-mutants \
-	    capacity_test buffer_busy_test \
+	    capacity_test buffer_busy_test buffer_busy_test_diagnostic \
 	    check-capacity-mutants check-buffer-busy-mutants
 	${TEST_EXECUTION} run kernel.printf.ilp32 -- ./prf_test
 	${TEST_EXECUTION} run kernel.pipe-rw.ilp32 -- ./pipe_rw_contract32
@@ -3792,6 +4162,7 @@ check-ilp32:
 	${TEST_EXECUTION} run kernel.ptrace.ilp32 -- ./ptrace_test32
 	${TEST_EXECUTION} run kernel.rlimit-growth.ilp32 -- ./rlimit_growth_test32
 	${TEST_EXECUTION} run kernel.exec-clear.ilp32 -- ./exec_clear_test32
+	${TEST_EXECUTION} run kernel.exec-script-lock.ilp32 -- ./exec_script_lock_test32
 	${TEST_EXECUTION} run kernel.sendsig-stack-limit.ilp32 -- \
 	    ./sendsig_stack_limit_test32
 	@if ./mem_span_endpoint-admission.mutant32.test \
@@ -3881,6 +4252,7 @@ check-ilp32:
 	${TEST_EXECUTION} run kernel.futimes.ilp32 -- ./futimes_test32
 	${TEST_EXECUTION} run kernel.capacity.ilp32 -- ./capacity_test
 	${TEST_EXECUTION} run kernel.buffer-busy.ilp32 -- ./buffer_busy_test
+	${TEST_EXECUTION} run kernel.buffer-busy-diagnostic.ilp32 -- ./buffer_busy_test_diagnostic
 .else
 	${TEST_EXECUTION} skip kernel.printf.ilp32 "check-kernel-ilp32: ${HOST_CC} cannot compile and execute ILP32 binaries"
 	${TEST_EXECUTION} skip kernel.printf-log.ilp32 "check-kernel-ilp32: ${HOST_CC} cannot compile and execute ILP32 binaries"
@@ -3926,8 +4298,10 @@ check-ilp32:
 	${TEST_EXECUTION} skip kernel.ufs-namespace.ilp32 "check-kernel-ilp32: ${HOST_CC} cannot compile and execute ILP32 binaries"
 	${TEST_EXECUTION} skip kernel.ufs-topology.ilp32 "check-kernel-ilp32: ${HOST_CC} cannot compile and execute ILP32 binaries"
 	${TEST_EXECUTION} skip kernel.ufs-disk.ilp32 "check-kernel-ilp32: ${HOST_CC} cannot compile and execute ILP32 binaries"
+	${TEST_EXECUTION} skip kernel.ufs-disk-diagnostic.ilp32 "check-kernel-ilp32: ${HOST_CC} cannot compile and execute ILP32 binaries"
 	${TEST_EXECUTION} skip kernel.capacity.ilp32 "check-kernel-ilp32: ${HOST_CC} cannot compile and execute ILP32 binaries"
 	${TEST_EXECUTION} skip kernel.buffer-busy.ilp32 "check-kernel-ilp32: ${HOST_CC} cannot compile and execute ILP32 binaries"
+	${TEST_EXECUTION} skip kernel.buffer-busy-diagnostic.ilp32 "check-kernel-ilp32: ${HOST_CC} cannot compile and execute ILP32 binaries"
 .endif
 
 # The V7 format descriptor: the inode layer built with V7FS, the NetBSD
@@ -4009,6 +4383,9 @@ clean:
 	rm -f exec_clear_functions.c exec_clear_test32 \
 	    exec_clear_*.mutant.c exec_clear_*.mutant.test \
 	    exec_clear_*.mutant.out
+	rm -f exec_script_lock_functions.c exec_script_lock_test32 \
+	    exec_script_lock_*.mutant.c exec_script_lock_*.mutant.test \
+	    exec_script_lock_*.mutant.out
 	rm -f sendsig_stack_limit_functions.c sendsig_stack_limit_test32 \
 	    sendsig_stack_limit_*.mutant.c sendsig_stack_limit_*.mutant.test \
 	    sendsig_stack_limit_*.mutant.out
@@ -4032,7 +4409,7 @@ clean:
 	rm -f cred_test_sanitized cred_prot_sanitized.o cred_prot2_sanitized.o \
 	    cred_proc_sanitized.o hostkern_sanitized.o
 	rm -f resource_kernel.o resource_proc.o
-	rm -f prf_kernel.o prf_shim.o prf_log_kernel.o prf_log_shim.o hostkern32.o prf_test prf_log_test prf_log.mutant.c prf_log.mutant.o prf_log.mutant.test prf_log.mutant.out
+	rm -f prf_kernel.o prf_shim.o prf_log_kernel.o prf_log_shim.o hostkern32.o prf_test prf_log_test prf_ttycheckoutq.c prf_*.mutant.c prf_*.mutant.o prf_*.mutant.test prf_*.mutant.out
 	rm -f readlink_kernel.o readlink_test readlink_functions.c \
 	    readlink.*.mutant.c readlink.*.mutant.o \
 	    readlink.*.mutant.test readlink.*.mutant.out
@@ -4099,10 +4476,17 @@ clean:
 	rm -f ialloc_test ialloc_test_pico ialloc_test_diagnostic
 	rm -f balloc_kernel.o balloc_kernel_pico.o
 	rm -f balloc_shim.o balloc_shim_pico.o
-	rm -f balloc_test balloc_test_pico
+	rm -f balloc_test balloc_test_pico balloc_*.mutant.c balloc_*.mutant.o \
+	    balloc_*.mutant.test balloc_*.mutant.out
 	rm -f itrunc_order_kernel.o itrunc_order_test itrunc_order_*.mutant.c \
 	    itrunc_order_*.mutant.o itrunc_order_*.mutant.test \
 	    itrunc_order_*.mutant.out
+	rm -f trim_order_test trim_order.img trim_order_*.o trim_order_*.mutant.* \
+	    trim_flash.o trim_flash_driver.c trim_dhara_*.o \
+	    ${TRIM_FLASH_SHIM}/ioctl.h ${TRIM_FLASH_SHIM}/stdint.h
+	@for directory in trim_flash_shim/sys trim_flash_shim; do \
+		if [ -d $$directory ]; then rmdir $$directory; fi; \
+	done
 	rm -f ufs_explicit_time_kernel.o ufs_explicit_time_bad_kernel.o \
 	    ufs_explicit_time_signed_bad_kernel.o ufs_explicit_time_cred.o
 	rm -f ufs_explicit_time_test ufs_explicit_time_bad \
@@ -4113,6 +4497,7 @@ clean:
 	    futimes_*.mutant.out
 	rm -f openat_namei32.o openat_namei_multifs32.o openat_vnops32.o \
 	    openat_syscalls32.o openat_namei_test32 \
+	    openat_bmap32.o openat_bmap_multifs32.o \
 	    openat_namei_multifs_test32 openat_test32
 	rm -f openat_*.mutant.c openat_*.mutant.o openat_*.mutant.test \
 	    openat_*.mutant.out
@@ -4138,7 +4523,7 @@ clean:
 	    ufs_topology_test32
 	rm -f ufs_topology_*.mutant.c ufs_topology_*.mutant.o \
 	    ufs_topology_*.mutant.test ufs_topology_*.mutant.out
-	rm -f ufs_disk_*.o ufs_disk_test ufs_disk_conf_functions.c \
+	rm -f ufs_disk_*.o ufs_disk_test ufs_disk_test_diagnostic ufs_disk_conf_functions.c \
 	    ufs_disk_flash_functions.c ufs_disk_stm32_unit_functions.c ufs_disk_*.mutant.c \
 	    ufs_disk_*.mutant.functions.c ufs_disk_*.mutant.o \
 	    ufs_disk_*.mutant.test ufs_disk_*.mutant.out
@@ -4148,7 +4533,8 @@ clean:
 	    diag_stats_*.mutant.out
 	rm -f capacity_*.mutant.c capacity_*.mutant.o capacity_*.mutant.test
 	rm -f buffer_busy_kernel.o buffer_busy_capacity.o buffer_busy_uarea.o \
-	    buffer_busy_test
+	    buffer_busy_kernel_diagnostic.o buffer_busy_test \
+	    buffer_busy_test_diagnostic
 	rm -f buffer_busy_*.mutant.c buffer_busy_*.mutant.o \
 	    buffer_busy_*.mutant.test buffer_busy_*.mutant.out
 	rm -f machine/*.h ${MACHINE_STAMP}
@@ -4162,7 +4548,7 @@ clean:
 .PHONY: all check check-ilp32 check-shutdown check-shutdown-mutants \
 	check-rmap-ring-mutants check-swap-ring-io check-sysctl-proc-mutants \
 	check-shutdown-order check-capacity-mutants check-credential-sanitizer \
-	check-buffer-busy-mutants \
+	check-buffer-busy-mutants check-balloc-mutants \
 	check-rwuio-mutants check-rwuio-sanitizer \
 	check-file-owner-mutants check-file-owner-native-mutants \
 	check-file-owner-ubsan-mutant check-file-owner-ubsan-oracle \
@@ -4196,7 +4582,16 @@ FORK_SWAP_MUTANTS= quota-off-by-one quota-zombie-effective ignore-reservation-re
     accept-unreserved-state sched-drop-sload-restore sched-drop-requeue \
     sched-swapin-after-refusal sched-unreserved-swapout \
     sched-sleep-after-refusal sched-reselect-refused sched-keep-refused-marks \
-    early-exchange-count swap-pool-reasons misbin-shortfall-boundary
+    early-exchange-count swap-pool-reasons misbin-shortfall-boundary \
+    vfork-lends-image
+# The holder scan exists under DIAGNOSTIC alone. Each mutant is named with the
+# fork_swap_test.c case whose panic it must change first.
+FORK_SWAP_DIAG_MUTANTS= holder-inode-unseen inode_holder_stops_the_kernel \
+    holder-buffer-unseen buffer_holder_stops_the_kernel \
+    holder-inode-flag-ignored released_inode_lets_its_holder_out \
+    holder-buffer-flag-ignored released_buffer_lets_its_holder_out \
+    holder-inode-slot-ignored inode_of_another_process_lets_proc_out \
+    holder-buffer-slot-ignored buffer_of_another_process_lets_proc_out
 # The unaligned fixture drops SwapRAM and SWAP_IMAGE_ALIGN so the three-extent
 # malloc3() arms of vm_swap.c execute; its mutants live in those arms.
 FORK_SWAP_UNALIGNED_MUTANTS= omit-release-segment-free omit-cancel-segment-free
@@ -4215,7 +4610,8 @@ ${FORK_SWAP_FUNCTIONS}: fork_swap_extract.py swap_ioctl_extract.py \
     ${TOPSRC}/sys/kern/kern_fork.c ${TOPSRC}/sys/kern/vm_swap.c \
     ${TOPSRC}/sys/kern/exec_aout.c ${TOPSRC}/sys/kern/init_main.c \
     ${TOPSRC}/sys/kern/vm_sched.c ${TOPSRC}/sys/arch/rp2040/rp2040/swapram.c \
-    ${TOPSRC}/sys/kern/kern_exit.c
+    ${TOPSRC}/sys/kern/kern_exit.c ${TOPSRC}/sys/kern/ufs_inode.c \
+    ${TOPSRC}/sys/kern/ufs_bio.c
 	${PYTHON} fork_swap_extract.py --root ${TOPSRC} --output $@
 
 .for shape in compact wide diagnostic full
@@ -4420,7 +4816,23 @@ fork_swap_${mutation}.unaligned.mutant.test: \
 	    hostkern_kern.c hostkern.o fork_swap_rmap_unaligned.o
 .endfor
 
-check-fork-swap-refusal: fork_swap_test_compact fork_swap_test_wide \
+.for mutation expected in ${FORK_SWAP_DIAG_MUTANTS}
+fork_swap_${mutation}.mutant.c: fork_swap_mutate.py ${FORK_SWAP_FUNCTIONS}
+	${PYTHON} fork_swap_mutate.py --source ${FORK_SWAP_FUNCTIONS} \
+	    --output $@ --mutation ${mutation}
+
+fork_swap_${mutation}.mutant.test: fork_swap_${mutation}.mutant.c \
+    ${FORK_SWAP_DEPS} fork_swap_rmap_diagnostic.o
+	${HOST_CC} ${FORK_SWAP_CFLAGS} ${FORK_SWAP_DEFS_diagnostic} \
+	    -DFORK_SWAP_FUNCTIONS='"fork_swap_${mutation}.mutant.c"' \
+	    -o $@ fork_swap_test.c \
+	    ${TOPSRC}/sys/arch/rp2040/rp2040/swapram_pool.c \
+	    hostkern_kern.c hostkern.o fork_swap_rmap_diagnostic.o
+FORK_SWAP_DIAG_TESTS+= fork_swap_${mutation}.mutant.test
+FORK_SWAP_DIAG_FIRST+= fork_swap_${mutation}.mutant:${expected}
+.endfor
+
+check-fork-swap-refusal: ${FORK_SWAP_DIAG_TESTS} fork_swap_test_compact fork_swap_test_wide \
     fork_swap_test_diagnostic fork_swap_test_full fork_swap_test_unaligned \
     ${FORK_SWAP_MUTANTS:@mutation@fork_swap_${mutation}.mutant.test@} \
     ${FORK_SWAP_UNALIGNED_MUTANTS:@mutation@fork_swap_${mutation}.unaligned.mutant.test@}
@@ -4462,6 +4874,7 @@ check-fork-swap-refusal: fork_swap_test_compact fork_swap_test_wide \
 		sched-keep-refused-marks) expected='refusal_accounted' ;; \
 		early-exchange-count) expected='STORAGE_SWAPRAM_EXCHANGE_SWAPOUTS' ;; \
 		swap-pool-reasons) expected='storage_counts[reasons[index]] == expected' ;; \
+		vfork-lends-image) expected='child_owns_a_copy' ;; \
 		misbin-shortfall-boundary) expected='storage_counts[STORAGE_SWAPRAM_SHORT_1K + index]' ;; \
 		esac; \
 		if [ "$$status" -ne 1 ] || \
@@ -4470,6 +4883,19 @@ check-fork-swap-refusal: fork_swap_test_compact fork_swap_test_wide \
 			echo "FAIL fork swap $$mutation rejection" >&2; exit 1; \
 		fi; \
 		echo "PASS fork swap $$mutation rejected: $$expected"; \
+	done
+	@set -eu; for entry in ${FORK_SWAP_DIAG_FIRST}; do \
+		name=$${entry%:*}; expected=$${entry##*:}; \
+		if ./$$name.test >$$name.out 2>&1; then status=0; \
+		else status=$$?; fi; \
+		if [ "$$status" -ne 1 ] || \
+		    ! grep -E 'FAIL|panick' $$name.out | head -1 | \
+		    grep "^  $$expected " >/dev/null; then \
+			cat $$name.out >&2; \
+			echo "FAIL fork swap $$name first failure is not $$expected" >&2; \
+			exit 1; \
+		fi; \
+		echo "PASS fork swap $$name rejected: $$expected"; \
 	done
 	@set -eu; for mutation in ${FORK_SWAP_UNALIGNED_MUTANTS}; do \
 		output=fork_swap_$$mutation.unaligned.mutant.out; \

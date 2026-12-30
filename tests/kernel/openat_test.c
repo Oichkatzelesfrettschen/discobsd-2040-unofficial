@@ -186,6 +186,14 @@ static struct inode symlink_inode;
 #ifndef SINGLE_UFS_ROOT
 static struct inode mounted_inode;
 #endif
+/* The data area [10, 200) and a block that holds a link's target, "/". */
+#define LINK_DATA_BLOCK 50
+static char link_data[DIRBLKSIZ] = "/";
+static struct buf link_buffer;
+static int link_reads;
+static int out_of_range_reads;
+daddr_t rablock;
+daddr_t ufs_bmap_real(struct inode *, daddr_t, int, int);
 static struct file descriptor_file;
 static struct inode *directory_target;
 static char *directory_entry_name;
@@ -240,9 +248,17 @@ bread(dev_t device, daddr_t block)
     u_int byte_index;
     u_int length;
 
-    directory_block_reads++;
     HK_CHECK(device == INODE_DEVICE(&descriptor_inode));
-    HK_CHECK(block == 1);
+    /* A link's block is served and counted; only the directory is at 1. */
+    if (block != 1) {
+        if (block == LINK_DATA_BLOCK)
+            link_reads++;
+        else
+            out_of_range_reads++;
+        link_buffer = (struct buf){ .b_addr = (caddr_t)link_data };
+        return &link_buffer;
+    }
+    directory_block_reads++;
     HK_CHECK(directory_target != NULL);
     HK_CHECK(directory_entry_name != NULL);
     for (byte_index = 0; byte_index < sizeof(directory_storage.bytes);
@@ -264,6 +280,9 @@ bread(dev_t device, daddr_t block)
 daddr_t
 bmap(struct inode *inode, daddr_t block, int operation, int size)
 {
+    /* A symbolic link's block comes from the production ufs_bmap.c. */
+    if (inode == &symlink_inode)
+        return ufs_bmap_real(inode, block, operation, size);
     HK_CHECK(inode == &descriptor_inode);
     HK_CHECK(block == 0);
     HK_CHECK(operation == B_READ);
@@ -274,8 +293,43 @@ bmap(struct inode *inode, daddr_t block, int operation, int size)
 void
 brelse(struct buf *buffer)
 {
+    if (buffer == &link_buffer)
+        return;
     HK_CHECK(buffer == &directory_buffer);
     directory_buffer_releases++;
+}
+
+/* The read-only lookup of a link's first block does not allocate or write. */
+struct buf *
+balloc(struct inode *inode, int flags)
+{
+    (void)inode;
+    (void)flags;
+    HK_CHECK(0);
+    return NULL;
+}
+
+int
+bwrite(struct buf *buffer)
+{
+    (void)buffer;
+    HK_CHECK(0);
+    return EIO;
+}
+
+void
+bdwrite(struct buf *buffer)
+{
+    (void)buffer;
+    HK_CHECK(0);
+}
+
+void
+ufs_free(struct inode *inode, daddr_t block)
+{
+    (void)inode;
+    (void)block;
+    HK_CHECK(0);
 }
 
 void
@@ -369,6 +423,8 @@ reset_namei_fixture(void)
     inode_get_calls = 0;
     directory_block_reads = 0;
     directory_buffer_releases = 0;
+    link_reads = 0;
+    out_of_range_reads = 0;
 }
 
 static struct inode *
@@ -586,6 +642,53 @@ restricted_lookup_rejects_symlinks(void)
     }
 }
 
+/* Follow a link whose first block pointer is pointer. */
+static struct inode *
+follow_link(daddr_t pointer)
+{
+    static char path[] = "link";
+
+    reset_namei_fixture();
+    configure_directory_entry("link", &symlink_inode);
+    mount[0].m_filsys.fs_isize = 10;
+    mount[0].m_filsys.fs_fsize = 200;
+    symlink_inode.i_size = 1;
+    symlink_inode.i_addr[0] = pointer;
+    return lookup_kernel_path(7, path);
+}
+
+static void
+followed_link_refuses_a_block_outside_the_data_area(void)
+{
+    /* The i-list, the superblock, past the volume, and a hole. */
+    static const daddr_t refused[] = { 2, 1, 200, 0 };
+    struct inode *result;
+    unsigned index;
+
+    for (index = 0; index < sizeof(refused) / sizeof(refused[0]); index++) {
+        result = follow_link(refused[index]);
+        HK_CHECK(out_of_range_reads == 0);
+        HK_CHECK(result == NULL);
+        HK_CHECK(u.u_error == EIO);
+        HK_CHECK(link_reads == 0);
+        HK_CHECK(directory_block_reads == 1);
+        HK_CHECK(directory_buffer_releases == 1);
+        HK_CHECK(descriptor_inode.i_count == 1);
+        HK_CHECK(symlink_inode.i_count == 1);
+        HK_CHECK((descriptor_inode.i_flag & ILOCKED) == 0);
+        HK_CHECK((symlink_inode.i_flag & ILOCKED) == 0);
+    }
+
+    result = follow_link(LINK_DATA_BLOCK);
+    HK_CHECK(result == &root_inode);
+    HK_CHECK(u.u_error == 0);
+    HK_CHECK(link_reads == 1 && out_of_range_reads == 0);
+    if (result != NULL)
+        iput(result);
+    HK_CHECK(symlink_inode.i_count == 1);
+    HK_CHECK(descriptor_inode.i_count == 1);
+}
+
 #ifndef SINGLE_UFS_ROOT
 static void
 restricted_lookup_rejects_mount_transitions(void)
@@ -669,6 +772,7 @@ main(void)
     restricted_lookup_accepts_plain_components();
     restricted_delete_requires_locked_parent();
     restricted_lookup_rejects_symlinks();
+    followed_link_refuses_a_block_outside_the_data_area();
 #ifndef SINGLE_UFS_ROOT
     restricted_lookup_rejects_mount_transitions();
 #endif
@@ -713,6 +817,8 @@ static int directory_entry_calls;
 static int directory_entry_error;
 static int regular_creation_calls;
 static int regular_creation_error;
+static int dupfd_node;
+static int dupfdopen_result;
 
 extern void kernel_open(void);
 extern void kernel_openat(void);
@@ -947,9 +1053,14 @@ closef(struct file *file)
 int
 dupfdopen(int allocated, int source, int mode, int error)
 {
-    (void)allocated;
     (void)source;
     (void)mode;
+    if (dupfd_node) {
+        /* The production ENODEV case copies the source's flags. */
+        if (dupfdopen_result == 0)
+            u.u_pofile[allocated] = 0;
+        return dupfdopen_result;
+    }
     return error;
 }
 
@@ -1001,6 +1112,9 @@ openi(struct inode *inode, int mode)
         check_namespace_released();
     open_inode_calls++;
     open_inode_mode = mode;
+    /* fdopen() names the descriptor to duplicate. */
+    if (dupfd_node)
+        u.u_dupfd = 0;
     return open_inode_error;
 }
 
@@ -1059,6 +1173,8 @@ reset_open_fixture(void)
     directory_entry_error = 0;
     regular_creation_calls = 0;
     regular_creation_error = 0;
+    dupfd_node = 0;
+    dupfdopen_result = 0;
     lock_calls = 0;
     unlock_calls = 0;
     access_calls = 0;
@@ -1185,6 +1301,54 @@ relative_and_legacy_open_publish_descriptor(void)
 }
 
 static void
+close_on_exec_marks_only_the_descriptor(void)
+{
+    char relative[] = "leaf";
+
+    reset_open_fixture();
+    call_open(relative, O_RDONLY, 0);
+    HK_CHECK(u.u_error == 0 && u.u_pofile[3] == 0);
+
+    reset_open_fixture();
+    call_open(relative, O_RDONLY | O_CLOEXEC, 0);
+    HK_CHECK(u.u_error == 0 && u.u_pofile[3] == UF_EXCLOSE);
+    HK_CHECK(allocated_file.f_flag == FREAD);
+    HK_CHECK(OFLAGS(allocated_file.f_flag) == O_RDONLY);
+
+    reset_open_fixture();
+    call_openat(7, relative, O_RDONLY | O_CLOEXEC, 0);
+    HK_CHECK(u.u_error == 0 && u.u_pofile[3] == UF_EXCLOSE);
+
+    /* open() of a /dev/fd node, which dupfdopen() completes. */
+    reset_open_fixture();
+    open_inode_error = ENODEV;
+    dupfd_node = 1;
+    call_open(relative, O_RDONLY | O_CLOEXEC, 0);
+    HK_CHECK(u.u_error == 0 && u.u_pofile[3] == UF_EXCLOSE);
+}
+
+static void
+failed_descriptor_duplication_releases_the_slot(void)
+{
+    /* dupfdopen() refuses a closed source and a wider access mode. */
+    static const int refusals[] = { EBADF, EACCES };
+    char relative[] = "leaf";
+    size_t index;
+
+    for (index = 0; index < sizeof(refusals) / sizeof(refusals[0]);
+        index++) {
+        reset_open_fixture();
+        open_inode_error = ENODEV;
+        dupfd_node = 1;
+        dupfdopen_result = refusals[index];
+        call_open(relative, O_RDONLY | O_CLOEXEC, 0);
+        HK_CHECK(u.u_error == refusals[index]);
+        HK_CHECK(u.u_ofile[3] == NULL && allocated_file.f_count == 0);
+        HK_CHECK(u.u_pofile[3] == 0);
+    }
+}
+
+static void
 nofollow_and_directory_flags_reject_wrong_kind(void)
 {
     char relative[] = "leaf";
@@ -1268,6 +1432,15 @@ identity_open_retains_regular_inode_without_data_access(void)
     call_openat_beneath(7, relative, O_IDENTITY | O_NOFOLLOW, 0);
     HK_CHECK(u.u_error == EFTYPE);
     HK_CHECK(open_inode_calls == 0 && inode_put_calls == 1);
+
+    reset_open_fixture();
+    expected_lookup_modifiers = NOFOLLOW;
+    call_openat_beneath(7, relative,
+        O_IDENTITY | O_NOFOLLOW | O_CLOEXEC, 0);
+    HK_CHECK(u.u_error != EINVAL);
+    HK_CHECK(u.u_error == 0 && u.u_pofile[3] == UF_EXCLOSE);
+    HK_CHECK((allocated_file.f_flag & FIDENTITY) != 0);
+    check_namespace_released();
 
     for (flag_index = 0;
         flag_index < sizeof(contradictory_flags) /
@@ -1498,6 +1671,8 @@ main(void)
     rooted_open_holds_and_releases_namespace_serialization();
     rooted_exclusive_create_owns_the_new_inode_until_open();
     rooted_mkdir_initializes_and_publishes_under_serialization();
+    close_on_exec_marks_only_the_descriptor();
+    failed_descriptor_duplication_releases_the_slot();
     return hk_verdict("directory-relative open contract");
 }
 

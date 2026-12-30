@@ -22,6 +22,7 @@
 #include <sys/user.h>
 #include <sys/proc.h>
 #include <sys/tty.h>
+#include <sys/kernel.h>
 #include <sys/systm.h>
 #include <sys/reboot.h>
 #include <sys/syslog.h>
@@ -29,6 +30,8 @@
 /* The kernel globals subr_prf.c reaches for. */
 struct user u;
 struct tty cnttys[1];
+int hz = 100;
+static struct proc caller;
 dev_t rootdev = 0x0001;
 
 /* What the console and the terminal received since the last reset. */
@@ -118,14 +121,42 @@ ttstart(struct tty *tp)
 	(void)tp;
 }
 
-/* Room in the terminal's output queue; the gate says yes. */
-int
-ttycheckoutq(struct tty *tp, int wait)
+/*
+ * ttycheckoutq() of sys/kern/tty.c, cut out by the Makefile. Every speed has
+ * the same high-water mark here, and the function admits QUEUE_LIMIT queued
+ * characters. A sleep on the queue drains it, as a terminal that takes its
+ * output would, so a caller that waits returns and the gate counts the wait.
+ */
+#define QUEUE_HIWAT	100
+#define QUEUE_LIMIT	(QUEUE_HIWAT + 200)
+const uint16_t tthiwat[NSPEEDS] = { [0 ... NSPEEDS - 1] = QUEUE_HIWAT };
+static unsigned sleep_calls, timeout_calls;
+
+void
+timeout(void (*fun)(caddr_t), caddr_t arg, int t)
 {
-	(void)tp;
-	(void)wait;
-	return 1;
+	(void)fun;
+	(void)arg;
+	(void)t;
+	timeout_calls++;
 }
+
+void
+wakeup(caddr_t chan)
+{
+	(void)chan;
+}
+
+void
+sleep(caddr_t chan, int pri)
+{
+	(void)pri;
+	HK_CHECK(chan == (caddr_t)&cnttys[0].t_outq);
+	sleep_calls++;
+	cnttys[0].t_outq.c_cc = 0;
+}
+
+#include "prf_ttycheckoutq.c"
 
 /*
  * panic() ends in boot(), which sys/systm.h declares __dead. Here it records
@@ -146,6 +177,8 @@ reset(void)
 {
 	bzero((caddr_t)&u, sizeof u);
 	bzero((caddr_t)cnttys, sizeof cnttys);
+	u.u_procp = &caller;
+	sleep_calls = timeout_calls = 0;
 	terminal_tp = NULL;
 	console_tty = NULL;
 	console[0] = '\0';
@@ -382,6 +415,37 @@ output_routing(void)
 	HK_CHECK(hk_streq(terminal, "a\r\n"));
 }
 
+/*
+ * uprintf() runs with inode locks and cache buffers held, so a terminal that
+ * does not drain costs the message and never a sleep.
+ */
+static void
+full_queue_drops_message(void)
+{
+	int returned_without_sleep, message_dropped, limit_is_admitted;
+
+	reset();
+	cnttys[0].t_state = TS_CARR_ON | TS_ISOPEN;
+	cnttys[0].t_outq.c_cc = QUEUE_LIMIT + 1;
+	u.u_ttyp = &cnttys[0];
+	uprintf("file system full");
+	returned_without_sleep = sleep_calls == 0 && timeout_calls == 0;
+	message_dropped = terminal_len == 0 && console_len == 0 &&
+	    cnttys[0].t_outq.c_cc == QUEUE_LIMIT + 1;
+
+	reset();
+	cnttys[0].t_state = TS_CARR_ON | TS_ISOPEN;
+	cnttys[0].t_outq.c_cc = QUEUE_LIMIT;
+	u.u_ttyp = &cnttys[0];
+	uprintf("file system full");
+	limit_is_admitted = sleep_calls == 0 &&
+	    hk_streq(terminal, "file system full");
+
+	HK_CHECK(returned_without_sleep);
+	HK_CHECK(message_dropped);
+	HK_CHECK(limit_is_admitted);
+}
+
 static void
 first_panic(void)
 {
@@ -426,6 +490,7 @@ main(void)
 	padding_and_flags();
 	bit_field_decoding();
 	output_routing();
+	full_queue_drops_message();
 	panic_path();
 	return hk_verdict("subr_prf");
 }

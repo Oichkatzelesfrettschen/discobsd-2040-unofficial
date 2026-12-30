@@ -188,7 +188,7 @@ main(void)
 	/*
 	 * Make init process.
 	 */
-	fork_result = newproc(0);
+	fork_result = newproc();
 	if (fork_result < 0)
 		panic("cannot reserve init swap");
 	if (fork_result == 0) {

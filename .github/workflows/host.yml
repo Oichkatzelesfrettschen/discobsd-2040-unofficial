@@ -97,8 +97,13 @@ jobs:
         timeout-minutes: 5
         run: |
           wheel=$(ls dist/*.whl)
+          # The runner image's shared pipx home (/opt/pipx) is writable by
+          # another account, and pipx refuses to install into it; the job
+          # keeps its own home and command directory.
+          export PIPX_HOME="$RUNNER_TEMP/pipx"
+          export PIPX_BIN_DIR="$RUNNER_TEMP/pipx-bin"
           python -m pipx install "$wheel"
-          export PATH="$HOME/.local/bin:$PATH"
+          export PATH="$PIPX_BIN_DIR:$PATH"
           gizmobsd-term --version
           gizmobsd-web --version
           gizmobsd-link --version

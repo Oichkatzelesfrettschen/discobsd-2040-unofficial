@@ -69,7 +69,6 @@ typedef unsigned short u_short;
 #define USER_WINDOW_MAX USER_WINDOW
 #define MAXMEM USER_WINDOW
 #define STACKALIGN 8U
-#define SVFORK 0x1000
 #define P_TEXTDIRTY 0x0040
 #define EXEC_SPOOL_BLOCK_NONE 0xffff
 #define EXEC_COMMITTED_FAILURE 0x02
@@ -237,11 +236,6 @@ exec_save_args(struct exec_params *parameters)
 		    strlen(spool_args[index]) + 1);
 	}
 	return 0;
-}
-
-static void
-endvfork(void)
-{
 }
 
 static void

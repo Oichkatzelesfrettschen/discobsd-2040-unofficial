@@ -299,12 +299,6 @@ psignal(register struct proc *p, register int sig)
         if (prop & SA_STOP) {
             if (action != SIG_DFL)
                 goto run;
-            /*
-             * If a child holding parent blocked,
-             * stopping could cause deadlock.
-             */
-            if (p->p_flag & SVFORK)
-                goto out;
             p->p_sig &= ~mask;
             p->p_ptracesig = sig;
             if ((p->p_pptr->p_flag & P_NOCLDSTOP) == 0)
@@ -403,8 +397,6 @@ issignal (register struct proc *p)
 
     for (;;) {
         mask = p->p_sig & ~p->p_sigmask;
-        if (p->p_flag&SVFORK)
-            mask &= ~stopsigmask;
         if (mask == 0)
             return(0);      /* No signals to send */
         sig = ffs(mask);
@@ -418,7 +410,7 @@ issignal (register struct proc *p)
             p->p_sig &= ~mask;
             continue;
         }
-        if ((p->p_flag & P_TRACED) && ! (p->p_flag & SVFORK)) {
+        if (p->p_flag & P_TRACED) {
             /*
              * If traced, always stop, and stay
              * stopped until released by the parent.

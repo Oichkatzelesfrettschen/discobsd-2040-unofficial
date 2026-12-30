@@ -392,9 +392,9 @@ struct kinfo_vmstat {
 	struct kinfo_vmevents vs_rate;	/* events in the last second */
 	struct kinfo_vmevents vs_sum;	/* events since boot */
 	uint32_t vs_cntfork;		/* forks */
-	uint32_t vs_cntvfork;		/* vforks */
+	uint32_t vs_cntvfork;		/* vforks: reads zero, slot 66 forks */
 	uint32_t vs_sizfork;		/* kbytes copied by fork */
-	uint32_t vs_sizvfork;		/* kbytes lent by vfork */
+	uint32_t vs_sizvfork;		/* kbytes lent by vfork: reads zero */
 	uint32_t vs_nch_goodhits;	/* name-cache hits used */
 	uint32_t vs_nch_badhits;	/* hits dropped */
 	uint32_t vs_nch_falsehits;	/* hits with an id mismatch */

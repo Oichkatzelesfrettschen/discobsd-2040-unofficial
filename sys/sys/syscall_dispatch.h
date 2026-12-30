@@ -143,7 +143,6 @@ void unlink(void);
 void unlinkat_beneath(void);
 void ustore(void);
 void utimes(void);
-void vfork(void);
 void vhangup(void);
 void wait4(void);
 void wrglob(void);

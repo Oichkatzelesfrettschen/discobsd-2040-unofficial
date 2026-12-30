@@ -109,8 +109,7 @@ again:
     if (pti->pt_flags & PF_REMOTE) {
         while (tp == u.u_ttyp && u.u_procp->p_pgrp != tp->t_pgrp) {
             if ((u.u_procp->p_sigignore & sigmask(SIGTTIN)) ||
-                (u.u_procp->p_sigmask & sigmask(SIGTTIN)) ||
-                u.u_procp->p_flag&SVFORK)
+                (u.u_procp->p_sigmask & sigmask(SIGTTIN)))
                 return (EIO);
             gsignal(u.u_procp->p_pgrp, SIGTTIN);
             sleep((caddr_t)&lbolt, TTIPRI);

@@ -21,31 +21,6 @@ extern void lcdcons_procexit(const struct proc *p);
 #endif
 
 /*
- * Notify parent that vfork child is finished with parent's data.  Called
- * during exit/exec(getxfile).  The child
- * must be locked in core so it will be in core when the parent runs.
- */
-void
-endvfork(void)
-{
-    register struct proc *rip, *rpp;
-
-    rpp = u.u_procp;
-    rip = rpp->p_pptr;
-    rpp->p_flag &= ~SVFORK;
-    rpp->p_flag |= SLOCK;
-    wakeup ((caddr_t) rpp);
-    while (! (rpp->p_flag & SVFDONE))
-        sleep ((caddr_t) rip, PZERO-1);
-    /*
-     * The parent has taken back our data+stack, set our sizes to 0.
-     */
-    u.u_dsize = rpp->p_dsize = 0;
-    u.u_ssize = rpp->p_ssize = 0;
-    rpp->p_flag &= ~(SVFDONE | SLOCK);
-}
-
-/*
  * Make p a zombie that reports rv: move it from allproc to zombproc and out
  * of the pid hash, give its children to init and tell its parent. It needs
  * no u area and never sleeps, so exit() and the retirement of a process
@@ -145,9 +120,6 @@ exit (int rv)
         iput(u.u_rdir);
     }
     u.u_rlimit[RLIMIT_FSIZE].rlim_cur = RLIM_INFINITY;
-
-    if (p->p_flag & SVFORK)
-        endvfork();
 
     exec_text_release(p, NULL);
 

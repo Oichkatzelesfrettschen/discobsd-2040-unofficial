@@ -15,8 +15,21 @@ MUTATIONS = {
         "        X_OLDSIZE, X_OLDSIZE) != 0)\n        return -1;",
         "        X_OLDSIZE, X_OLDSIZE) != 0)\n        return 0;",
     ),
-    # vfork(2) lends the image, so exec sleeps in endvfork() under a lock.
-    "vfork-lends-image": ("vfork(void)\n{\n    fork1 (0);", "vfork(void)\n{\n    fork1 (1);"),
+    # Slot 66 refuses as fork() does without room for the child's image; with
+    # room it returns a child PID and makes no child.
+    "slot-66-without-fork": (
+        "dispatch_slot_66(void)\n{\n    fork ();",
+        "dispatch_slot_66(void)\n{\n"
+        "    struct swap_image_reservation image;\n"
+        "\n"
+        "    if (swap_image_reserve (&image, freeproc, u.u_procp,\n"
+        "        X_OLDSIZE, X_OLDSIZE) != 0) {\n"
+        "        u.u_error = ENOMEM;\n"
+        "        return;\n"
+        "    }\n"
+        "    swap_image_cancel (&image);\n"
+        "    u.u_rval = 101;",
+    ),
     "publish-allproc-early": (
         "    if (swap_image_reserve (&reservation, child, parent,",
         "    allproc = child;\n    if (swap_image_reserve (&reservation, child, parent,",
@@ -112,16 +125,16 @@ MUTATIONS = {
         "        swapram_in (p, (caddr_t) (daddr + tsize), (caddr_t) saddr,\n"
         "            (caddr_t) uaddr);\n",
     ),
-    # newproc() and fork1() result contracts: parent, resumed child, refusal.
+    # newproc() and fork() result contracts: parent, resumed child, refusal.
     "child-result-zero": (
         "    if (setjmp (&u.u_ssave)) {\n        return(1);",
         "    if (setjmp (&u.u_ssave)) {\n        return(0);",
     ),
     "parent-result-one": (
-        "        parent->p_flag &= ~SVFPRNT;\n    }\n    return(0);",
-        "        parent->p_flag &= ~SVFPRNT;\n    }\n    return(1);",
+        "    child->p_flag |= SSWAP;\n    return(0);",
+        "    child->p_flag |= SSWAP;\n    return(1);",
     ),
-    "fork1-child-rval-parent": (
+    "fork-child-rval-parent": (
         "        /* Child */\n        u.u_rval = 0;",
         "        /* Child */\n        u.u_rval = p2->p_pid;",
     ),
@@ -252,48 +265,14 @@ MUTATIONS = {
         '    if (p->p_pid == 1)\n        panic ("init lost with the swap device");',
         "",
     ),
-    # A vfork parent whose lent image went exits in newproc(), never
-    # behind a signal: returning instead, missing the nested case, or
-    # leaving the exiting child waiting for SVFDONE must fail.
-    "lost-vfork-parent-spared": (
-        "            parent->p_flag &= ~SVFPRNT;\n            exit (SIGKILL);",
-        "            parent->p_flag &= ~SVFPRNT;\n            return(0);",
-    ),
-    "lost-vfork-takes-zombie-sizes": (
-        "        if (child->p_stat == SZOMB || child->p_ssize == 0) {",
-        "        if (0) {",
-    ),
-    "lost-vfork-nested-spared": (
-        "        if (child->p_stat == SZOMB || child->p_ssize == 0) {",
-        "        if (child->p_stat == SZOMB) {",
-    ),
-    "lost-vfork-zombie-after-fallback": (
-        "        if (child->p_stat == SZOMB || child->p_ssize == 0) {",
-        "        if (swap_lost && child->p_stat == SZOMB) {",
-    ),
-    "lost-vfork-child-unreleased": (
-        "            child->p_flag |= SVFDONE;\n            wakeup ((caddr_t) parent);\n"
-        "            parent->p_flag &= ~SVFPRNT;\n            exit (SIGKILL);",
-        "            parent->p_flag &= ~SVFPRNT;\n            exit (SIGKILL);",
-    ),
-    # A retired vfork parent releases the child that holds its image.
-    "lost-vfork-parent-child-held": (
-        "                q->p_flag = (q->p_flag & ~SVFORK) | SVFDONE;",
-        "                (void)q;",
-    ),
-    "lost-vfork-parent-child-unwoken": (
-        "                q->p_flag = (q->p_flag & ~SVFORK) | SVFDONE;\n"
-        "        wakeup ((caddr_t) p);",
-        "                q->p_flag = (q->p_flag & ~SVFORK) | SVFDONE;",
-    ),
-    "lost-vfork-child-kept-waiting": (
-        "        p->p_flag &= ~SVFORK;\n        wakeup ((caddr_t) p);",
-        "        wakeup ((caddr_t) p);",
-    ),
     "lost-sleeper-queued": ("    unsleep (p);", "    (void)0;"),
     # The zombie conversion and reparenting are exit()'s, in proc_zombie()
     # (kern_exit.c), which swap_lost_retire() calls.
     "lost-children-kept": ("            q->p_ppid = 1;", "            (void)0;"),
+    "lost-init-unwoken": (
+        "            wakeup((caddr_t)&proc[1]);",
+        "            (void)0;",
+    ),
     "lost-parent-untold": (
         "    psignal(p->p_pptr, SIGCHLD);\n    wakeup((caddr_t) p->p_pptr);",
         "    wakeup((caddr_t) p->p_pptr);",

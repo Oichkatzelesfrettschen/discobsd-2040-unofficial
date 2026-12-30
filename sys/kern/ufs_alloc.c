@@ -29,11 +29,9 @@ balloc(struct inode *ip __unused, int flags)
 {
     register struct fs *fs;
     register struct buf *bp;
-    int async;
     daddr_t bno;
 
     fs = INODE_FILESYSTEM(ip);
-    async = fs->fs_flags & MNT_ASYNC;
 
     while (fs->fs_flock)
         sleep((caddr_t)&fs->fs_flock, PINOD);
@@ -74,7 +72,7 @@ balloc(struct inode *ip __unused, int flags)
          */
 #ifdef V7FS
         if (FS_ISV7(fs))
-            (void) v7_sbwrite(fs_mount(fs), !async);
+            (void) v7_sbwrite(fs_mount(fs), !(fs->fs_flags & MNT_ASYNC));
         else
 #endif
         {
@@ -99,7 +97,12 @@ balloc(struct inode *ip __unused, int flags)
             fps->fs_fmod = 0;
             fps->fs_time = time.tv_sec;
         }
-        if (!async)
+        /*
+         * The flag is read here, after the sleeps above: smount() may have
+         * taken the mount out of MNT_ASYNC meanwhile, and free() trims on
+         * the premise that such a mount keeps no delayed superblock.
+         */
+        if (!(fs->fs_flags & MNT_ASYNC))
             bwrite(bp);
         else
             bdwrite(bp);

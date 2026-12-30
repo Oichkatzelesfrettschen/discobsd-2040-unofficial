@@ -25,19 +25,87 @@
  * OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
+#include <errno.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <unistd.h>
+
+#include "asprintf_proto.h"
+
+/* A request above this size fails, as it does on the target. */
+#define ALLOC_CEILING	((size_t)1 << 20)
+
+int alloc_fail;
+int alloc_live;
+size_t alloc_last_size;
+int count_forced;
+int count_result;
+int count_errno;
+int format_skew;
+size_t write_limit;
+int write_fail_call;
+int write_errno;
+int write_zero;
+int write_calls;
 
 /*
- * shim_malloc stands in for malloc inside vasprintf.o only, so the test can
- * force the allocation failure path. The shim itself calls the host malloc.
+ * The slack keeps a request one byte short from corrupting the host heap, so
+ * the size check reports it.
  */
-int alloc_fail;
-
 void *
 shim_malloc(size_t n)
 {
-	if (alloc_fail) {
+	void *p;
+
+	alloc_last_size = n;
+	if (alloc_fail || n > ALLOC_CEILING) {
 		return (NULL);
 	}
-	return (malloc(n));
+	p = malloc(n + 8);
+	if (p != NULL) {
+		alloc_live++;
+	}
+	return (p);
+}
+
+/* errno is overwritten so that a caller's saved errno is what survives. */
+void
+shim_free(void *p)
+{
+	if (p != NULL) {
+		alloc_live--;
+	}
+	free(p);
+	errno = EPERM;
+}
+
+int
+shim_vsnprintf(char *s, size_t n, const char *fmt, va_list ap)
+{
+	if (s == NULL && count_forced) {
+		errno = count_errno;
+		return (count_result);
+	}
+	if (s == NULL) {
+		return (vsnprintf(s, n, fmt, ap));
+	}
+	return (vsnprintf(s, n, fmt, ap) + format_skew);
+}
+
+ssize_t
+shim_write(int fd, const void *buf, size_t n)
+{
+	write_calls++;
+	if (write_calls == write_fail_call) {
+		errno = write_errno;
+		return (-1);
+	}
+	if (write_zero) {
+		write_zero = 0;
+		return (0);
+	}
+	if (write_limit != 0 && n > write_limit) {
+		n = write_limit;
+	}
+	return (write(fd, buf, n));
 }

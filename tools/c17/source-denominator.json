@@ -82815,13 +82815,17 @@
         "hazards": {
           "aliasing": [],
           "inline_assembly": [],
-          "integer": [],
+          "integer": [
+            "shift-expression"
+          ],
           "object_lifetime": [
             "dynamic-storage"
           ],
           "pointer": [],
           "prototype": [],
-          "variadic": []
+          "variadic": [
+            "variadic-interface"
+          ]
         }
       }
     },
@@ -82848,12 +82852,12 @@
         "hazards": {
           "aliasing": [],
           "inline_assembly": [],
-          "integer": [],
-          "object_lifetime": [
-            "dynamic-storage"
+          "integer": [
+            "integer-cast"
           ],
+          "object_lifetime": [],
           "pointer": [
-            "pointer-integer-cast"
+            "integer-pointer-cast"
           ],
           "prototype": [],
           "variadic": [

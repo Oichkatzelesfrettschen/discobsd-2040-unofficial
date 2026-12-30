@@ -34,7 +34,31 @@
  * the tree build takes them from include/stdio.h.
  */
 #include <stdarg.h>
+#include <stddef.h>
+#include <sys/types.h>
 int vasprintf(char **, const char *, va_list);
 int vdprintf(int, const char *, va_list);
+
+/*
+ * The shims stand in for malloc, free, vsnprintf and write inside the
+ * objects under test; asprintf_alloc_shim.c defines them and their controls.
+ */
+void *shim_malloc(size_t);
+void shim_free(void *);
+int shim_vsnprintf(char *, size_t, const char *, va_list);
+ssize_t shim_write(int, const void *, size_t);
+
+extern int alloc_fail;		/* shim_malloc returns NULL */
+extern int alloc_live;		/* buffers allocated and not freed */
+extern size_t alloc_last_size;	/* size of the last request */
+extern int count_forced;	/* the counting pass returns count_result */
+extern int count_result;
+extern int count_errno;
+extern int format_skew;		/* added to the formatting pass's result */
+extern size_t write_limit;	/* largest write accepted; 0 is unlimited */
+extern int write_fail_call;	/* this call fails once; 0 is never */
+extern int write_errno;
+extern int write_zero;		/* the next call returns 0 */
+extern int write_calls;
 
 #endif /* ASPRINTF_PROTO_H */

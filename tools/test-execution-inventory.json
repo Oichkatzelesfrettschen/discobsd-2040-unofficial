@@ -1261,7 +1261,8 @@
       "program": "asprintf_contract_test",
       "condition": "unconditional",
       "prerequisites": [
-        "asprintf_contract_test"
+        "asprintf_contract_test",
+        "check-asprintf-mutants"
       ],
       "recipe": "${TEST_EXECUTION} run libc.asprintf.native -- ./asprintf_contract_test",
       "aliases": []
@@ -2018,6 +2019,23 @@
       "aliases": [
         "check-libc-sleep"
       ]
+    },
+    {
+      "id": "libc.asprintf.ilp32",
+      "owner": "firmware/posix-sh",
+      "width": "ilp32",
+      "capability": "compiler and executable runtime at -m32",
+      "directory": "tests/libc_contracts",
+      "makefile": "tests/libc_contracts/Makefile",
+      "target": "check-asprintf",
+      "root_target": "check-libc-host-contracts",
+      "program": "asprintf_contract_test32",
+      "condition": "ILP32_OK == yes; compiler-probe.sh compiles and executes width assertions",
+      "prerequisites": [
+        "asprintf_contract_test32"
+      ],
+      "recipe": "${TEST_EXECUTION} run libc.asprintf.ilp32 -- ./asprintf_contract_test32",
+      "aliases": []
     },
     {
       "id": "libc.printf.ilp32",

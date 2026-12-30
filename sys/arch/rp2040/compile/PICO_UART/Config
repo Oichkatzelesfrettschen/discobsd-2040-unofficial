@@ -41,6 +41,7 @@ options         LINEAR_BUFFER_CACHE          # Scan four buffers; omit hash link
 options         LINEAR_NAME_CACHE            # Scan four names; use second chance.
 options         "CORE_DEFAULT=0"            # No core dumps unless raised.
 options         "ROOT_MOUNT_FLAGS=MNT_NOATIME" # Reads do not dirty root inodes.
+options         TRIM_ON_FREE                # Discard each freed fl0 block (STORAGE.md).
 options         EXEC_HSAOUT                 # packed a.out executables
 
 # Console on UART0, GP0 and GP1: this board variant carries no USB console,

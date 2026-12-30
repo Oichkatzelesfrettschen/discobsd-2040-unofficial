@@ -32,11 +32,9 @@ balloc(struct inode *ip __unused, int flags)
 {
     register struct fs *fs;
     register struct buf *bp;
-    int async;
     daddr_t bno;
 
     fs = INODE_FILESYSTEM(ip);
-    async = fs->fs_flags & MNT_ASYNC;
 
     while (fs->fs_flock)
         sleep((caddr_t)&fs->fs_flock, PINOD);
@@ -77,7 +75,7 @@ balloc(struct inode *ip __unused, int flags)
          */
 #ifdef V7FS
         if (FS_ISV7(fs))
-            (void) v7_sbwrite(fs_mount(fs), !async);
+            (void) v7_sbwrite(fs_mount(fs), !(fs->fs_flags & MNT_ASYNC));
         else
 #endif
         {
@@ -102,7 +100,12 @@ balloc(struct inode *ip __unused, int flags)
             fps->fs_fmod = 0;
             fps->fs_time = time.tv_sec;
         }
-        if (!async)
+        /*
+         * The flag is read here, after the sleeps above: smount() may have
+         * taken the mount out of MNT_ASYNC meanwhile, and free() trims on
+         * the premise that the superblock of such a mount is never delayed.
+         */
+        if (!(fs->fs_flags & MNT_ASYNC))
             bwrite(bp);
         else
             bdwrite(bp);
@@ -286,6 +289,52 @@ fromtop:
     return(NULL);
 }
 
+#ifdef TRIM_ON_FREE
+/*
+ * Trim a block free() is about to return to the free list. The option
+ * TRIM_ON_FREE selects it (sys/arch/rp2040/doc/STORAGE.md).
+ *
+ * The flash root's Dhara journal keeps one request order and a reset
+ * restores a prefix of it, so a restored trim comes with every request
+ * submitted before it. A block may be trimmed once the write that removes
+ * its last reference is submitted and until the allocator can hand it out
+ * again. Each caller of free() submits that write first: itrunc() writes
+ * the inode and indirtrunc() the cleared indirect block before they free,
+ * and bmap() frees a block that no pointer names. The trim precedes the
+ * push and the chain write in free(), so a block that becomes a free-list
+ * chain node is mapped again by that write.
+ *
+ * A write error latched in the mount means a releasing write may have
+ * failed, so the block stays mapped. The driver's EIO latches there too: a
+ * trim that fails inside Dhara can leave the journal in recovery or live
+ * sectors unreadable, so later frees stop trimming and ufs_sync() reports
+ * the error. Its EINVAL refuses a block or unit outside its map before it
+ * writes to the flash, so it does not latch. On an MNT_ASYNC mount balloc()
+ * delays the superblock write that follows a refill, so the superblock on
+ * the device can still name bno as a chain block, and the block stays
+ * mapped; smount() writes that superblock before it clears the flag. A
+ * block smaller than the device block (V7FS) shares it with a neighbor and
+ * is left alone.
+ */
+static void
+free_trim(struct inode *ip __unused, struct fs *fs, daddr_t bno)
+{
+    struct mount *mp;
+    int error;
+
+#ifdef V7FS
+    if (FS_DBSHIFT(fs) != 0)
+        return;
+#endif
+    mp = (struct mount *)((caddr_t)fs - offsetof(struct mount, m_filsys));
+    if (mp->m_write_error == 0 && (fs->fs_flags & MNT_ASYNC) == 0) {
+        error = bdev_trim(INODE_DEVICE(ip), FSBTODB(fs, bno));
+        if (error == EIO)
+            mp->m_write_error = error;
+    }
+}
+#endif
+
 /*
  * Free a block or fragment.
  *
@@ -304,6 +353,9 @@ free(struct inode *ip, daddr_t bno)
         printf("bad block %ld, ino %d\n", bno, ip->i_number);
         return;
     }
+#ifdef TRIM_ON_FREE
+    free_trim(ip, fs, bno);
+#endif
     while (fs->fs_flock)
         sleep((caddr_t)&fs->fs_flock, PINOD);
     if (fs->fs_nfree <= 0) {

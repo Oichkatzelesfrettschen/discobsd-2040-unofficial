@@ -435,7 +435,9 @@ Constraints (source):
   `0xff` yields a free count above `NICFREE` and "bad free count". Chain
   blocks must stay mapped; other free blocks are never read before
   `alloc()` hands them out, and the caller overwrites them.
-- The kernel never calls `dhara_map_trim()` today.
+- The kernel this plan was written against never called
+  `dhara_map_trim()`. Since 2026-12-29 `free()` reaches it in the
+  flash-root kernels (`options TRIM_ON_FREE`; P8c below).
 
 Steps:
 
@@ -477,11 +479,13 @@ frees and `check-trim-order`, and measured on the bare Pico: 8 compiles
 erased 1,592 root sectors with trim against 1,374 without it. In the host
 model (`trim-cost-model.md`) each `dhara_map_trim()` journals a page and
 runs a collection step, and the LIFO free list hands most freed blocks out
-again within the same burst, so in compile-like bursts the trims buy no lasting free space. The
-later collector trigger
-(`sys/arch/rp2040/doc/research/dhara-gc-trigger.md`, 1,128 sectors) took
-P8c's place. `docs/research/unimplemented-storage-work.md` holds the
-archive branches and the condition that reopens the step.
+again within the same burst, so in compile-like bursts the trims rarely buy
+lasting free space. A later collector trigger landed first
+(`sys/arch/rp2040/doc/research/dhara-gc-trigger.md`; 1,128 sectors for its
+live/4 form, without trim). P8c is on `main` by the owner's ruling of
+2026-12-29, as `options TRIM_ON_FREE` in the flash-root kernels
+(`sys/arch/rp2040/doc/STORAGE.md`, "Trim at free"); the measurement stands,
+and trim with the present trigger has not been measured on a board.
 
 ## 3. Gates
 
@@ -491,7 +495,7 @@ archive branches and the condition that reopens the step.
 | `check-dhara-amplification` | host | P0a | `log2_ppc = 1`; no sync loop | landed |
 | Dhara geometry table (`dhara-geometry.txt`) in the same gate | host | P0a | `unit_bytes 256` | landed |
 | Sparse image readback | host | P8b | chain blocks skipped | landed (`check-flash-sparse`) |
-| Free-path trim selection | host | P8c | chain block trimmed | built with P8c as `check-trim-order`; not merged with it |
+| Free-path trim selection | host | P8c | chain block trimmed | landed with P8c as `check-trim-order` |
 | Read-only root at shutdown | host | L1 | the unguarded `fs_fmod = 1` | proposed |
 | Flush contract, failure injection, flush-error propagation | host | P2, P3 | flush dropped; early erase; dirty cleared on failure | proposed |
 | update predicate/deadline state machine | host | P4 | deadline reset on each write; lost wakeup | proposed |
@@ -556,9 +560,9 @@ that closes it. Hardware rows need explicit opt-in.
 | P0b.2 | Counter for the map's live sector count (`dhara_map_size()`) in the stats snapshot | `check-storage-counters` symbol and size deltas | -- | proposed |
 | P0b.3 | Board captures: idle with update running and killed, 100-byte overwrite then 60 s idle, 20 KiB `cp`, multi-file `cc` | paired deltas, board class | P0b.1, P0b.2 | proposed |
 | P2.1 | Remove `B_TAPE` and its `bdwrite()` branch | build, `unix.elf` size delta | -- | proposed |
-| P2.2 | `d_flags` capability bits (`D_INLINE`, `D_WRITEBACK`, `D_TRIM`) in both maintained `bdevsw` tables | build both kernels and stm32 | P2.1 | proposed |
-| P2.3 | Kernel-internal flush and trim `d_ioctl` commands in `flash.c` | host flush-contract gate | P2.2 | flush implemented (`DIOCCHECKPOINT`, without the `d_flags` bits); trim built with P8c and not merged |
-| P3.0 | Decide P3's scope after P8 and P0b (F6 stop point) | review record | P8b, P0b.3 | decided 2026-11-14: P3 + P8b + P8c; P8c was later refuted on the board and not merged |
+| P2.2 | `d_flags` capability bits (`D_INLINE`, `D_WRITEBACK`, `D_TRIM`) in both maintained `bdevsw` tables | build both kernels and stm32 | P2.1 | `D_TRIM` landed in the RP2040 table with P8c; the rest proposed |
+| P2.3 | Kernel-internal flush and trim `d_ioctl` commands in `flash.c` | host flush-contract gate | P2.2 | flush implemented (`DIOCCHECKPOINT`, without the `d_flags` bits); trim landed with P8c (`DIOCTRIM`, `D_TRIM`) |
+| P3.0 | Decide P3's scope after P8 and P0b (F6 stop point) | review record | P8b, P0b.3 | decided 2026-11-14: P3 + P8b + P8c; P8c later cost more root erases on the board and landed by the owner's ruling of 2026-12-29 |
 | P3.1 | Write-caller durability audit | research note, one row per caller | P2.3 | proposed |
 | P3.2 | Deferred checkpoint and device-dirty state in `flstrategy()` | A04 host case, failure injection | P3.0, P3.1 | implemented; A04 host case passes, failure injection open |
 | P3b.1 | Paired kernels, `bawrite()` against delayed full-block writes | board counters | P0b.3 | proposed |
@@ -571,5 +575,5 @@ that closes it. Hardware rows need explicit opt-in.
 | P7.2 | `rawrw()` and neighbors to C17 prototypes | `check-c17-kernel-inventory` ledger shrinks | P2.1 | proposed |
 | P8a | Live, chain and free block counts per profile | build-class report | -- | `full` (PICO) measured by `flashimg`'s own free-list walk: 756 used, 1 chain, 231 free of 988 blocks, 758 of 989 sectors live (76.6 percent); other profiles not built |
 | P8b | Sparse `flashimg` that keeps chain blocks | sparse readback gate | P8a | implemented; `check-flash-sparse` |
-| P8c | Free-path trim excluding chain blocks | free-path trim gate | P2.3, P8b | built and refuted: 1,592 root erase sectors over 8 board compiles against 1,374 without trim; not merged (`unimplemented-storage-work.md`) |
+| P8c | Free-path trim excluding chain blocks | free-path trim gate | P2.3, P8b | landed as `options TRIM_ON_FREE` by the owner's ruling of 2026-12-29 over its wear result: 1,592 root erase sectors over 8 board compiles against 1,374 without trim (`unimplemented-storage-work.md`) |
 | L1 | Read-only-root guard in `rp2040_shutdown_sync()` | shutdown fixture case | a reachable read-only root | latent |

@@ -178,6 +178,26 @@ bdev_checkpoint(dev_t dev)
     return (error);
 }
 
+#ifdef TRIM_ON_FREE
+/*
+ * Tell the driver of dev that the contents of block blkno are dead (DIOCTRIM
+ * in sys/disk.h). free() calls it after the write that removed the block's
+ * last reference was submitted. A driver whose bdevsw row lacks D_TRIM is
+ * not called and the answer is 0. A trim writes to the device's map, so EIO
+ * counts as a write error and free_trim() latches it. EINVAL is a refusal:
+ * the block or unit lies outside the driver's map and the flash is unwritten.
+ */
+int
+bdev_trim(dev_t dev, daddr_t blkno)
+{
+    const struct bdevsw *driver = &bdevsw[major(dev)];
+
+    if ((driver->d_flags & D_TRIM) == 0)
+        return (0);
+    return ((*driver->d_ioctl)(dev, DIOCTRIM, (caddr_t)&blkno, 0));
+}
+#endif
+
 /*
  * 'ufs_sync' is the routine which syncs a single filesystem.  This was
  * created to replace 'update' which 'unmount' called.  It seemed silly to

@@ -148,6 +148,11 @@ PIT_MUTANTS = [
         "port61_out(struct i86 *c, unsigned v)\n{\n\tuint32_t now = pit_view(c);",
         "port61_out(struct i86 *c, unsigned v)\n{\n\tuint32_t now = ((void)c, pit_now());",
     ),
+    # The old period's interrupts outlive a new count, or a control word;
+    # the new period starts at the host's time.
+    ("reload", "pc.c", "\t\tticks_due = 0;\n\t\tirq_at = now", "\t\tirq_at = now"),
+    ("control", "pc.c", "irq_armed = ticks_due = 0;", "irq_armed = 0;"),
+    ("reload", "pc.c", "irq_at = now + p->count;", "irq_at = pit_now() + p->count;"),
 ]
 
 MUTANTS = [

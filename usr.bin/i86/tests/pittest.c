@@ -238,6 +238,35 @@ gate(void)
 	want("clocks once none wait", gone(), GONE);
 }
 
+/* The interrupts a new count finds waiting belong to the period it ends:
+ * the one raised is taken, and the next comes a new period after the time
+ * the guest wrote the count at. */
+static void
+reload(void)
+{
+	late();
+	out(0x40, 0);
+	out(0x40, 0);
+	want("interrupts after a reload", drain(), 1);
+	want("clocks after the reload", gone(), GONE);
+	/* 65536 clocks from 2386 end 61360 from here: 51425.4 us. */
+	idle(51400);
+	want("interrupts before the new period ends", drain(), 0);
+	idle(50);
+	want("interrupts at the end of the new period", drain(), 1);
+}
+
+/* The same for a control word, which stops the counter. */
+static void
+control(void)
+{
+	late();
+	out(0x43, 0x34);
+	want("interrupts after a control word", drain(), 1);
+	idle(5000);
+	want("interrupts of a stopped counter", drain(), 0);
+}
+
 /* With interrupts off time goes on from where the guest last saw it, and
  * opening them again leaves the reads in step with the interrupts. */
 static void
@@ -333,6 +362,8 @@ main(int argc, char **argv)
 		{ "hold", hold },
 		{ "load", loads },
 		{ "gate", gate },
+		{ "reload", reload },
+		{ "control", control },
 		{ "interrupts off", closed },
 		{ "pause with interrupts off", offpause },
 		{ "half an hour", half_hour },

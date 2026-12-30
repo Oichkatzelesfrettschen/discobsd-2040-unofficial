@@ -1734,10 +1734,9 @@ pit_out(unsigned n, uint32_t now)
 	}
 }
 
-/* Counter 0's interrupts due by now, as many waiting as clk_owe() allows,
- * raised on line 0 when it is free. */
+/* Counter 0's interrupts due by now, as many waiting as clk_owe() allows. */
 static void
-pit_irq(struct i86 *c, uint32_t now)
+pit_owe(uint32_t now)
 {
 	while (irq_armed && (int32_t)(now - irq_at) >= 0) {
 		ticks_due = clk_owe(ticks_due, pit[0].count);
@@ -1748,6 +1747,13 @@ pit_irq(struct i86 *c, uint32_t now)
 		} else
 			irq_armed = 0;
 	}
+}
+
+/* The same, and one of them raised on line 0 when it is free. */
+static void
+pit_irq(struct i86 *c, uint32_t now)
+{
+	pit_owe(now);
 	if (ticks_due && !(pic_irr & 1)) {
 		ticks_due--;
 		pic_irr |= 1;
@@ -1828,6 +1834,9 @@ slice_left(void)
 	return (d < SLICE_MIN ? SLICE_MIN : d);
 }
 
+/* A count for counter 0 ends the period it finds, at the guest's time: the
+ * interrupts still waiting then come after that time and are dropped, and
+ * those of the new period that the host has already passed wait instead. */
 static void
 pit_load(struct i86 *c, unsigned n, unsigned v)
 {
@@ -1842,9 +1851,10 @@ pit_load(struct i86 *c, unsigned n, unsigned v)
 	p->shown = 0;
 	p->armed = 1;
 	if (n == 0) {
+		ticks_due = 0;
 		irq_at = now + p->count;
 		irq_armed = 1;
-		pit_irq(c, now);
+		pit_owe(pit_now());
 		/* A faster rate takes effect inside the current run. */
 		if (pc_step + slice_left() < pc_slice)
 			pc_slice = pc_step + slice_left();
@@ -1935,8 +1945,9 @@ pit_control(struct i86 *c, unsigned v)
 	pit[n].bcd = (uint8_t)(v & 1);
 	pit[n].armed = pit[n].wnext = pit[n].rnext = pit[n].latched = 0;
 	pit[n].slatched = 0;
+	/* The counter stops until its count is written. */
 	if (n == 0)
-		irq_armed = 0;
+		irq_armed = ticks_due = 0;
 }
 
 /* Port 61h: gate 2 in bit 0. Its fall holds the count; its rise restarts

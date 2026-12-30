@@ -61,22 +61,34 @@ union wait  {
 #define WUNTRACED   2           /* tell about stopped, untraced children */
 
 /*
- * __wait_status_i and __wait_status_u reduce an int or a union wait argument
- * to its int status word. _Generic selects one by the argument type, so the
- * unselected function is never called; the argument is evaluated once and may
- * be an rvalue such as WEXITSTATUS(f()).
+ * The W* macros take an int or a union wait, lvalue or rvalue, and evaluate
+ * it once. __wait_status_i and __wait_status_u reduce either type to its int
+ * status word; _Generic selects one by the argument type. __inline__ keeps
+ * the helpers valid in units built with -ansi.
  */
-static inline int __wait_status_i(int __s) { return __s; }
-static inline int __wait_status_u(union wait __u) { return __u.w_status; }
+static __inline__ int __wait_status_i(int __s) { return __s; }
+static __inline__ int __wait_status_u(union wait __u) { return __u.w_status; }
 #define __WAIT_STATUS(x) _Generic((x), union wait: __wait_status_u, \
                         default: __wait_status_i)(x)
 #define __WAIT_AS_UNION(x) ((union wait){ .w_status = __WAIT_STATUS(x) })
 
+/* WIFSIGNALED and WIFEXITED read two fields of one argument. */
+static __inline__ int __wait_signaled(int __s)
+{
+    union wait __u = { .w_status = __s };
+
+    return __u.w_stopval != WSTOPPED && __u.w_termsig != 0;
+}
+static __inline__ int __wait_exited(int __s)
+{
+    union wait __u = { .w_status = __s };
+
+    return __u.w_stopval != WSTOPPED && __u.w_termsig == 0;
+}
+
 #define WIFSTOPPED(x)   (__WAIT_AS_UNION(x).w_stopval == WSTOPPED)
-#define WIFSIGNALED(x)  (__WAIT_AS_UNION(x).w_stopval != WSTOPPED &&\
-                        (__WAIT_AS_UNION(x).w_termsig != 0))
-#define WIFEXITED(x)    (__WAIT_AS_UNION(x).w_stopval != WSTOPPED &&\
-                        (__WAIT_AS_UNION(x).w_termsig == 0))
+#define WIFSIGNALED(x)  __wait_signaled(__WAIT_STATUS(x))
+#define WIFEXITED(x)    __wait_exited(__WAIT_STATUS(x))
 #define WEXITSTATUS(x)  (__WAIT_AS_UNION(x).w_retcode)
 #define WTERMSIG(x)     (__WAIT_AS_UNION(x).w_termsig)
 #define WCOREDUMP(x)    (__WAIT_AS_UNION(x).w_coredump)

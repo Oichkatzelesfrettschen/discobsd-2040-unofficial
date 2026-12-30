@@ -40,10 +40,14 @@ def compile_source(root, compiler, source, output):
 
 
 def main():
-    require(len(sys.argv) == 4, "usage: waitpid_contract_mutate.py ROOT CC TEST")
+    require(
+        len(sys.argv) == 5,
+        "usage: waitpid_contract_mutate.py ROOT CC TEST STATUS_TEST",
+    )
     root = pathlib.Path(sys.argv[1]).resolve()
     compiler = shlex.split(sys.argv[2])
     test_source = pathlib.Path(sys.argv[3]).resolve()
+    status_source = pathlib.Path(sys.argv[4]).resolve()
     source = (root / "lib/libc/gen/waitpid.c").read_text(encoding="utf-8")
     signature = "waitpid(pid_t pid, int *istat, int options)"
     forwarding = "return (wait4(pid, istat, options, (struct rusage *)0));"
@@ -88,6 +92,9 @@ def main():
         mutant_object = directory / "waitpid_wrong_selector.o"
         result = compile_source(root, compiler, wrong_selector, mutant_object)
         require(result.returncode == 0, result.stdout + result.stderr)
+        status_object = directory / "wait_status_contract.o"
+        result = compile_source(root, compiler, status_source, status_object)
+        require(result.returncode == 0, result.stdout + result.stderr)
         executable = directory / "waitpid_wrong_selector"
         subprocess.run(
             compiler
@@ -102,6 +109,7 @@ def main():
                 "-Wmissing-prototypes",
                 str(test_source),
                 str(mutant_object),
+                str(status_object),
                 "-o",
                 str(executable),
             ],

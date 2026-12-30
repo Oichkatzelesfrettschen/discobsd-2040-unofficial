@@ -179,6 +179,10 @@ COMPILE_C=	${CC} ${CFLAGS} ${CSIZEFLAGS_COPTS} ${DEFS} -c $<
 # code address neighboring fields from one base.
 DEVICE_STATE_FLAGS= -fno-data-sections
 C17_PROTO_FLAGS=	-Werror=strict-prototypes -Werror=old-style-definition
+# kern/subr_prf.c takes this rule in conf/files.rp2040: at -Og the console
+# formatter is 748 bytes larger under arm-none-eabi-gcc 13.2.1, the room
+# PICOCALC_SD_DIAG has above its flash margin. A kernel whose COPTS is -Os
+# compiles the file to the same instructions under either rule.
 COMPILE_SIZE_C=	${CC} ${DEBUG} ${DEBUG_PATH_MAP} ${CWARNFLAGS} ${CSTDFLAGS} \
 		${CMACHFLAGS} -Os ${CSIZEFLAGS_MI} ${DEFS} -c $<
 # Code whose instruction count is a design input compiles at -O whatever
@@ -495,7 +499,7 @@ subr_diag.o: $S/kern/subr_diag.c
 	${COMPILE_C}
 
 subr_prf.o: $S/kern/subr_prf.c
-	${COMPILE_C}
+	${COMPILE_SIZE_C}
 
 subr_rmap.o: $S/kern/subr_rmap.c
 	${COMPILE_C}

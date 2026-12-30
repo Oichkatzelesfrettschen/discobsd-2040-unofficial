@@ -14,7 +14,7 @@ chown \- change owner
 .B \-f
 .B \-R
 ]
-owner[.group] file ...
+owner[:group] file ...
 .SH DESCRIPTION
 .I Chown
 changes the owner of the
@@ -23,7 +23,8 @@ to
 .IR owner .
 The owner may be either a decimal UID or
 a login name found in the password file.
-An optional group may also be specified.
+An optional group may also be specified after a colon;
+a period is accepted as the separator too.
 The group may be either a decimal GID or
 a group name found in the group-ID file.
 .PP

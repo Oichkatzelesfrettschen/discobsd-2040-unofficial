@@ -2066,6 +2066,19 @@ measure-tiny-rump:
 check-storage-counters: tools
 		sh tools/verify_storage_counters.sh
 
+# The order in which a truncate releases and trims blocks, against the flash
+# root's reset semantics; tests/kernel/trim_order_test.c states the claims.
+# It reads an image the tree's fsutil makes, so it needs tools. A host without
+# ILP32 execution records a skip receipt.
+check-trim-order: check-python tools
+		${MAKE} -C tests/kernel check-trim-order PYTHON=${PYTHON:Q} \
+		    FSUTIL=${TOOLBINDIR:Q}/fsutil
+
+# The three gates build the same hostkern32.o and machine/ headers. The
+# host gate runs before check-kernel-ilp32, which an aggregate may hold back
+# behind the host tier's .WAIT.
+.ORDER: check-kernel check-trim-order check-kernel-ilp32
+
 # The sparse flash image: tools/flashimg leaves free UFS blocks other than
 # the free-list chain blocks out of the Dhara map; tests/rp2040/flash_sparse
 # reads an fsutil image back through the map and calibrates the comparison
@@ -2236,7 +2249,7 @@ HOST_GATES=	check-architecture-isolation check-kernel-abi-contracts check-packed
 		check-flash-checkpoint check-flash-reset-cells check-flash-reset-hook check-flash-wear \
 		check-netbsd-imports check-v7fs-core check-storage-recovery \
 		check-storage-recovery-models check-msdosfs-core check-fat32-tail check-fsutil-clock \
-		check-flash-sparse \
+		check-flash-sparse check-trim-order \
 		check-corering check-core1 \
 		check-namei-user-path check-rp2040-usercopy-span \
 		check-rp2040-break-guard \
@@ -2614,7 +2627,7 @@ check-ilp32-execution: check-python
 
 check-ilp32-execution-recipes: check-python .WAIT symlinks .WAIT \
 		check-posix-sh check-kernel .WAIT check-kernel-ilp32 check-libc-sysctl check-libc-termios check-tty-kernel \
-		check-dd-contracts check-umount-contracts check-fsck-inode-range \
+		check-dd-contracts check-umount-contracts check-fsck-inode-range check-trim-order \
 		check-backgammon-contracts check-libc-host-contracts check-scandir-contracts \
 		check-dirent-contracts check-getwd-lifetime check-libc-output check-sysctl-status check-libc-casefold check-textbox-host \
 		check-tar-host check-cpio-host check-archive-stored-times \
@@ -3049,7 +3062,7 @@ installfs:
 		@[ -f $(FSIMG) ] || $(MAKE) $(FSIMG)
 		sudo dd bs=1M if=${FSIMG} of=${SDCARD}
 
-.PHONY:		check-clean-residue check-storage-counters check-flash-sparse check-storage-correctness check-python check-icode-relocation check-sus-discovery check-sus-requirement-corpus check-dpucp-profile check-dpucp-donor-ledger check-dpucp-board-acceptance check-warning-policy-host check-warning-policy-cross check-sh-gnu17 check-sh-c17-contracts \
+.PHONY:		check-clean-residue check-storage-counters check-flash-sparse check-trim-order check-storage-correctness check-python check-icode-relocation check-sus-discovery check-sus-requirement-corpus check-dpucp-profile check-dpucp-donor-ledger check-dpucp-board-acceptance check-warning-policy-host check-warning-policy-cross check-sh-gnu17 check-sh-c17-contracts \
 		check-control-char-contracts check-build-failure check-analysis all \
 		build distribution release tools kernel check-divider check-swapram \
 		check-archive-identity \

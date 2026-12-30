@@ -146,6 +146,21 @@ smount(void)
             error = EPERM;      /* ! RW to RO updates */
             goto cmnout;
         }
+#ifdef TRIM_ON_FREE
+        /*
+         * free() trims on a mount without MNT_ASYNC on the premise that the
+         * superblock on the device is current. Leaving MNT_ASYNC makes that
+         * true first: ufs_sync() writes the superblock balloc() delayed. The
+         * flag stays set during the call, so a free() that runs while it
+         * sleeps does not trim. An error leaves the mount's flags as they
+         * were.
+         */
+        if ((mp->m_flags & MNT_ASYNC) && (uap->flags & MNT_ASYNC) == 0) {
+            error = ufs_sync(mp);
+            if (error)
+                goto cmnout;
+        }
+#endif
         /*
          * However, going from RO to RW is easy.  Then merge in the new
          * flags (async, sync, nodev, etc) passed in from the program.
@@ -343,8 +358,16 @@ found:
     irele(device_inode);
     device_inode = NULL;
     nchinval (dev); /* flush the name cache */
+#ifdef TRIM_ON_FREE
+    /*
+     * MNT_ASYNC stays set: while the superblock write is delayed it keeps
+     * free() from trimming. bdevsync() drains what other processes delay.
+     */
+    aflag = 0;
+#else
     aflag = mp->m_flags & MNT_ASYNC;
     mp->m_flags &= ~MNT_ASYNC;  /* Don't want async when unmounting */
+#endif
     error = ufs_sync(mp);
     flush_error = bdevsync(dev);
     if (error == 0)

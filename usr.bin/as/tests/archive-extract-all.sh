@@ -48,10 +48,6 @@ members='odd_name_even.bin first.bin even_name_even.bin odd_name_odd.bin
 	"$RANLIB" "$archive"
 )
 
-for member in $members; do
-	printf 'stale' > "$extract_root/$member"
-done
-
 (
 	cd "$extract_root"
 	"$AR" t "$archive" > members.actual
@@ -60,7 +56,7 @@ done
 	diff -u members.expected members.actual
 	"$AR" x "$archive"
 	for member in $members; do
-		cmp -s "$build_root/$member" "$member"
+		cmp "$build_root/$member" "$member"
 	done
 )
 

@@ -77,6 +77,18 @@ exec_script_check(struct exec_params *epp)
     }
 
     /*
+     * The interpreter lookup runs with the script unlocked. A script that
+     * names itself, by its own path or through a link, would otherwise
+     * sleep in igrab() or iget() on the lock this process holds, and that
+     * sleep catches no signal. execve() keeps its reference to the script and
+     * nothing reads the script again, so exec_finish() drops that reference
+     * without unlocking (EXEC_SCRIPT_UNLOCKED): another process may hold
+     * the lock by then.
+     */
+    iunlock(epp->ip);
+    epp->flags |= EXEC_SCRIPT_UNLOCKED;
+
+    /*
      * the interpreter is the new file to exec
      */
     ip = namei (ndp);

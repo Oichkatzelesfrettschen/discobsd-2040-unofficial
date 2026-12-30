@@ -59,6 +59,7 @@ typedef char *caddr_t;
 #define EXEC_INTERPRETED 0x01
 #define EXEC_COMMITTED_FAILURE 0x02
 #define EXEC_CLOSE_PENDING 0x04
+#define EXEC_SCRIPT_UNLOCKED 0x08
 
 _Static_assert(sizeof(void *) == 4, "exec fixture requires ILP32 pointers");
 
@@ -143,6 +144,14 @@ exec_alloc_freeall(struct exec_params *parameters)
 
 static void
 iput(struct inode *inode)
+{
+	(void)inode;
+	inode_release_order = ++sequence;
+}
+
+/* The release of a script whose lock exec_script_check() gave up. */
+static void
+irele(struct inode *inode)
 {
 	(void)inode;
 	inode_release_order = ++sequence;

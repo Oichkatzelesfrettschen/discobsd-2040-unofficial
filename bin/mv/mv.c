@@ -61,7 +61,7 @@ main(argc, argv)
          * all files following a null option
          * are considered file names
          */
-        if (*(arg+1) == '\0')
+        if (arg[1] == '\0' || (arg[1] == '-' && arg[2] == '\0'))
             break;
         while (*++arg != '\0') switch (*arg) {
 

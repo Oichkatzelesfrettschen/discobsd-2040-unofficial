@@ -33,10 +33,42 @@ CFLAGS+=	-O2 -funroll-loops -Wno-undef -DITERATIONS=${ITERATIONS} \
 OBJS=		core_list_join.o core_main.o core_matrix.o core_state.o \
 		core_util.o core_portme.o
 
+# One more program per optimization level, cm-<level>, each compiled from
+# the same sources in one compiler run, so a level's objects never meet
+# another's and the link-time-optimized levels see every source. They
+# install beside coremark and reach an image only through the opt-in
+# benchsuite closure (distrib/rp2040/mi.rp2040, distrib/rp2040/profiles).
+# coremark itself stays the -O2 -funroll-loops build.
+SRCS=		core_list_join.c core_main.c core_matrix.c core_state.c \
+		core_util.c core_portme.c
+LEVELS=		Og O1 O2 O3 Os Oz O2lto O3lto O3ltou
+LEVELFLAGS.Og=	-Og
+LEVELFLAGS.O1=	-O1
+LEVELFLAGS.O2=	-O2
+LEVELFLAGS.O3=	-O3
+LEVELFLAGS.Os=	-Os
+LEVELFLAGS.Oz=	-Oz
+LEVELFLAGS.O2lto= -O2 -flto
+# Inlining across sources at -O3 raises a maybe-uninitialized report in the
+# unmodifiable core files.
+LEVELFLAGS.O3lto= -O3 -flto -Wno-error=maybe-uninitialized
+LEVELFLAGS.O3ltou= -O3 -flto -funroll-loops -Wno-error=maybe-uninitialized
+LEVELPROGS=	${LEVELS:S/^/cm-/}
+
 HOSTCC?=	cc
 HOSTBIN=	${PROG}-host
 
-all:		${PROG}
+all:		${PROG} ${LEVELPROGS}
+
+.for level in ${LEVELS}
+cm-${level}:	${SRCS} coremark.h core_portme.h
+		${CC} ${CM_BASE_CFLAGS} ${LEVELFLAGS.${level}} -Wno-undef \
+		    -DITERATIONS=${ITERATIONS} \
+		    -DFLAGS_STR='"${CM_BASE_CFLAGS} ${LEVELFLAGS.${level}}"' \
+		    ${LDFLAGS} -o $@.elf ${SRCS} ${LIBS}
+		${SIZE} $@.elf
+		${ELF2AOUT} $@.elf $@ && rm $@.elf
+.endfor
 
 ${PROG}:	${OBJS}
 		${CC} ${CFLAGS} ${LDFLAGS} -o $@.elf ${OBJS} ${LIBS}
@@ -62,7 +94,10 @@ check:
 		md5sum -c coremark.md5
 
 clean:
-		rm -f *.o *.elf ${PROG} ${HOSTBIN}
+		rm -f *.o *.elf ${PROG} ${LEVELPROGS} ${HOSTBIN}
 
 install:	all
 		${INSTALL} ${PROG} ${DESTDIR}${BINDIR}/${PROG}
+.for level in ${LEVELS}
+		${INSTALL} cm-${level} ${DESTDIR}${BINDIR}/cm-${level}
+.endfor

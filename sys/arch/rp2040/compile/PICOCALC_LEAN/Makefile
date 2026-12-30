@@ -16,6 +16,7 @@ PARAM += -DNUART=1
 PARAM += -DUART_BAUD=115200
 PARAM += -DCONS_MINOR=0
 PARAM += -DCONS_MAJOR=LCDCONS_MAJOR
+PARAM += -DTRIM_ON_FREE
 PARAM += -DROOT_MOUNT_FLAGS=MNT_NOATIME
 PARAM += -DCORE_DEFAULT=0
 PARAM += -DLINEAR_NAME_CACHE
@@ -30,7 +31,7 @@ PARAM += -DBUS_KHZ=125000
 PARAM += -DCPU_KHZ=125000
 LDSCRIPT = "RP2040.ld"
 DEBUG = -g
-CONFIG_CKSUM = 3424394792 6747
+CONFIG_CKSUM = 3957919118 6836
 #
 # Makefile for GizmoBSD/rp2040
 #
@@ -159,6 +160,10 @@ COMPILE_C=	${CC} ${CFLAGS} ${CSIZEFLAGS_COPTS} ${DEFS} -c $<
 # code address neighboring fields from one base.
 DEVICE_STATE_FLAGS= -fno-data-sections
 C17_PROTO_FLAGS=	-Werror=strict-prototypes -Werror=old-style-definition
+# kern/subr_prf.c takes this rule in conf/files.rp2040: at -Og the console
+# formatter is 748 bytes larger under arm-none-eabi-gcc 13.2.1, the room
+# PICOCALC_SD_DIAG has above its flash margin. A kernel whose COPTS is -Os
+# compiles the file to the same instructions under either rule.
 COMPILE_SIZE_C=	${CC} ${DEBUG} ${DEBUG_PATH_MAP} ${CWARNFLAGS} ${CSTDFLAGS} \
 		${CMACHFLAGS} -Os ${CSIZEFLAGS_MI} ${DEFS} -c $<
 # Code whose instruction count is a design input compiles at -O whatever
@@ -465,7 +470,7 @@ kern_time.o: $S/kern/kern_time.c
 	${COMPILE_SIZE_C} ${C17_PROTO_FLAGS}
 
 subr_prf.o: $S/kern/subr_prf.c
-	${COMPILE_C}
+	${COMPILE_SIZE_C}
 
 subr_rmap.o: $S/kern/subr_rmap.c
 	${COMPILE_C}

@@ -72,8 +72,8 @@ MUTANTS = {
     # An address outside the data area is refused where bmap() reads it.
     "address_unchecked": (
         "sys/fsgeom.h",
-        "#define FS_BADADDR(fs, bn)      (FS_ISV7(fs) && \\\n"
-        "        ((u_long)(bn) < (fs)->fs_isize || (u_long)(bn) >= (fs)->fs_fsize))",
+        "#define FS_BADADDR(fs, bn)      ((u_long)(bn) < (fs)->fs_isize || \\\n"
+        "        (u_long)(bn) >= (fs)->fs_fsize)",
         "#define FS_BADADDR(fs, bn)      (0 & (int)(bn))",
     ),
     # A wide address that cannot be read back is not a hole.

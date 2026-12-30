@@ -20,10 +20,11 @@ TARGET_CFLAGS=	-std=c17 -Wall -Wextra -Werror -Wold-style-definition \
 		-nostdinc -I${TOPSRC}/include -Os -ffreestanding \
 		-fno-builtin -D_TIME_BITS=32
 HOST_OBJS=	dirent_opendir.o dirent_readdir.o dirent_closedir.o \
-		dirent_seekdir.o dirent_telldir.o
+		dirent_seekdir.o dirent_telldir.o dirent_client.o
 TARGET_OBJS=	dirent_opendir_target.o dirent_readdir_target.o \
 		dirent_closedir_target.o dirent_seekdir_target.o \
-		dirent_telldir_target.o dirent_layout_target.o
+		dirent_telldir_target.o dirent_layout_target.o \
+		dirent_client_target.o
 
 ILP32=		-m32
 ILP32_CC=	${HOSTCC}
@@ -54,7 +55,8 @@ OPENDIR_MUTATIONS=	directory_type close_on_exec fcntl_error_loss \
 OPENDIR_MUTANT_BINS=	${OPENDIR_MUTATIONS:S/^/opendir_/:S/$/.mutant.test/}
 OPENDIR_MUTANT_STREAM_OBJS=	${HOST_OBJS:Ndirent_opendir.o}
 
-check-stream: dirent_contract_test check-opendir-mutants check-closedir-mutants
+check-stream: dirent_contract_test check-opendir-mutants check-closedir-mutants \
+    check-dirent-header-mutant
 	${TEST_EXECUTION} run libc.dirent.native -- ./dirent_contract_test
 .if ${ILP32_OK} == "yes"
 	@${MAKE} dirent_contract_test32
@@ -113,6 +115,20 @@ check-opendir-mutants: ${OPENDIR_MUTANT_BINS} check_opendir_mutants.sh
 dirent_contract_test: dirent_contract_test.c ${HOST_OBJS}
 	${HOSTCC} ${HOST_CFLAGS} -o $@ dirent_contract_test.c ${HOST_OBJS}
 
+# The client includes only <dirent.h>, and links against the tree's
+# stream functions in every width the contract test runs.
+dirent_client.o: dirent_client.c ${TOPSRC}/include/dirent.h
+	${HOSTCC} ${HOST_CFLAGS} -c -o $@ dirent_client.c
+
+dirent_client32.o: dirent_client.c ${TOPSRC}/include/dirent.h
+	${HOSTCC} ${ILP32} ${HOST_CFLAGS} -c -o $@ dirent_client.c
+
+dirent_client_san.o: dirent_client.c ${TOPSRC}/include/dirent.h
+	${HOSTCC} ${SCANDIR_SAN_FLAGS} ${HOST_CFLAGS} -c -o $@ dirent_client.c
+
+dirent_client_target.o: dirent_client.c ${TOPSRC}/include/dirent.h
+	${ARM_COMPILER} ${TARGET_CFLAGS} -c -o $@ dirent_client.c
+
 dirent_opendir.o: ${TARGET_DIR}/opendir.c
 	${HOSTCC} ${HOST_CFLAGS} -c -o $@ ${TARGET_DIR}/opendir.c
 
@@ -127,6 +143,18 @@ dirent_seekdir.o: ${TARGET_DIR}/seekdir.c
 
 dirent_telldir.o: ${TARGET_DIR}/telldir.c
 	${HOSTCC} ${HOST_CFLAGS} -c -o $@ ${TARGET_DIR}/telldir.c
+
+dirent_header_mutant.stamp: dirent_header_mutate.py ${TOPSRC}/include/dirent.h
+	@if [ -z "${PYTHON}" ]; then \
+		echo "PYTHON must name the interpreter for header mutations" >&2; \
+		exit 2; \
+	fi
+	${PYTHON} dirent_header_mutate.py ${TOPSRC}/include/dirent.h ${.CURDIR}
+	@touch $@
+
+check-dirent-header-mutant: dirent_header_mutant.stamp dirent_client.c \
+    check_dirent_header_mutant.sh
+	${TEST_EXECUTION} run libc.dirent.header-negative -- sh ./check_dirent_header_mutant.sh ${HOSTCC} ${HOST_CFLAGS}
 
 check-cross: ${TARGET_OBJS} check_dirent_imports.sh
 	sh ./check_dirent_imports.sh --self-test
@@ -233,6 +261,10 @@ clean:
 	rm -f ${CLOSEDIR_MUTANT_BINS} closedir_*.mutant.c \
 	    closedir_*.mutant.o closedir_*.mutant.log closedir_mutants.stamp
 	rm -f dirent_contract_test ${HOST_OBJS} ${TARGET_OBJS}
+	rm -f dirent_header_mutant.stamp dirent_header_control/dirent.h \
+	    dirent_header_control/dirent_client.o dirent_header_control/compile.log \
+	    dirent_header_mutant/dirent.h dirent_header_mutant/dirent_client.o \
+	    dirent_header_mutant/compile.log
 	rm -f dirent_contract_test32 dirent_contract_test_san \
 	    ${STREAM_OBJS32} ${STREAM_OBJS_SAN} ${OPENDIR_MUTANT_BINS}
 	rm -f opendir_*.mutant.c opendir_*.mutant.o opendir_*.mutant.log \
@@ -248,7 +280,7 @@ clean:
 all: check
 
 .PHONY: all check check-stream check-opendir-mutants check-cross check-scandir \
-	check-scandir-mutants check-scandir-cross clean
+	check-scandir-mutants check-scandir-cross check-dirent-header-mutant clean
 
 CLOSEDIR_MUTATIONS= result_loss errno_loss free_loss close_repeat
 CLOSEDIR_MUTANT_BINS= ${CLOSEDIR_MUTATIONS:S/^/closedir_/:S/$/.mutant.test/}

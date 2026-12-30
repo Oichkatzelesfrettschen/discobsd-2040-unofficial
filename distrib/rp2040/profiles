@@ -172,6 +172,7 @@ closure ridge needs closure lcdgfx
 # each multicall member inside the full set, and the profile totals.
 #
 cost coremark 15 1
+cost benchsuite 116 9
 cost as 25 1
 cost ld 18 1
 cost smlrc 42 1
@@ -246,3 +247,8 @@ profile lisp sdcard lcdgfx ulisp
 closure matezinho needs closure lcdgfx sdcard backlight
 closure matezinho needs path /usr/bin/matezinho /dev/lcdgfx /dev/rsd0
 profile matezinho games puzzles calc sdcard lcdgfx backlight matezinho
+
+# CoreMark at each optimization level (benchmarks/coremark builds cm-Og
+# through cm-O3ltou from one source tree), opt-in: PROFILE=benchsuite or
+# IMAGE_WITH=benchsuite. The closure stands alone and needs zero nodes.
+profile benchsuite coremark benchsuite

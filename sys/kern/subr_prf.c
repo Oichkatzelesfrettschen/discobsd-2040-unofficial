@@ -500,10 +500,11 @@ void _printf_cdnopsuxX(char *fmt, ...)
 #endif
 
 /*
- * Uprintf prints to the current user's terminal,
- * guarantees not to sleep (so could be called by interrupt routines;
- * but prints on the tty of the current process)
- * and does no watermark checking - (so no verbose messages).
+ * Uprintf prints to the current user's terminal and does not sleep:
+ * a message that finds more characters queued than ttycheckoutq() admits
+ * is dropped. Its callers hold inode locks and cache buffers, which the
+ * swapper takes to bring a process in, so a wait for the terminal to drain
+ * would keep them from it.
  * NOTE: with current kernel mapping scheme, the user structure is
  * not guaranteed to be accessible at interrupt level (see seg.h);
  * a savemap/restormap would be needed here or in putchar if uprintf
@@ -519,7 +520,7 @@ uprintf (char *fmt, ...)
     if (tp == NULL)
         return;
 
-    if (ttycheckoutq (tp, 1)) {
+    if (ttycheckoutq (tp, 0)) {
         va_start (arguments, fmt);
         prf (fmt, arguments, TOTTY, tp);
         va_end (arguments);

@@ -339,10 +339,13 @@ fork(void)
 }
 
 /*
- * vfork system call, fast version of fork
+ * vfork system call. The child gets a copy of the image, as from fork().
+ * A child that borrowed the image would give it back in endvfork(), which
+ * exec_estab() calls with the inode of the new program locked, and sleep
+ * there until the parent runs.
  */
 void
 vfork(void)
 {
-    fork1 (1);
+    fork1 (0);
 }

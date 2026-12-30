@@ -135,6 +135,19 @@ PIT_MUTANTS = [
         "\t\t(void)pit_guest(c, pit_now(), pause);\n",
         "\t\tclk = pit_seen;\n\t\t(void)pit_guest(c, pit_now(), pause);\n\t\tpit_seen = clk;\n",
     ),
+    # A count, and counter 2's gate, stamped with the host's time.
+    (
+        "load",
+        "pc.c",
+        "struct pit *p = &pit[n];\n\tuint32_t now = pit_view(c);",
+        "struct pit *p = &pit[n];\n\tuint32_t now = ((void)c, pit_now());",
+    ),
+    (
+        "gate",
+        "pc.c",
+        "port61_out(struct i86 *c, unsigned v)\n{\n\tuint32_t now = pit_view(c);",
+        "port61_out(struct i86 *c, unsigned v)\n{\n\tuint32_t now = ((void)c, pit_now());",
+    ),
 ]
 
 MUTANTS = [

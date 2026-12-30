@@ -186,7 +186,7 @@ static uint8_t imask, crtc_index, crt_flip, cmos_index;
 #define SLICE_MIN	64u		/* the fewest steps between polls */
 
 struct pit {
-	uint32_t t0;		/* the clock counting started at */
+	uint32_t t0;		/* the guest's time counting started at */
 	uint32_t held;		/* clocks counted when gate 2 went low */
 	uint32_t count;		/* the count loaded, 1 to 65536 */
 	uint16_t latch;		/* the count latched for reading */
@@ -1651,7 +1651,7 @@ pit_now(void)
 	return (pit_last);
 }
 
-/* Clocks counter n has counted: none before its count is loaded, and
+/* Clocks counter n has counted by now, the guest's time: none before its count is loaded, and
  * those up to the fall of its gate while gate 2 is low. */
 static uint32_t
 pit_elapsed(unsigned n, uint32_t now)
@@ -1832,7 +1832,7 @@ static void
 pit_load(struct i86 *c, unsigned n, unsigned v)
 {
 	struct pit *p = &pit[n];
-	uint32_t now = pit_now();
+	uint32_t now = pit_view(c);
 
 	if (p->bcd)
 		v = bcd_bin(v);
@@ -1942,9 +1942,9 @@ pit_control(struct i86 *c, unsigned v)
 /* Port 61h: gate 2 in bit 0. Its fall holds the count; its rise restarts
  * it in modes 2 and 3 and lets it go on in the others. */
 static void
-port61_out(unsigned v)
+port61_out(struct i86 *c, unsigned v)
 {
-	uint32_t now = pit_now();
+	uint32_t now = pit_view(c);
 
 	if ((v ^ port61) & 1) {
 		if (!(v & 1))
@@ -2079,7 +2079,7 @@ pc_out(struct i86 *c, unsigned port, unsigned v, int w)
 		pit_control(c, v);
 		break;
 	case 0x61:
-		port61_out(v);
+		port61_out(c, v);
 		break;
 	case 0x70:
 		cmos_index = (uint8_t)v;

@@ -211,6 +211,33 @@ hold(void)
 	want("interrupts left", drain(), 0);
 }
 
+/* A count written while interrupts wait starts whole, at the time reads
+ * show, and so does counter 2 when its gate opens. */
+static void
+loads(void)
+{
+	late();
+	load(2, 0, 1000);
+	want("a count just loaded", count(2), 1000);
+	want("its output, low", pc_in(&cpu, 0x61, 0) & 0x20, 0);
+	(void)drain();
+	want("the count once none wait", count(2),
+	    (0x10000u + 1000 + 2 * PERIOD - GONE) & 0xffff);
+}
+
+static void
+gate(void)
+{
+	late();
+	want("clocks before the gate closes", gone(), 2 * PERIOD);
+	out(0x61, 0);
+	want("clocks with the gate closed", gone(), 2 * PERIOD);
+	out(0x61, 1);
+	want("clocks with the gate open again", gone(), 2 * PERIOD);
+	(void)drain();
+	want("clocks once none wait", gone(), GONE);
+}
+
 /* With interrupts off time goes on from where the guest last saw it, and
  * opening them again leaves the reads in step with the interrupts. */
 static void
@@ -304,6 +331,8 @@ main(int argc, char **argv)
 		void (*run)(void);
 	} cases[] = {
 		{ "hold", hold },
+		{ "load", loads },
+		{ "gate", gate },
 		{ "interrupts off", closed },
 		{ "pause with interrupts off", offpause },
 		{ "half an hour", half_hour },

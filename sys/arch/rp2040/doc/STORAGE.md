@@ -506,9 +506,51 @@ table 758 of the 989 capacity sectors are live (76.6 percent) where all 989
 were. Repeating the host model's trace at 758 live sectors gives 1.20 pages
 per batched write
 against 6.28 at 989, and 8.00 per write with a checkpoint after each, as
-before. The share grows as the system allocates blocks, since a written
-block keeps its Dhara sector mapped after it is freed: the kernel issues no
-trim, because trim at free cost more root erases on the board
-than leaving freed blocks mapped
-(`docs/research/unimplemented-storage-work.md`).
+before. In a kernel without `TRIM_ON_FREE` the share grows as the system
+allocates blocks, since a written block keeps its Dhara sector mapped after
+it is freed; "Trim at free" below states what the option changes.
 `check-flash-sparse` reads a flashimg region back through the map.
+
+## Trim at free
+
+`options TRIM_ON_FREE` makes `free()` in `sys/kern/ufs_alloc.c` tell the
+flash driver that a block's contents are dead before the block joins the
+free list. `free_trim()` calls `bdev_trim()` (`sys/kern/ufs_syscalls2.c`),
+which issues `DIOCTRIM` to a driver whose `bdevsw` row sets `D_TRIM`;
+`fl_trim()` in `dev/flash.c` then drops the block's sector from the Dhara
+map. A sector that is already unmapped costs a lookup and programs nothing.
+
+The configurations with a flash root carry the option: PICO, PICO_DIAG,
+PICO_UART, PICO_UART_XIP, PICOCALC, PICOCALC_LEAN and PICOCALC_LEAN_DIAG.
+PICOCALC_SD and PICOCALC_SD_DIAG leave it out, because their root is on the
+SD card and their flash image is short of room. A flash filesystem mounted
+under one of those two kernels is therefore not trimmed: a block freed there
+keeps its sector mapped until it is written again.
+`tools/config/check_generated_sync.py` holds the nine configurations to this.
+
+The order is what makes a trim safe. Dhara restores a prefix of the request
+order after a reset, so a trim may follow only the write that removes the
+block's last reference. `itrunc()` writes the inode, and `indirtrunc()` an
+indirect block that keeps some entries, before either frees a block.
+`free()` trims before it pushes the block or writes it as a chain node, so a
+chain node is mapped again by its own write. A mount with a latched write
+error does not trim, and a trim that fails latches its `EIO` there, where
+`ufs_sync()` and the shutdown report read it: a trim that fails inside Dhara
+can leave the journal in recovery or live sectors unreadable. `EINVAL` does
+not latch: the driver answers it for a block or unit outside its map, before
+it writes to the flash.
+An `MNT_ASYNC` mount does not trim either. `balloc()` delays its superblock
+write there after it takes a block off the free-list chain, so the superblock
+on the device can still name a block that `free()` releases, and a trimmed
+chain block would read 0xff after a reset. `mount -u` without the async option
+runs `ufs_sync()` on the mount before it clears the flag, so the superblock on
+the device is current before the first trim; a failed flush refuses the update
+and leaves the flags as they were. `sync()` and the unmount path keep the flag
+set while they flush. `check-trim-order` rebuilds every reset cut of a
+truncate, and `check-flash-checkpoint` covers the driver half.
+
+The option is on by the owner's ruling of 2026-12-29 and the measurement
+stands against it on wear: in November 2026 eight compiles on a bare Pico
+erased 1,592 root sectors with trim at free and 1,374 without it
+(`docs/research/trim-cost-model.md`). That run predates the present collector
+trigger, and the board has not been measured again since the ruling.

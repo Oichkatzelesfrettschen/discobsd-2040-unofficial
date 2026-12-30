@@ -267,11 +267,18 @@ trim: M by reading `dev/flash.c:965` and `kern/ufs_inode.c` `itrunc()`, whose
 comment promises that pointers reach disk before frees while the only
 `iupdat` comes after them.
 
+That paragraph describes `a849d47a`. `main` has since gained the checkpoint
+on sync, the forced root checkpoint at shutdown, the inode write before the
+frees and, by the owner's ruling of 2026-12-29, trim at free in the
+flash-root kernels (`options TRIM_ON_FREE`) with the reset-cut test as
+`check-trim-order` (`flash-wear-integration.md` maps each commit to its
+successor).
+
 | Result | Evidence as labeled by its source | Carries to SD? |
 | --- | --- | --- |
 | Checkpoint on sync, not per request | Board counters, one kernel, single runs: per-request checkpoint 8.00 units per write, sync policy 5.65 to 6.76 (C; a unit is 1 KiB, four program pages, converted here from the logged counters). The sync-policy log has no commit identity and commit 7da13433's text says board evidence is not yet run | Mechanism does not carry: it removes Dhara's padding of an 8-page group. The principle does: batch durability points. An SD write has no checkpoint but waits for programming per command |
 | Free blocks out of the image's map | Board: first compile after flashing 1.20 units against model 6.28 at 989 live; 758 of 989 mapped. The 1.20 appears as both a board and a model number | Carries as a tool rule: an SD image writer skips unused AUs; erasing them first needs the SD-mode host or a CMD38 pass (E) |
-| Inode before free, trim at free | Host-model and crash-cut test; no board run. The expectation plan on the trim branch (`docs/research/flash-storage-expectation-plan.md`) records host-model cost: create-and-delete with 732 of 989 sectors live costs 10.38 pages per file block with trim against 5.99 without | Carries as a precondition. Erase in SPI mode (CMD32/33/38) returns zeros or ones afterward by the SCR bit; a restored inode pointing at an erased block loses data under the 2.11BSD order, the same hazard as on NOR (D). Erase-per-free is costly: the specification adds 250 ms per partially erased AU to the erase timeout (4.14.1, 4.14.4), so frees must batch at AU granularity (C, D) |
+| Inode before free, trim at free | Host-model and crash-cut test; the board run that followed cost 1,592 root erase sectors with trim against 1,374 without (`trim-cost-model.md`). The expectation plan on the trim branch (`docs/research/flash-storage-expectation-plan.md`) records host-model cost: create-and-delete with 732 of 989 sectors live costs 10.38 pages per file block with trim against 5.99 without | Carries as a precondition. Erase in SPI mode (CMD32/33/38) returns zeros or ones afterward by the SCR bit; a restored inode pointing at an erased block loses data under the 2.11BSD order, the same hazard as on NOR (D). Erase-per-free is costly: the specification adds 250 ms per partially erased AU to the erase timeout (4.14.1, 4.14.4), so frees must batch at AU granularity (C, D) |
 | Cleaning-cost knee near live share 0.8 | The knee is Dhara's cleaner cap: 5 steps, so u at most 0.8 keeps pace (D). The closed form is smooth: 2.69 at 0.80. The phrase "within 11 percent of FIFO from 0.85 up" in two drafts compares against the checkpoint column; against the closed form it is 26 percent high at 0.85 and 21 at 0.90 (recomputed here from the closed form) | Does not carry: the card's FTL is a black box with its own policy. The model carries only to a host-run cleaner, unmeasured on SD |
 
 Flash traffic (C, `flash-traffic-per-workload.md`, board counters, one run per
@@ -367,7 +374,8 @@ Ranked, at most five. Each estimate is E unless marked.
    NOR half (trim at free into Dhara) is refuted for compile workloads: the
    host model shows trim raising page writes from 5.99 to 10.38 per file
    block, and on the measured Pico eight compiles cost 1,592 root sector
-   erases with trim at free against 1,374 without.
+   erases with trim at free against 1,374 without. It is on `main` in the
+   flash-root kernels all the same, by the owner's ruling of 2026-12-29.
 
 Do not build:
 - An F2FS port or clone: GPL source, 4 KiB block minimum (about 32 KiB

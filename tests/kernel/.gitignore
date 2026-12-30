@@ -316,6 +316,14 @@ usb_console_*.mutant.*
 itrunc_order_test
 itrunc_order_kernel.o
 itrunc_order_*.mutant.*
+trim_dhara_*.o
+trim_flash.o
+trim_flash_driver.c
+trim_flash_shim/
+trim_order.img
+trim_order_*.o
+trim_order_*.mutant.*
+trim_order_test
 diag_stats_test
 diag_stats_*.mutant.c
 diag_stats_*.mutant.o

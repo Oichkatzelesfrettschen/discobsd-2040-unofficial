@@ -127,7 +127,7 @@ expect_mutant_rejected pending-read-before-timer \
 # Source wiring: the production paths reach the catch-up before the mask
 # lifts, and the tick handler feeds the record.
 flash_c=$topsrc/sys/arch/rp2040/dev/flash.c
-for fn in flash_erase flash_program fl_raw flstrategy; do
+for fn in flash_erase flash_program fl_checkpoint fl_trim fl_raw flstrategy; do
 	if ! check_call "$flash_c" "$fn" 'clock_catchup\\(\\)'; then
 		echo "clock_catchup: FAIL: $fn lifts the mask without catch-up" >&2
 		exit 1
@@ -138,7 +138,7 @@ grep -Fq 'clkcatch.armed = 1;' "$topsrc/sys/arch/rp2040/rp2040/clock.c"
 
 mkdir -p "$work/wiring"
 sed '/^\tclock_catchup();$/d' "$flash_c" >"$work/wiring/flash.c"
-for fn in flash_erase flash_program fl_raw flstrategy; do
+for fn in flash_erase flash_program fl_checkpoint fl_trim fl_raw flstrategy; do
 	if check_call "$work/wiring/flash.c" "$fn" 'clock_catchup\\(\\)'; then
 		echo "clock_catchup: FAIL: wiring check accepted $fn without catch-up" >&2
 		exit 1

@@ -25,8 +25,15 @@ struct bdevsw
     void    (*d_strategy) (struct buf*);
     daddr_t (*d_psize) (dev_t);                     /* query partition size */
     int     (*d_ioctl) (dev_t, u_int, caddr_t, int);
-    int     d_flags;                                /* tape flag */
+    int     d_flags;                                /* B_TAPE, D_TRIM */
 };
+
+/*
+ * d_flags bit: d_ioctl implements DIOCTRIM (sys/disk.h). bdev_trim() calls
+ * only a driver that sets it. The value is clear of B_TAPE (sys/buf.h),
+ * which bdwrite() reads from the same word.
+ */
+#define D_TRIM          0x00001
 
 #define MEM_MAJOR       1
 

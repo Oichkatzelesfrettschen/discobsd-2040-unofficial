@@ -223,7 +223,17 @@ def check_refusal(program):
                 result.stderr == "cliffordt: gate 1: %s\n" % message,
                 "message: %s" % args,
             )
-    return len(cases)
+    # A NUL byte on standard input must not end a word early.
+    nul_cases = (("h\0zz 0", "unknown gate"), ("h 0\0", "bad qubit index"))
+    for text, message in nul_cases:
+        result = run(program, [], text)
+        require(result.returncode == 1, "status: NUL in %r" % text)
+        require(result.stdout == "", "output: NUL in %r" % text)
+        require(
+            result.stderr == "cliffordt: gate 1: %s\n" % message,
+            "message: NUL in %r" % text,
+        )
+    return len(cases) + len(nul_cases)
 
 
 CHECKS = (
@@ -247,6 +257,7 @@ MUTANTS = (
     ("normalization skipped", "known", "while (k > 0) {", "while (k < 0) {"),
     ("bound one too high", "bound", "k > EXPONENT_MAX)", "k > EXPONENT_MAX + 1)"),
     ("bound one too low", "bound", "k > EXPONENT_MAX)", "k >= EXPONENT_MAX)"),
+    ("NUL ends a word", "refusal", "if (c == '\\0')", "if (c == '\\1')"),
 )
 
 

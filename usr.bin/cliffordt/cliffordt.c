@@ -222,6 +222,9 @@ next_word(char ***argp, char word[WORD_SIZE])
 	if (c == EOF)
 		return 0;
 	do {
+		/* A NUL byte would end the word early for strcmp(). */
+		if (c == '\0')
+			n = WORD_SIZE;
 		if (n < WORD_SIZE)
 			word[n++] = (char)c;
 	} while ((c = getchar()) != EOF && !isspace(c));

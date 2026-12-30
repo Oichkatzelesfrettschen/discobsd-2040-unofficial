@@ -98,3 +98,6 @@ An unknown gate, a bad qubit index or a gate past the bound
 ends the program with status 1 and a message that names the gate number.
 The state lines of the earlier gates stay on the standard output,
 and no probability line follows.
+A word that holds a NUL byte counts as an unknown gate.
+Empty input is the empty circuit:
+the program prints the probability line of the starting state and ends with status 0.

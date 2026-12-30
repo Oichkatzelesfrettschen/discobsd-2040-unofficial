@@ -548,7 +548,7 @@ check_script_credentials(void)
 	script.i_uid = 0;
 	script.i_gid = 0;
 	error = exec_image_access(&parameters, &script);
-	CHECK("execve chooses the owner of a set-ID script before the handlers run",
+	CHECK("a set-ID script's bits are chosen before the handlers run",
 	    error == 0 && parameters.uid == 0 && parameters.gid == 0);
 	error = exec_script_check(&parameters);
 	CHECK("a set-ID script runs with the caller's credentials",
@@ -591,6 +591,44 @@ check_script_credentials(void)
 	exec_finish(&parameters, &script);
 	CHECK("exec_finish drops the reference after the refusal",
 	    script.i_count == 0);
+
+	/*
+	 * A set-ID script whose interpreter carries one bit: the other
+	 * credential is the caller's, never the script's.
+	 */
+	reset_fixture(&parameters, "#!/bin/sh\n");
+	script.i_mode = ISUID | ISGID;
+	(void)exec_image_access(&parameters, &script);
+	interpreter.i_mode = ISGID;
+	interpreter.i_uid = 7;
+	interpreter.i_gid = 8;
+	error = exec_script_check(&parameters);
+	CHECK("a set-group-ID interpreter leaves the user the caller's",
+	    error == 0 && nested_uid == CALLER_UID && nested_gid == 8);
+	exec_finish(&parameters, &script);
+
+	reset_fixture(&parameters, "#!/bin/sh\n");
+	script.i_mode = ISUID | ISGID;
+	(void)exec_image_access(&parameters, &script);
+	interpreter.i_mode = ISUID;
+	interpreter.i_uid = 7;
+	interpreter.i_gid = 8;
+	error = exec_script_check(&parameters);
+	CHECK("a set-user-ID interpreter leaves the group the caller's",
+	    error == 0 && nested_uid == 7 && nested_gid == CALLER_GID);
+	exec_finish(&parameters, &script);
+
+	reset_fixture(&parameters, "#!/bin/sh\n");
+	script.i_mode = ISUID | ISGID;
+	script_fs.fs_flags = MNT_NOSUID;
+	(void)exec_image_access(&parameters, &script);
+	interpreter.i_mode = ISUID | ISGID;
+	interpreter.i_uid = 7;
+	interpreter.i_gid = 8;
+	error = exec_script_check(&parameters);
+	CHECK("the script's nosuid mount does not bind its interpreter",
+	    error == 0 && nested_uid == 7 && nested_gid == 8);
+	exec_finish(&parameters, &script);
 }
 
 int

@@ -1739,7 +1739,7 @@ then drops the reference with `irele()`. `exec_image_access()`
 mount; `execve()` calls it for the named file and `exec_script_check()` for
 the interpreter, so the set-ID bits of a script grant nothing and those of
 its interpreter apply. The fixture compiles the three functions verbatim. Its `namei()` models `igrab()` and `iget()`: a lookup that
-reaches a locked inode records the sleep and fails. Its 45 checks cover a
+reaches a locked inode records the sleep and fails. Its 48 checks cover a
 script that names itself (refused with ENOEXEC as a nested script, where the
 unmodified lookup sleeps on the lock its own process holds), an ordinary
 script, a lock and reference that another process takes on the script during
@@ -1750,8 +1750,10 @@ a release whose truncation of an unlinked script fails and must leave
 `u.u_error` as it was, the credentials of a plain, a set-user-ID and a
 set-group-ID file, a nosuid and a noexec mount, a set-ID script (the caller's
 credentials reach the interpreter's exec), a set-ID interpreter reached
-through a script, and an interpreter on a nosuid and on a noexec mount.
-`check-exec-script-lock-mutants` generates eight
+through a script, an interpreter on a nosuid and on a noexec mount, a set-ID
+script whose interpreter carries one of the two bits, and a set-ID
+interpreter reached from a script on a nosuid mount.
+`check-exec-script-lock-mutants` generates eleven
 mutants, each required to fail first at its named check: the lookup made
 with the script locked (`the interpreter lookup runs with the script
 unlocked`), the release left unrecorded (`exec_script_check records the
@@ -1760,8 +1762,16 @@ lock another process took on the script`), the release's error kept
 (`exec_finish keeps an error of the release out of the exec's result`), the
 caller's credentials left unset (`a plain file runs as the caller`), the
 noexec test removed (`a file on a noexec mount is refused`), the nosuid test
-removed (`a nosuid mount grants no set-ID credentials`) and the call for the
-interpreter removed (`a set-ID script runs with the caller's credentials`). The
+removed (`a nosuid mount grants no set-ID credentials`), the call for the
+interpreter removed (`a set-ID script runs with the caller's credentials`),
+the script's credential kept beside the interpreter's one bit and the
+interpreter's bits dropped after the script's (both `a set-group-ID
+interpreter leaves the user the caller's`), and the script's mount flags
+applied to the interpreter (`the script's nosuid mount does not bind its
+interpreter`). `execve()` is not compiled in the fixture: the extractor
+refuses a `kern_exec.c` whose `execve()` lacks the call to
+`exec_image_access()` ahead of `exec_check()`, and a twelfth mutant that
+removes the call must be refused with that message. The
 fixture models the lock flag and the reference count; the sleep itself, on
 Renode or a board, has not been run.
 

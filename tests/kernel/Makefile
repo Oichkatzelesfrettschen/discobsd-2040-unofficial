@@ -3997,7 +3997,8 @@ check-exec-clear-mutants: \
 # mutant fails first at the assertion named here.
 EXEC_SCRIPT_LOCK_MUTANTS=	lookup-locked release-unrecorded finish-unlocks \
     release-error-kept caller-reset-dropped noexec-ignored nosuid-ignored \
-    script-bits-kept
+    script-bits-kept script-bit-beside-interpreter-bit \
+    interpreter-bits-dropped-after-script-bits script-mount-binds-interpreter
 EXEC_SCRIPT_SRC=	${TOPSRC}/sys/kern/exec_script.c
 
 exec_script_lock_functions.c: exec_script_lock_extract.py \
@@ -4044,6 +4045,9 @@ check-exec-script-lock-mutants: \
 		noexec-ignored) expected='a file on a noexec mount is refused' ;; \
 		nosuid-ignored) expected='a nosuid mount grants no set-ID credentials' ;; \
 		script-bits-kept) expected="a set-ID script runs with the caller's credentials" ;; \
+		script-bit-beside-interpreter-bit) expected="a set-group-ID interpreter leaves the user the caller's" ;; \
+		interpreter-bits-dropped-after-script-bits) expected="a set-group-ID interpreter leaves the user the caller's" ;; \
+		script-mount-binds-interpreter) expected="the script's nosuid mount does not bind its interpreter" ;; \
 		esac; \
 		first=$$(grep -m 1 '^FAIL ' $$output || true); \
 		if [ "$$status" -ne 1 ] || [ "$$first" != "FAIL $$expected" ]; then \
@@ -4053,6 +4057,19 @@ check-exec-script-lock-mutants: \
 		fi; \
 		echo "PASS exec script lock $$mutation mutation rejected"; \
 	done
+	@set -eu; output=exec_script_lock_execve-call-dropped.mutant.out; \
+	if ${PYTHON} exec_script_lock_extract.py --root ${TOPSRC} \
+	    --output exec_script_lock_execve-call-dropped.mutant.c \
+	    --mutation execve-call-dropped >$$output 2>&1; then \
+		status=0; else status=$$?; fi; \
+	expected="FAIL execve chooses the named file's credentials before the handlers run"; \
+	if [ "$$status" -ne 1 ] || [ "$$(cat $$output)" != "$$expected" ] || \
+	    [ -e exec_script_lock_execve-call-dropped.mutant.c ]; then \
+		cat $$output >&2; \
+		echo "FAIL exec script lock execve-call-dropped mutation rejection" >&2; \
+		exit 1; \
+	fi; \
+	echo "PASS exec script lock execve-call-dropped mutation rejected"
 
 .PHONY: check-exec-script-lock-mutants
 

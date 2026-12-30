@@ -57,10 +57,16 @@ INTERPRETER = (
     "        goto done;\n"
 )
 
+EXECVE_SIGNATURE = "void\nexecve(void)"
+EXECVE_CALL = "    if ((error = exec_image_access(&eparam, ip)) != 0) {\n"
+EXECVE_CHECK = "    if ((error = exec_check(&eparam)))\n"
+
 # Each mutant names the extracted function it changes. The first four break
 # one part of the rule that the script's inode lock is released before the
-# interpreter lookup and stays released; the last four break the choice of
-# the image's credentials.
+# interpreter lookup and stays released; the next seven break the choice of
+# the image's credentials. The last removes execve()'s own call, which
+# require_execve_call() refuses before a fixture is written, since execve()
+# itself is not compiled here.
 MUTATIONS = {
     # The lookup runs with the script still locked.
     "lookup-locked": (CHECK_SIGNATURE, UNLOCK + RECORD, ""),
@@ -82,7 +88,46 @@ MUTATIONS = {
     "nosuid-ignored": (ACCESS_SIGNATURE, NOSUID, "    {\n"),
     # The set-ID bits of the script survive the interpreter lookup.
     "script-bits-kept": (CHECK_SIGNATURE, INTERPRETER, ""),
+    # The script's credential survives where the interpreter sets the other.
+    "script-bit-beside-interpreter-bit": (
+        CHECK_SIGNATURE,
+        INTERPRETER,
+        "    int script_uid = epp->uid, script_gid = epp->gid;\n"
+        + INTERPRETER
+        + "    if ((ip->i_mode & (ISUID | ISGID)) == ISGID)\n"
+        "        epp->uid = script_uid;\n"
+        "    if ((ip->i_mode & (ISUID | ISGID)) == ISUID)\n"
+        "        epp->gid = script_gid;\n",
+    ),
+    # The interpreter's bits are dropped when the script carried its own.
+    "interpreter-bits-dropped-after-script-bits": (
+        CHECK_SIGNATURE,
+        INTERPRETER,
+        "    int chosen = epp->uid != u.u_uid || epp->gid != u.u_groups[0];\n"
+        + INTERPRETER
+        + "    if (chosen) {\n        epp->uid = u.u_uid;\n"
+        "        epp->gid = u.u_groups[0];\n    }\n",
+    ),
+    # A nosuid mount under the script suppresses the interpreter's bits.
+    "script-mount-binds-interpreter": (
+        ACCESS_SIGNATURE,
+        NOSUID,
+        "    if (((INODE_FILESYSTEM(ip)->fs_flags | (epp->ip != NULL ?\n"
+        "        INODE_FILESYSTEM(epp->ip)->fs_flags : 0)) & MNT_NOSUID) == 0) {\n",
+    ),
+    # execve() no longer chooses credentials for the named file.
+    "execve-call-dropped": (EXECVE_SIGNATURE, EXECVE_CALL, "    if (0) {\n"),
 }
+
+
+def require_execve_call(function: str) -> None:
+    """Refuse an execve() that reaches the handlers without choosing credentials."""
+    call = function.find(EXECVE_CALL)
+    check = function.find(EXECVE_CHECK)
+    if function.count(EXECVE_CALL) != 1 or check < 0 or call > check:
+        raise SystemExit(
+            "FAIL execve chooses the named file's credentials before the handlers run"
+        )
 
 
 def main() -> None:
@@ -91,6 +136,16 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--mutation", choices=sorted(MUTATIONS))
     arguments = parser.parse_args()
+
+    execve = extract_function(
+        (arguments.root / "sys/kern/kern_exec.c").read_text(),
+        EXECVE_SIGNATURE,
+        EXECVE_SIGNATURE,
+    )
+    if arguments.mutation == "execve-call-dropped":
+        _, before, after = MUTATIONS[arguments.mutation]
+        execve = execve.replace(before, after, 1)
+    require_execve_call(execve)
 
     parts = []
     for name, signature in (

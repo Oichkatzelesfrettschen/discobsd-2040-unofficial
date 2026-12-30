@@ -23,6 +23,7 @@ struct anode {
 } Node[MAXNODES];
 int Nn;  /* number of nodes */
 char	*Fname;
+int	Status;	/* 1 once a subtree could not be read */
 time_t	Now;
 int	Argc,
 	Ai,
@@ -85,7 +86,7 @@ main(argc, argv)
 	int descend();
 
 	struct anode *exlist;
-	int paths;
+	int paths, len;
 	register char *cp, *sp = 0;
 #ifdef	SUID_PWD
 	FILE *pwd, *popen();
@@ -130,6 +131,8 @@ usage:		fprintf(stderr, "Usage: find path-list predicate-list\n");
 		sp = 0;
 		fchdir(Home);
 		strcpy(Pathname, Argv[Pi]);
+		for (len = strlen(Pathname); len > 1 && Pathname[len-1] == '/'; )
+			Pathname[--len] = '\0';
 		if(cp = rindex(Pathname, '/')) {
 			sp = cp + 1;
 			*cp = '\0';
@@ -139,7 +142,7 @@ usage:		fprintf(stderr, "Usage: find path-list predicate-list\n");
 			}
 			*cp = '/';
 		}
-		Fname = sp? sp: Pathname;
+		Fname = (sp && *sp)? sp: Pathname;
 		if (!Xdev)
 			stat(Pathname, &Devstat);
 		descend(Pathname, Fname, exlist); /* to find files that match  */
@@ -150,7 +153,7 @@ usage:		fprintf(stderr, "Usage: find path-list predicate-list\n");
 		cpio();
 		printf("%ld blocks\n", Blocks*10);
 	}
-	exit(0);
+	exit(Status);
 }
 
 /* compile time functions:  priority is  expr()<e1()<e2()<e3()  */
@@ -727,11 +730,15 @@ descend(name, fname, exlist)
 		--c1;
 	endofname = c1;
 
-	if (chdir(fname) == -1)
+	if (chdir(fname) == -1) {
+		fprintf(stderr, "find: cannot open < %s >\n", name);
+		Status = 1;
 		return(0);
+	}
 	if ((dir = opendir(".")) == NULL) {
 		fprintf(stderr, "find: cannot open < %s >\n", name);
 		rv = 0;
+		Status = 1;
 		goto ret;
 	}
 	for (dp = readdir(dir); dp != NULL; dp = readdir(dir)) {

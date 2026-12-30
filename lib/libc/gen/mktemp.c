@@ -15,19 +15,29 @@
 #define	YES	1
 #define	NO	0
 
-static int
-_gettemp(char *as, int *doopen)
+int _gettemp(char *as, int *doopen, int domkdir);
+
+/*
+ * Replace the trailing X's of the template and claim the name: open the
+ * file when doopen is given, make the directory when domkdir is set, and
+ * otherwise report a name that stat() does not find. The scan for X's
+ * stops at the first byte of the template. A failure yields zero, with
+ * errno set and the template's directory part intact.
+ */
+int
+_gettemp(char *as, int *doopen, int domkdir)
 {
 	register char	*start, *trv;
 	struct stat	sbuf;
 	u_int	pid;
+	int	rv;
 
 	pid = getpid();
 
 	/* extra X's get set to 0's */
 	for (trv = as; *trv; ++trv);
-	while (*--trv == 'X') {
-		*trv = (pid % 10) + '0';
+	while (trv > as && trv[-1] == 'X') {
+		*--trv = (pid % 10) + '0';
 		pid /= 10;
 	}
 
@@ -36,12 +46,21 @@ _gettemp(char *as, int *doopen)
 	 * six X's and you can't write the directory, this will run for
 	 * a *very* long time.
 	 */
-	for (start = ++trv; trv > as && *trv != '/'; --trv);
+	for (start = trv; trv > as && *trv != '/'; --trv);
 	if (*trv == '/') {
-		*trv = '\0';
-		if (stat(as, &sbuf) || !(sbuf.st_mode & S_IFDIR))
+		if (trv == as)
+			rv = stat("/", &sbuf);
+		else {
+			*trv = '\0';
+			rv = stat(as, &sbuf);
+			*trv = '/';
+		}
+		if (rv)
 			return(NO);
-		*trv = '/';
+		if ((sbuf.st_mode & S_IFMT) != S_IFDIR) {
+			errno = ENOTDIR;
+			return(NO);
+		}
 	}
 	else if (stat(".", &sbuf) == -1)
 		return(NO);
@@ -53,13 +72,21 @@ _gettemp(char *as, int *doopen)
 		    if (errno != EEXIST)
 			return(NO);
 		}
+		else if (domkdir) {
+		    if (mkdir(as, 0700) == 0)
+			return(YES);
+		    if (errno != EEXIST)
+			return(NO);
+		}
 		else if (stat(as, &sbuf))
 			return(errno == ENOENT ? YES : NO);
 
 		/* tricky little algorithm for backward compatibility */
 		for (trv = start;;) {
-			if (!*trv)
+			if (!*trv) {
+				errno = EEXIST;
 				return(NO);
+			}
 			if (*trv == 'z')
 				*trv++ = 'a';
 			else {
@@ -79,11 +106,11 @@ mkstemp(char *as)
 {
 	int	fd;
 
-	return (_gettemp(as, &fd) ? fd : -1);
+	return (_gettemp(as, &fd, 0) ? fd : -1);
 }
 
 char *
 mktemp(char *as)
 {
-	return(_gettemp(as, (int *)NULL) ? as : (char *)NULL);
+	return(_gettemp(as, (int *)NULL, 0) ? as : (char *)NULL);
 }

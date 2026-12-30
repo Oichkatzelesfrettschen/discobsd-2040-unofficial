@@ -1294,24 +1294,6 @@
    "require": "\\b(PSWP|PINOD|PRIBIO)\\b|\\bPZERO *(-|\\))|\\bILOCK *\\("
   },
   {
-   "caller": "endvfork",
-   "callee": "sleep",
-   "without": [
-    "issignal"
-   ],
-   "reason": "every sleep here is at PZERO or below, so tsleep neither catches nor tests a signal",
-   "require": "\\b(PSWP|PINOD|PRIBIO)\\b|\\bPZERO *(-|\\))|\\bILOCK *\\("
-  },
-  {
-   "caller": "newproc",
-   "callee": "sleep",
-   "without": [
-    "issignal"
-   ],
-   "reason": "every sleep here is at PZERO or below, so tsleep neither catches nor tests a signal",
-   "require": "\\b(PSWP|PINOD|PRIBIO)\\b|\\bPZERO *(-|\\))|\\bILOCK *\\("
-  },
-  {
    "caller": "__sysctl",
    "callee": "sleep",
    "without": [
@@ -1340,15 +1322,6 @@
   },
   {
    "caller": "ptrace",
-   "callee": "sleep",
-   "without": [
-    "issignal"
-   ],
-   "reason": "every sleep here is at PZERO or below, so tsleep neither catches nor tests a signal",
-   "require": "\\b(PSWP|PINOD|PRIBIO)\\b|\\bPZERO *(-|\\))|\\bILOCK *\\("
-  },
-  {
-   "caller": "ttycheckoutq",
    "callee": "sleep",
    "without": [
     "issignal"

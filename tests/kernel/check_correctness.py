@@ -138,12 +138,11 @@ def build(work, suite, changes):
             extra += ["-Wno-pointer-to-int-cast"]
         elif name == "kern_fork.c":
             # newproc()'s setjmp() resumes only the child; the gate follows
-            # the parent. fork() and vfork() move aside from libc's.
+            # the parent. fork() moves aside from libc's.
             extra += [
                 "-include",
                 str(TESTS / "itimer_setjmp.h"),
                 "-Dfork=gate_fork",
-                "-Dvfork=gate_vfork",
             ]
         elif name == "sys_generic.c" and base_suite == "itimer":
             # select1() is the unit under test; rwuio() is linked but never

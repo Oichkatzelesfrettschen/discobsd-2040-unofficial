@@ -90,8 +90,8 @@ def check_tree(root: Path, overrides: dict[str, str] | None = None) -> None:
         raise CheckError("syscall master must contain slots 0 through 162")
     if syscall_records[23][2:5] != ["__sysctl", "ALWAYS", "__sysctl"]:
         raise CheckError("syscall 23 must remain __sysctl")
-    if syscall_records[66][2] != "vfork":
-        raise CheckError("dispatch slot 66 must remain vfork")
+    if syscall_records[66] != ["66", "0", "fork", "ALWAYS", "vfork", "-"]:
+        raise CheckError("dispatch slot 66 must remain vfork, handled by fork()")
     if syscall_records[81] != ["81", "0", "getpgrp", "ALWAYS", "getpgrp", "getpgrp=81"]:
         raise CheckError("syscall 81 must remain zero-argument getpgrp")
     if syscall_records[156] != ["156", "2", "futimes", "ALWAYS", "futimes", "futimes=156"]:

@@ -14,8 +14,7 @@ from elftools.elf.elffile import ELFFile
 from elftools.elf.relocation import RelocationSection
 
 CORE = (("kern_synch", "schedcpu", "schedcpu"),
-        ("kern_synch", "tsleep", "endtsleep"),
-        ("tty", "ttycheckoutq", "wakeup"))
+        ("kern_synch", "tsleep", "endtsleep"))
 PICO_CALC = (("picokbd", "kbd_poll", "kbd_poll"),
              ("picokbd", "picokbd_poll_start", "kbd_poll"),
              ("picokbd", "picokbd_reg", "kbdreq_timeout"),

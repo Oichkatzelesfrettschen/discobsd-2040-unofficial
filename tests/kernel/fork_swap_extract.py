@@ -65,9 +65,16 @@ def main() -> None:
     )
     init = (args.root / "sys/kern/init_main.c").read_text()
     boot = init[
-        init.index("fork_result = newproc(0);") : init.index("/* Child process with pid 1:")
+        init.index("fork_result = newproc();") : init.index("/* Child process with pid 1:")
     ]
     boot = "static void fork_swap_boot(void) { int fork_result; " + boot + "}\n"
+    # The handler syscalls.master gives slot 66, vfork in the trace table.
+    # check-kernel-metadata holds the generated dispatch table to the master.
+    master = (args.root / "sys/kern/syscalls.master").read_text()
+    handlers = [line.split("|")[2] for line in master.splitlines() if line.startswith("66|")]
+    if len(handlers) != 1:
+        raise SystemExit("fork_swap_extract: slot 66 is not unique")
+    slot_66 = f"static void\ndispatch_slot_66(void)\n{{\n    {handlers[0]} ();\n}}\n"
     release = extract_function(text, "void\nexec_text_release(", "text release")
     # exit()'s zombie conversion, which swap_lost_retire() shares. Its one
     # caller in this file is the SDSWAP_ENABLED retirement path.
@@ -99,6 +106,8 @@ def main() -> None:
         + sched
         + "\n"
         + fork
+        + "\n"
+        + slot_66
         + "\n"
         + release
         + "\n"

@@ -43,13 +43,13 @@ STDSRC		= abort.c alarm.c aligned_alloc.c assert_fail.c asctime.c atof.c atoi.c 
 		  getcwd.c getpwent.c getttyent.c getttynam.c getusershell.c \
 		  getwd.c index.c initgroups.c isascii.c isatty.c isblank.c \
 		  isctype.c isinff.c isnanf.c \
-		  knlist.c ldexp.c localeconv.c malloc.c mktemp.c mktime.c modf.c modff.c ndbm.c \
+		  knlist.c ldexp.c localeconv.c malloc.c mkdtemp.c mktemp.c mktime.c modf.c modff.c ndbm.c \
 		  nlist.c opendir.c perror.c popen.c psignal.c qsort.c qsort_r.c raise.c \
 		  random.c readdir.c regex.c rindex.c scandir.c seekdir.c \
 		  setenv.c sethostname.c setlocale.c setmode.c setpgid.c siginterrupt.c \
 		  siglist.c signal.c sigsetops.c sleep.c strcasecmp.c \
 		  stpcpy.c stpncpy.c strcat.c strcmp.c strcpy.c strdup.c \
-		  strndup.c strnlen.c strftime.c strlen.c \
+		  strndup.c strnlen.c strftime.c strlen.c strsignal.c \
 		  strncat.c strncmp.c strncpy.c swab.c sysconf.c sysctl.c syslog.c \
 		  system.c tcattr.c tcdrain.c tcflow.c tcflush.c tcgetpgrp.c tcgetwinsize.c tcsendbreak.c tcsetpgrp.c tcsetwinsize.c telldir.c time.c timespec_get.c timezone.c tolower.c toupper.c tzset.c \
 		  ttyname.c ttyslot.c \
@@ -67,13 +67,13 @@ STDOBJ		= abort.o alarm.o aligned_alloc.o assert_fail.o asctime.o atof.o atoi.o 
 		  getcwd.o getpwent.o getttyent.o getttynam.o getusershell.o \
 		  getwd.o index.o initgroups.o isascii.o isatty.o isblank.o \
 		  isctype.o isinff.o isnanf.o \
-		  knlist.o ldexp.o localeconv.o malloc.o mktemp.o mktime.o modf.o modff.o ndbm.o \
+		  knlist.o ldexp.o localeconv.o malloc.o mkdtemp.o mktemp.o mktime.o modf.o modff.o ndbm.o \
 		  nlist.o opendir.o perror.o popen.o psignal.o qsort.o qsort_r.o raise.o \
 		  random.o readdir.o regex.o rindex.o scandir.o seekdir.o \
 		  setenv.o sethostname.o setlocale.o setmode.o setpgid.o siginterrupt.o \
 		  siglist.o signal.o sigsetops.o sleep.o strcasecmp.o \
 		  stpcpy.o stpncpy.o strcat.o strcmp.o strcpy.o strdup.o \
-		  strndup.o strnlen.o strftime.o strlen.o \
+		  strndup.o strnlen.o strftime.o strlen.o strsignal.o \
 		  strncat.o strncmp.o strncpy.o swab.o sysconf.o sysctl.o syslog.o \
 		  system.o tcattr.o tcdrain.o tcflow.o tcflush.o tcgetpgrp.o tcgetwinsize.o tcsendbreak.o tcsetpgrp.o tcsetwinsize.o telldir.o time.o timespec_get.o timezone.o tolower.o toupper.o tzset.o \
 		  ttyname.o ttyslot.o \

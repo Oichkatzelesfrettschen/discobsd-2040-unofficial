@@ -33,8 +33,11 @@
 #include <string.h>
 #include <unistd.h>
 
-/* _gettemp() in mktemp.c replaces the trailing X's and reports a free name. */
-int _gettemp(char *as, int *doopen);
+/*
+ * _gettemp() in mktemp.c replaces the trailing X's and makes the directory,
+ * mode 0700, trying the next name while mkdir() reports EEXIST.
+ */
+int _gettemp(char *as, int *doopen, int domkdir);
 
 char *
 mkdtemp(char *as)
@@ -46,9 +49,7 @@ mkdtemp(char *as)
 		errno = EINVAL;
 		return (char *)NULL;
 	}
-	if (!_gettemp(as, (int *)NULL))
-		return (char *)NULL;
-	if (mkdir(as, 0700) == -1)
+	if (!_gettemp(as, (int *)NULL, 1))
 		return (char *)NULL;
 	return as;
 }

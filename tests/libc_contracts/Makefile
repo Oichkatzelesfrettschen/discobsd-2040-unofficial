@@ -692,13 +692,54 @@ STRSIGNAL_SOURCE_CFLAGS=	${STRSIGNAL_CFLAGS} -nostdinc \
 		-Dmkdtemp=db_mkdtemp -Dstrsignal=db_strsignal \
 		-D_gettemp=db_gettemp -Dmktemp=db_mktemp \
 		-Dmkstemp=db_mkstemp -Dsys_siglist=db_sys_siglist \
-		-Dstat=test_stat -Derrno=mkdtemp_test_errno
+		-Dstat=test_stat -Dmkdir=test_mkdir \
+		-Derrno=mkdtemp_test_errno
 STRSIGNAL_OBJS=	strsignal_strsignal.o strsignal_siglist.o \
 		strsignal_mkdtemp.o strsignal_mktemp.o strsignal_ctype.o \
 		strsignal_host_stat.o strsignal_host_helper.o
 
-check-strsignal-mkdtemp: strsignal_mkdtemp_contract_test
+# Each mutant is mktemp.c with one defect, linked with the unchanged objects.
+STRSIGNAL_MUTANTS=	scan-unbounded exists-ends-search notdir-errno-unset \
+		parent-left-cut root-parent-unhandled
+
+check-strsignal-mkdtemp: strsignal_mkdtemp_contract_test \
+    ${STRSIGNAL_MUTANTS:@mutation@strsignal_mkdtemp_${mutation}.mutant.test@}
 	${TEST_EXECUTION} run libc.strsignal-mkdtemp.native -- ./strsignal_mkdtemp_contract_test
+	@set -eu; for mutation in ${STRSIGNAL_MUTANTS}; do \
+		output=strsignal_mkdtemp_$$mutation.mutant.out; \
+		if ./strsignal_mkdtemp_$$mutation.mutant.test >$$output 2>&1; then \
+			status=0; else status=$$?; fi; \
+		case $$mutation in \
+		scan-unbounded) expected='the byte ahead of a bare template is left alone' ;; \
+		exists-ends-search) expected='a name that exists is passed over' ;; \
+		notdir-errno-unset) expected='a parent that is not a directory: ENOTDIR' ;; \
+		parent-left-cut) expected='the directory part survives an absent parent' ;; \
+		root-parent-unhandled) expected='a template in the root directory reaches mkdir' ;; \
+		esac; \
+		first=$$(grep -m 1 '^FAIL: ' $$output || true); \
+		if [ "$$status" -ne 1 ] || [ "$$first" != "FAIL: $$expected" ]; then \
+			cat $$output >&2; \
+			echo "FAIL strsignal-mkdtemp $$mutation mutation rejection" >&2; \
+			exit 1; \
+		fi; \
+		echo "PASS strsignal-mkdtemp $$mutation mutation rejected"; \
+	done
+
+.for mutation in ${STRSIGNAL_MUTANTS}
+strsignal_mkdtemp_${mutation}.mutant.c: strsignal_mkdtemp_mutate.py \
+    ${TARGET_DIR}/mktemp.c
+	${PYTHON} ${.CURDIR}/strsignal_mkdtemp_mutate.py --root ${TOPSRC} \
+	    --output $@ --mutation ${mutation}
+
+strsignal_mkdtemp_${mutation}.mutant.test: strsignal_mkdtemp_contract_test \
+    strsignal_mkdtemp_${mutation}.mutant.c
+	${HOSTCC} ${STRSIGNAL_SOURCE_CFLAGS} -c \
+	    -o strsignal_mkdtemp_${mutation}.mutant.o \
+	    strsignal_mkdtemp_${mutation}.mutant.c
+	${HOSTCC} -o $@ strsignal_contract_main.o \
+	    ${STRSIGNAL_OBJS:Nstrsignal_mktemp.o} \
+	    strsignal_mkdtemp_${mutation}.mutant.o
+.endfor
 
 strsignal_mkdtemp_contract_test: strsignal_mkdtemp_contract_test.c \
     ${STRSIGNAL_OBJS}
@@ -2080,7 +2121,9 @@ clean:
 		ansi_shared_byte_bad.o ansi_shared_byte_bad_test ansi_shared_byte_bad.log stdio_lock_bad.log
 	rm -f waitpid_contract_test waitpid_contract.o
 	rm -f strsignal_mkdtemp_contract_test strsignal_contract_main.o \
-		${STRSIGNAL_OBJS}
+		${STRSIGNAL_OBJS} strsignal_mkdtemp_*.mutant.c \
+		strsignal_mkdtemp_*.mutant.o strsignal_mkdtemp_*.mutant.test \
+		strsignal_mkdtemp_*.mutant.out
 	rm -f ${QEMU_TESTS} ${QEMU_STRTOX_OBJS} ${QEMU_PRINTF_OBJS} ${QEMU_SCANF_OBJS} \
 		random_random_arm.o qemu_support_direct.o qemu_stdio_shim.o
 

@@ -31,6 +31,8 @@
  * stat and errno, so this file defines the errno cell the tree sources see
  * and a stat that copies st_mode from the host helper into the tree's
  * struct stat. _gettemp() takes ENOENT from that stat to mean a free name.
+ * mkdir counts its calls and fails the next one on request: with EEXIST
+ * (mkdir_refusal 1, cleared after one call) or with EACCES (mkdir_refusal 2).
  */
 #include <sys/types.h>
 #include <sys/stat.h>
@@ -39,6 +41,10 @@
 int errno;
 
 int host_stat_mode(const char *, unsigned *, int *);
+int host_mkdir(const char *, unsigned);
+
+int mkdir_refusal;
+int mkdir_calls;
 
 int
 stat(const char *p, struct stat *sb)
@@ -52,4 +58,27 @@ stat(const char *p, struct stat *sb)
 	else
 		errno = absent ? ENOENT : EIO;
 	return r;
+}
+
+int
+mkdir(const char *p, mode_t mode)
+{
+	int r;
+
+	mkdir_calls++;
+	if (mkdir_refusal == 1) {
+		mkdir_refusal = 0;
+		errno = EEXIST;
+		return -1;
+	}
+	if (mkdir_refusal == 2) {
+		errno = EACCES;
+		return -1;
+	}
+	r = host_mkdir(p, (unsigned)mode);
+	if (r != 0) {
+		errno = r == 1 ? EEXIST : EIO;
+		return -1;
+	}
+	return 0;
 }

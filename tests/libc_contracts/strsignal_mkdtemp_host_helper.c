@@ -31,7 +31,8 @@
  * struct stat is 56 bytes and the host's is 88, so this file is compiled
  * with host headers and reports only st_mode, and whether a failure is
  * ENOENT, through plain ints. It calls fstatat(), so it depends on no
- * symbol the contract renames.
+ * symbol the contract renames. host_mkdir() makes a directory and reports a
+ * failure as 1 for EEXIST and 2 for any other error.
  */
 #define _GNU_SOURCE
 #include <sys/stat.h>
@@ -50,4 +51,12 @@ host_stat_mode(const char *p, unsigned *m, int *e)
 	*m = (unsigned)h.st_mode;
 	*e = 0;
 	return 0;
+}
+
+int
+host_mkdir(const char *p, unsigned mode)
+{
+	if (mkdirat(AT_FDCWD, p, (mode_t)mode) == 0)
+		return 0;
+	return errno == EEXIST ? 1 : 2;
 }

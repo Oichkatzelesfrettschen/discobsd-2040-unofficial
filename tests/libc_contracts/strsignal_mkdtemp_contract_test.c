@@ -32,7 +32,9 @@
  * mkdtemp replaces the trailing X's, creates a directory mode 0700, and
  * returns the template it wrote. A template that does not end in six X's
  * fails with EINVAL and leaves both the template and the file system as
- * they were.
+ * they were. The scan for X's stays inside the template; a name mkdir()
+ * reports as existing is passed over for the next one; every other failure
+ * returns NULL with errno set and the directory part of the template intact.
  */
 #include <sys/types.h>
 #include <sys/stat.h>
@@ -44,6 +46,10 @@
 #include <unistd.h>
 
 static int failures;
+
+/* The mkdir of strsignal_mkdtemp_host_stat.c: its call count and refusals. */
+extern int mkdir_refusal;
+extern int mkdir_calls;
 
 static void
 check(int ok, const char *what)
@@ -72,6 +78,74 @@ check_bad_template(const char *stem, const char *what)
 		(void)rmdir(tmpl);
 }
 
+static void
+check_failures_and_retry(void)
+{
+	char bare[8] = "XXXXXXX";	/* bare[0] stands ahead of the template */
+	char tmpl[64];
+	char orig[64];
+	char *dir;
+	struct stat sb;
+
+	/* A template of six X's and nothing else, made in the working directory. */
+	check(chdir("/tmp") == 0, "chdir /tmp");
+	dir = mkdtemp(bare + 1);
+	check(bare[0] == 'X', "the byte ahead of a bare template is left alone");
+	check(dir == bare + 1 && stat(bare + 1, &sb) == 0 &&
+	    S_ISDIR(sb.st_mode), "a bare six-X template names a directory");
+	if (dir != NULL)
+		(void)rmdir(bare + 1);
+
+	/* mkdir() finds the first name taken: the next name is tried. */
+	snprintf(tmpl, sizeof(tmpl), "/tmp/strsignal_mkdtemp_r_XXXXXX");
+	mkdir_calls = 0;
+	mkdir_refusal = 1;
+	dir = mkdtemp(tmpl);
+	check(dir == tmpl && mkdir_calls == 2 && stat(tmpl, &sb) == 0 &&
+	    S_ISDIR(sb.st_mode), "a name that exists is passed over");
+	if (dir != NULL)
+		(void)rmdir(tmpl);
+
+	/* mkdir() fails for another reason: NULL, its errno, one attempt. */
+	snprintf(tmpl, sizeof(tmpl), "/tmp/strsignal_mkdtemp_a_XXXXXX");
+	mkdir_calls = 0;
+	mkdir_refusal = 2;
+	errno = 0;
+	dir = mkdtemp(tmpl);
+	check(dir == NULL && errno == EACCES && mkdir_calls == 1,
+	    "a mkdir failure other than EEXIST ends the search with its errno");
+	mkdir_refusal = 0;
+
+	/* The parent is a file. */
+	snprintf(tmpl, sizeof(tmpl), "/etc/passwd/aXXXXXX");
+	mkdir_calls = 0;
+	errno = 0;
+	dir = mkdtemp(tmpl);
+	check(dir == NULL && errno == ENOTDIR && mkdir_calls == 0,
+	    "a parent that is not a directory: ENOTDIR");
+	check(strncmp(tmpl, "/etc/passwd/a", 13) == 0,
+	    "the directory part survives a refused parent");
+
+	/* The parent is absent. */
+	snprintf(tmpl, sizeof(tmpl), "/tmp/strsignal_mkdtemp_%ld_absent/aXXXXXX",
+	    (long)getpid());
+	strcpy(orig, tmpl);
+	errno = 0;
+	dir = mkdtemp(tmpl);
+	check(dir == NULL && errno == ENOENT, "an absent parent: ENOENT");
+	check(strncmp(tmpl, orig, strlen(orig) - 6) == 0,
+	    "the directory part survives an absent parent");
+
+	/* The root directory as parent reaches mkdir(). */
+	snprintf(tmpl, sizeof(tmpl), "/XXXXXX");
+	mkdir_calls = 0;
+	mkdir_refusal = 2;
+	dir = mkdtemp(tmpl);
+	check(dir == NULL && mkdir_calls == 1 && tmpl[0] == '/',
+	    "a template in the root directory reaches mkdir");
+	mkdir_refusal = 0;
+}
+
 int
 main(void)
 {
@@ -96,6 +170,8 @@ main(void)
 	check_bad_template("plain", "no X suffix: EINVAL");
 	check_bad_template("XXXXX", "five X suffix: EINVAL");
 	check_bad_template("XXXXXXz", "X's not trailing: EINVAL");
+
+	check_failures_and_retry();
 
 	if (failures == 0)
 		printf("strsignal_mkdtemp_contract: pass\n");

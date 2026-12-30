@@ -752,7 +752,8 @@ descend(name, fname, exlist)
 		if(!descend(name, Fname, exlist)) {
 			*endofname = '\0';
 			fchdir(Home);
-			if(chdir(Pathname) == -1) {
+			/* The truncation empties Pathname when name is "/". */
+			if(chdir(*Pathname? Pathname: "/") == -1) {
 				fprintf(stderr, "find: bad directory tree\n");
 				exit(1);
 			}

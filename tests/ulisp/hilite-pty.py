@@ -145,8 +145,10 @@ def session(binary, doc, keys, term="xterm", args=(), cols=80, gap=0.04):
         env = {"ULISPDOC": doc, "PATH": os.environ.get("PATH", "/usr/bin")}
         if term is not None:
             env["TERM"] = term
+        # The editor reads the size once per line, so the child sets it on
+        # its terminal before the interpreter exists.
+        fcntl.ioctl(1, termios.TIOCSWINSZ, struct.pack("HHHH", 24, cols, 0, 0))
         os.execve(binary, [binary, "-w", "4000", *args], env)
-    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 24, cols, 0, 0))
     out = b""
 
     def drain(seconds, quiet=None, until=None):

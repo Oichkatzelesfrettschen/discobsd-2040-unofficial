@@ -33,7 +33,9 @@ sync(void)
 {
     register struct mount *mp;
     register struct fs *fs;
+#ifndef TRIM_ON_FREE
     int async;
+#endif
 
     if (updlock)
         return;
@@ -44,10 +46,18 @@ sync(void)
         fs = &mp->m_filsys;
         if (fs->fs_ilock || fs->fs_flock)
             continue;
+#ifdef TRIM_ON_FREE
+        /*
+         * MNT_ASYNC stays set: while the superblock write is delayed it
+         * keeps free() from trimming.
+         */
+        ufs_sync(mp);
+#else
         async = mp->m_flags & MNT_ASYNC;
         mp->m_flags &= ~MNT_ASYNC;
         ufs_sync(mp);
         mp->m_flags |= async;
+#endif
     }
     updlock = 0;
 }

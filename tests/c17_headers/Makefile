@@ -211,7 +211,7 @@ ctype_no_isblank.contract= ctype_contract
 # because the definitions sit under #ifndef and the first one included
 # decides the macro.  <sys/dir.h> needs <sys/types.h> in front of it.
 NULL_HEADERS=	stddef.h stdio.h stdlib.h string.h time.h unistd.h \
-		sys/param.h sys/dir.h
+		sys/param.h sys/dir.h dirent.h
 sys/dir.h.null=	-DNULL_NEEDS_TYPES
 
 # One libc header and one header the kernel shares, each with NULL back at

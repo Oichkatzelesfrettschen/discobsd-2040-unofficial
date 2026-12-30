@@ -166,6 +166,22 @@ class GeneratedSyncTest(unittest.TestCase):
         with self.assertRaisesRegex(sync.SyncError, "PICOCALC_LEAN: Config must equal"):
             sync.check(self.root)
 
+    def test_sd_variant_carrying_trim_on_free_is_rejected(self):
+        self.mutate(sync.COMPILE / "PICOCALC_SD/Config", "options         SYSTRACE\n",
+                    "options         SYSTRACE\noptions         TRIM_ON_FREE\n")
+        with self.assertRaisesRegex(sync.SyncError, "PICOCALC_SD: Config must equal"):
+            sync.check(self.root)
+
+    def test_flash_root_without_trim_on_free_is_rejected(self):
+        # The lean kernel repeats every directive of PICOCALC it does not cut,
+        # so a PICOCALC that loses the option differs from it.
+        path = self.root / sync.COMPILE / "PICOCALC/Config"
+        path.write_text("".join(
+            line for line in path.read_text().splitlines(keepends=True)
+            if "TRIM_ON_FREE" not in line))
+        with self.assertRaisesRegex(sync.SyncError, "PICOCALC_LEAN: Config must equal"):
+            sync.check(self.root)
+
     def test_sd_variant_without_systrace_is_rejected(self):
         self.mutate(sync.COMPILE / "PICOCALC_SD/Config", "options         SYSTRACE\n", "")
         with self.assertRaisesRegex(sync.SyncError, "PICOCALC_SD: Config must equal"):

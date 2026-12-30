@@ -11,6 +11,38 @@ from pathlib import Path
 
 # name -> (source file name, old fragment, new fragment)
 MUTATIONS = {
+    # A DIAGNOSTIC kernel sets ILOCKED without recording the holder, in the hold
+    # function itself and at one call site at a time.
+    "holder-unrecorded": (
+        "ufs_inode.c",
+        "    inode_holder[ip - inode] = u.u_procp - proc;\n",
+        "",
+    ),
+    "holder-igrab-untagged": (
+        "ufs_inode.c",
+        "    capacity_note(CAPACITY_INODE, 0);\n    inode_hold(ip);\n}",
+        "    capacity_note(CAPACITY_INODE, 0);\n    ip->i_flag |= ILOCKED;\n}",
+    ),
+    "holder-iget-hit-untagged": (
+        "ufs_inode.c",
+        "            inode_hold(ip);\n            return(ip);",
+        "            ip->i_flag |= ILOCKED;\n            return(ip);",
+    ),
+    "holder-irele-untagged": (
+        "ufs_inode.c",
+        "        inode_hold(ip);\n        if (ip->i_nlink <= 0",
+        "        ip->i_flag |= ILOCKED;\n        if (ip->i_nlink <= 0",
+    ),
+    "holder-iget-miss-untagged": (
+        "ufs_inode.c",
+        "    ip->i_flag = 0;\n    inode_hold(ip);\n",
+        "    ip->i_flag = ILOCKED;\n",
+    ),
+    "holder-syncinodes-untagged": (
+        "ufs_syscalls2.c",
+        "        inode_hold(ip);\n",
+        "        ip->i_flag |= ILOCKED;\n",
+    ),
     "cooked-device-flush-omitted": (
         "ufs_subr.c",
         "        error = bdevsync(ip->i_rdev);",

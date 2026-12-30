@@ -18,6 +18,7 @@
 #define EXEC_INTERPRETED        0x01
 #define EXEC_COMMITTED_FAILURE  0x02
 #define EXEC_CLOSE_PENDING      0x04    /* close-on-exec files still open */
+#define EXEC_SCRIPT_UNLOCKED    0x08    /* the script's inode lock is released */
 
 struct memsect {
     caddr_t vaddr;

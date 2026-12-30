@@ -946,6 +946,47 @@ fl_checkpoint(void)
 	return error;
 }
 
+#ifdef TRIM_ON_FREE
+/*
+ * Drop the Dhara sectors of DEV_BSIZE block blkno of partition p from the
+ * map (DIOCTRIM). dhara_map_trim() rewrites a neighbor's radix path into
+ * the journal, so the trim reaches flash in request order with the writes
+ * around it and a reset restores it only with every earlier request. It
+ * runs auto_gc() before it looks the sector up, so dhara_map_find() goes
+ * first and an unmapped sector does not reach it. A partition holds blocks
+ * only after fl_setup() brought the map up, so the bound also refuses a
+ * trim before then. The bracket is flstrategy()'s: a trim may copy pages
+ * for garbage collection.
+ */
+static int
+fl_trim(const struct diskpart *p, daddr_t blkno)
+{
+	dhara_error_t err;
+	u_int per_blk = DEV_BSIZE / FLASH_UNIT_BYTES;
+	dhara_page_t page;
+	u_int sector, i;
+	int s, error = 0;
+
+	if ((u_int)blkno >= p->dp_nsectors >> 1)
+		return EINVAL;
+	sector = ((u_int)blkno + (p->dp_offset >> 1)) * per_blk;
+	s = splbio();
+	flscratch_take(FLS_MAP);
+	for (i = 0; i < per_blk && error == 0; i++) {
+		err = DHARA_E_NONE;
+		if (dhara_map_find(&flmap, sector + i, &page, &err) < 0) {
+			if (err != DHARA_E_NOT_FOUND)
+				error = EIO;
+		} else if (dhara_map_trim(&flmap, sector + i, &err) < 0)
+			error = EIO;
+	}
+	flscratch_owner = FLS_FREE;
+	clock_catchup();
+	splx(s);
+	return error;
+}
+#endif
+
 /*
  * The four 16-byte partition entries and the two-byte MBR_MAGIC occupy
  * bytes 446 to 511 of the table sector.
@@ -1348,6 +1389,19 @@ flioctl(dev_t dev, u_int cmd, caddr_t addr, int flag)
 			return EBADF;
 		*(int *)addr = fl_checkpoint();
 		return 0;
+
+#ifdef TRIM_ON_FREE
+	case DIOCTRIM:
+		/*
+		 * bdev_trim() passes 0. ioctl(2) passes the open flags, and
+		 * addr is then an unchecked user pointer.
+		 */
+		if (flag != 0)
+			return EPERM;
+		if (unit == FL_UNIT_SWAP)
+			return EINVAL;
+		return fl_trim(dp, *(daddr_t *)addr);
+#endif
 	}
 	return EINVAL;
 }

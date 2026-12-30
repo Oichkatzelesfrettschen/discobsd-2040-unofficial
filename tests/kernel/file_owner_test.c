@@ -385,6 +385,39 @@ fcntl_cases(void)
 }
 
 static void
+dupfd_cloexec_cases(void)
+{
+	int copy;
+
+	reset(FREAD | FWRITE);
+	call_fcntl(FD, F_DUPFD, 0);
+	copy = u.u_rval;
+	HK_CHECK(u.u_error == 0 && copy != FD);
+	HK_CHECK(u.u_pofile[copy] == 0 && u.u_pofile[FD] == 0);
+
+	reset(FREAD | FWRITE);
+	call_fcntl(FD, F_DUPFD_CLOEXEC, FD + 1);
+	copy = u.u_rval;
+	HK_CHECK(u.u_error == 0 && copy == FD + 1);
+	HK_CHECK(u.u_pofile[copy] == UF_EXCLOSE);
+	HK_CHECK(u.u_pofile[FD] == 0);
+	HK_CHECK(u.u_ofile[copy] == &owner_file && owner_file.f_count == 2);
+	call_fcntl(copy, F_GETFD, 0);
+	HK_CHECK(u.u_rval == FD_CLOEXEC);
+	call_fcntl(copy, F_GETFL, 0);
+	HK_CHECK(u.u_rval == O_RDWR);
+
+	reset(FREAD | FWRITE);
+	u.u_pofile[FD] = UF_EXCLOSE;
+	call_fcntl(FD, F_DUPFD, 0);
+	HK_CHECK(u.u_error == 0 && u.u_pofile[u.u_rval] == 0);
+
+	reset(FREAD | FWRITE);
+	call_fcntl(FD, F_DUPFD_CLOEXEC, NOFILE);
+	HK_CHECK(u.u_error == EINVAL && owner_file.f_count == 1);
+}
+
+static void
 helper_status_cases(void)
 {
 	int error;
@@ -616,6 +649,7 @@ main(void)
 	helper_get_cases();
 	helper_status_cases();
 	fcntl_cases();
+	dupfd_cloexec_cases();
 	fcntl_status_cases();
 	ioctl_status_cases();
 	ioctl_set_cases();

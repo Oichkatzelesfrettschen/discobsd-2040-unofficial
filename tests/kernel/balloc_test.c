@@ -51,7 +51,6 @@ _Static_assert(sizeof(time_t) == 4, "fs_time is a four-byte on-disk field");
 /* The kernel's own globals, which machdep.c and kern_clock.c define. */
 struct user u;
 struct timeval time;
-int lbolt;
 
 #define GATE_DEV	((dev_t)0x0100)
 
@@ -225,8 +224,8 @@ badblock(struct fs *fp, daddr_t bn)
 	    (u_long)bn >= fp->fs_fsize);
 }
 
-/* The allocator sleeps on fs_flock, which no test leaves held, and five times
- * on lbolt at the exhaustion exit, which is what sleep_calls records. */
+/* The allocator sleeps on fs_flock alone, which every test leaves clear, so
+ * a call counted here is a sleep with the caller's inode locked. */
 void
 sleep(caddr_t chan __unused, int pri __unused)
 {
@@ -487,12 +486,48 @@ test_exhaustion_marks_the_superblock_modified(void)
 	HK_CHECK(u.u_error == ENOSPC);
 	HK_CHECK(hk_contains(hk_printf_text, "file system full"));
 	HK_CHECK(uprintf_calls == 1);
-	HK_CHECK(sleep_calls == 5);
+	{
+		int refused_without_sleep = sleep_calls == 0;
+
+		HK_CHECK(refused_without_sleep);
+	}
 	HK_CHECK(fs->fs_nfree == 0);
 	HK_CHECK(fs->fs_tfree == 0);
 	HK_CHECK(fs->fs_fmod == 1);
 	HK_CHECK(buffers_held() == 0);
 	hk_note("  exhaustion: %d blocks, refill writes %u", n, sb_writes);
+}
+
+/*
+ * A program that repeats the refused write gets one report a second, on the
+ * console and on its terminal, and ENOSPC from every call.
+ */
+static void
+test_refusals_report_once_a_second(void)
+{
+	daddr_t got[FIXTURE_BLOCKS];
+	int one_report_inside_a_second, next_second_reports_again;
+	int i;
+
+	build_fixture(0);
+	HK_CHECK(exhaust(got, FIXTURE_BLOCKS) == FIXTURE_BLOCKS);
+	time.tv_sec = GATE_NOW + 10;
+	for (i = 0; i < 3; i++) {
+		u.u_error = 0;
+		time.tv_usec = i * 300000;
+		HK_CHECK(balloc(&gate_ip, 0) == NULL);
+		HK_CHECK(u.u_error == ENOSPC);
+	}
+	one_report_inside_a_second = uprintf_calls == 1 &&
+	    hk_printf_calls == 1;
+	time.tv_sec++;
+	u.u_error = 0;
+	HK_CHECK(balloc(&gate_ip, 0) == NULL);
+	HK_CHECK(u.u_error == ENOSPC);
+	next_second_reports_again = uprintf_calls == 2 && hk_printf_calls == 2;
+	HK_CHECK(one_report_inside_a_second);
+	HK_CHECK(next_second_reports_again);
+	HK_CHECK(sleep_calls == 0);
 }
 
 /*
@@ -649,6 +684,7 @@ main(void)
 	test_refill_writes_a_clean_current_superblock();
 	test_refill_under_async_is_delayed();
 	test_exhaustion_marks_the_superblock_modified();
+	test_refusals_report_once_a_second();
 	test_refusal_after_a_sync_marks_the_superblock_modified();
 	test_refill_into_exhaustion_leaves_the_superblock_modified();
 	test_bad_block_is_skipped();

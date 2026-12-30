@@ -4602,7 +4602,7 @@ FORK_SWAP_MUTANTS= quota-off-by-one quota-zombie-effective ignore-reservation-re
     ignore-copy-owner ignore-copy-state ignore-commit-owner \
     ignore-commit-state ignore-cancel-state omit-text-release \
     omit-swapin-ram-wakeup notify-before-swapin-restore \
-    child-result-zero parent-result-one fork1-child-rval-parent \
+    child-result-zero parent-result-one fork-child-rval-parent \
     refusal-result-child write-empty-data-segment write-empty-stack-segment \
     accept-unreserved-state sched-drop-sload-restore sched-drop-requeue \
     sched-swapin-after-refusal sched-unreserved-swapout \
@@ -4884,7 +4884,7 @@ check-fork-swap-refusal: ${FORK_SWAP_DIAG_TESTS} fork_swap_test_compact fork_swa
 		notify-before-swapin-restore) expected='swapin_pool_free_at_wake' ;; \
 		child-result-zero) expected='child_result == 1' ;; \
 		parent-result-one) expected='parent_result == 0' ;; \
-		fork1-child-rval-parent) expected='u.u_rval == 0' ;; \
+		fork-child-rval-parent) expected='u.u_rval == 0' ;; \
 		refusal-result-child) expected='refusal_result == -1' ;; \
 		write-empty-data-segment|write-empty-stack-segment) expected='writes == 1 && io_waits == 1' ;; \
 		accept-unreserved-state) expected='empty_reservation_call' ;; \

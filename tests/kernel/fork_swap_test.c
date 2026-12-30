@@ -1184,7 +1184,7 @@ newproc_results(void)
     HK_CHECK(proc[1].p_stat == SIDL && (proc[1].p_flag & SSWAP) == 0);
     HK_CHECK(writes == 0 && sleeps == 0);
 
-    /* fork1() translates the three results into the user-visible ones. */
+    /* fork() translates the three results into the user-visible ones. */
     for (use_slot_66 = 0; use_slot_66 < 2; use_slot_66++) {
         reset_fixture();
         u.u_rval = -7;

@@ -176,7 +176,7 @@ The allocation seams and occupancy rules are:
 
 | resource | success or pressure seam | occupied slot |
 | --- | --- | --- |
-| process | `newproc()` / `fork1()` | `p_stat` is nonzero, including `SIDL`, live states, and `SZOMB` |
+| process | `newproc()` / `fork()` | `p_stat` is nonzero, including `SIDL`, live states, and `SZOMB` |
 | inode | `iget()` and `igrab()` | `i_count` is nonzero |
 | file | `falloc()` | `f_count` is nonzero |
 | clist | `putc()` and `b_to_q()` | one `CBSIZE` payload removed from `cfreecount` |
@@ -185,7 +185,7 @@ The allocation seams and occupancy rules are:
 `pqinit()` links slots 1 through `NPROC - 1` onto `freeproc` with a zero
 state. `newproc()` removes a slot and assigns `SIDL`; exit retains `SZOMB`
 until `wait4()` clears the state and returns the slot. The `p_stat` predicate
-therefore counts every process-table slot unavailable to `fork1()`, including
+therefore counts every process-table slot unavailable to `fork()`, including
 zombies.
 
 `cfreecount` measures free character payload bytes rather than objects. The
@@ -260,7 +260,7 @@ workload peaks or silicon headroom.
 The board cases `process-table-exhaustion`, `system-file-table-exhaustion`
 and `incore-inode-exhaustion` name
 `tests/rp2040/capacity_exhaustion/proctab.c`, `filetab.c` and `inotab.c`.
-`fork1()` refuses with EAGAIN and notes one process failure only when
+`fork()` refuses with EAGAIN and notes one process failure only when
 `freeproc` is empty, or for a non-root caller at `MAXUPRC` or the last slot;
 `proctab` therefore runs as root. `newproc()` refuses with ENOMEM and notes
 nothing when `swap_image_reserve()` fails to find backing, so the fixture reads

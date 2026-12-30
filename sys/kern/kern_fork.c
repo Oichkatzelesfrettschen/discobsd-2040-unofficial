@@ -233,8 +233,12 @@ again:
     return(0);
 }
 
-static void
-fork1 (void)
+/*
+ * fork system call. Slot 66, vfork in the trace table, dispatches here too
+ * (syscalls.master), so its child also gets a copy of the image.
+ */
+void
+fork(void)
 {
     register int a;
     int result;
@@ -279,14 +283,4 @@ fork1 (void)
     }
     /* Parent */
     u.u_rval = p2->p_pid;
-}
-
-/*
- * fork system call. Slot 66, vfork in the trace table, dispatches here too
- * (syscalls.master), so its child also gets a copy of the image.
- */
-void
-fork(void)
-{
-    fork1 ();
 }

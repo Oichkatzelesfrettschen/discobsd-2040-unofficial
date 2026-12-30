@@ -125,7 +125,7 @@ MUTATIONS = {
         "        swapram_in (p, (caddr_t) (daddr + tsize), (caddr_t) saddr,\n"
         "            (caddr_t) uaddr);\n",
     ),
-    # newproc() and fork1() result contracts: parent, resumed child, refusal.
+    # newproc() and fork() result contracts: parent, resumed child, refusal.
     "child-result-zero": (
         "    if (setjmp (&u.u_ssave)) {\n        return(1);",
         "    if (setjmp (&u.u_ssave)) {\n        return(0);",
@@ -134,7 +134,7 @@ MUTATIONS = {
         "    child->p_flag |= SSWAP;\n    return(0);",
         "    child->p_flag |= SSWAP;\n    return(1);",
     ),
-    "fork1-child-rval-parent": (
+    "fork-child-rval-parent": (
         "        /* Child */\n        u.u_rval = 0;",
         "        /* Child */\n        u.u_rval = p2->p_pid;",
     ),

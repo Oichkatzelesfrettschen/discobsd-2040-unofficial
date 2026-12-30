@@ -301,10 +301,11 @@ fromtop:
  * chain node is mapped again by that write.
  *
  * A write error latched in the mount means a releasing write may have
- * failed, so the block stays mapped. The driver's trim error latches there
- * too: a trim that fails inside Dhara can leave the journal in recovery or
- * live sectors unreadable, so later frees stop trimming and ufs_sync()
- * reports the error. On an MNT_ASYNC mount balloc() delays the superblock
+ * failed, so the block stays mapped. The driver's EIO latches there too: a
+ * trim that fails inside Dhara can leave the journal in recovery or live
+ * sectors unreadable, so later frees stop trimming and ufs_sync() reports
+ * the error. Its EINVAL refuses a block or unit it keeps no map for and
+ * writes nothing, so it does not latch. On an MNT_ASYNC mount balloc() delays the superblock
  * write that follows a refill, so the superblock on the device can still
  * name bno as a chain block, and the block stays mapped. A block smaller
  * than the device block (V7FS) shares it with a neighbor and is left alone.
@@ -313,14 +314,18 @@ static void
 free_trim(struct inode *ip __unused, struct fs *fs, daddr_t bno)
 {
     struct mount *mp;
+    int error;
 
 #ifdef V7FS
     if (FS_DBSHIFT(fs) != 0)
         return;
 #endif
     mp = (struct mount *)((caddr_t)fs - offsetof(struct mount, m_filsys));
-    if (mp->m_write_error == 0 && (fs->fs_flags & MNT_ASYNC) == 0)
-        mp->m_write_error = bdev_trim(INODE_DEVICE(ip), FSBTODB(fs, bno));
+    if (mp->m_write_error == 0 && (fs->fs_flags & MNT_ASYNC) == 0) {
+        error = bdev_trim(INODE_DEVICE(ip), FSBTODB(fs, bno));
+        if (error == EIO)
+            mp->m_write_error = error;
+    }
 }
 #endif
 

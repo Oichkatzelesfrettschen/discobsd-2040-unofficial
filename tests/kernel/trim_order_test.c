@@ -112,7 +112,7 @@ static struct request {
 } reqlog[LOG_MAX];
 static int nlog, log_on;
 static daddr_t fail_write = -1;
-static int fail_trim;
+static int fail_trim, refuse_trim;
 
 static void
 log_request(int kind, daddr_t blkno, const u_char *data)
@@ -185,7 +185,8 @@ tdsize(dev_t dev)
  * flag. A trim must come before free() puts the block on the free list, and
  * fl_trim() must leave the block's sector unmapped. With fail_trim set the
  * flash refuses every command of the trim and the driver's answer goes back
- * unchecked: test_failed_trim() judges it by the mount's latch.
+ * unchecked: test_failed_trim() judges it by the mount's latch. With
+ * refuse_trim set the driver is asked for a block past the partition's end.
  */
 static int
 tdioctl(dev_t dev, u_int cmd, caddr_t addr, int flag)
@@ -199,6 +200,12 @@ tdioctl(dev_t dev, u_int cmd, caddr_t addr, int flag)
 	blkno = *(daddr_t *)addr;
 	HK_CHECK(!on_free_list(blkno));
 	log_request(REQ_TRIM, blkno, NULL);
+	if (refuse_trim) {
+		blkno = 0x7ffffff;
+		error = tf_ioctl(cmd, &blkno, flag);
+		HK_CHECK(error == EINVAL);
+		return error;
+	}
 	tf_refuse(fail_trim);
 	error = tf_ioctl(cmd, addr, flag);
 	tf_refuse(0);
@@ -849,6 +856,32 @@ test_failed_trim(void)
 		HK_CHECK(on_free_list(freed[i]));
 }
 
+/*
+ * j. The driver's EINVAL refuses a trim it has not started: the mount's
+ * write error stays clear and the next free of the truncate asks again.
+ */
+static void
+test_refused_trim(void)
+{
+	struct inode *ip;
+
+	fresh(0);
+	ip = make_file(2);
+	if (ip == NULL)
+		return;
+	sync_root();
+	nlog = 0;
+	log_on = 1;
+	refuse_trim = 1;
+	itrunc(ip, 0, 0);
+	refuse_trim = 0;
+	log_on = 0;
+	HK_CHECK(mount[0].m_write_error == 0);
+	HK_CHECK(count_requests(REQ_TRIM) == 2);
+	sync_root();
+	iput(ip);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -867,6 +900,7 @@ main(int argc, char **argv)
 	test_live_share();
 	test_unlink_open();
 	test_failed_trim();
+	test_refused_trim();
 	test_failed_allocation();
 	HK_CHECK(tf_faults() == 0);
 	return hk_verdict("trim order");

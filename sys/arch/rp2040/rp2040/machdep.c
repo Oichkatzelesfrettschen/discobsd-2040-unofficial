@@ -113,8 +113,20 @@
 
 char	machine[] = MACHINE;		/* from <machine/machparam.h> */
 char	machine_arch[] = MACHINE_ARCH;	/* from <machine/machparam.h> */
-/* cpuidentify prints the chip ID. The read-only hw.model leaf is empty. */
+/*
+ * cpuidentify prints the chip ID. The read-only hw.model leaf names the
+ * board when the kernel configuration does and is empty otherwise. The
+ * configuration line is: options BOARD_MODEL="Vicharak Shrike Lite".
+ * config(8) quotes that value for the shell, so the compiler receives the
+ * words as tokens and the two macros make them a string.
+ */
+#ifdef BOARD_MODEL
+#define	BOARD_MODEL_STRING(words)	#words
+#define	BOARD_MODEL_EXPAND(words)	BOARD_MODEL_STRING(words)
+char	cpu_model[] = BOARD_MODEL_EXPAND(BOARD_MODEL);
+#else
 char	cpu_model[] = "";
+#endif
 
 int	hz = HZ;
 int	usechz = (1000000L + HZ - 1) / HZ;
@@ -374,8 +386,13 @@ swap_cursor_publish(size_t next)
 #define	PADS_BANK0_GPIO(n)	(0x04 + 4 * (n))
 #define	PADS_OD			(1UL << 7)
 
-/* The Pico carries one LED, on GP25. */
+/*
+ * The Pico carries one LED, on GP25. A kernel configuration for a board
+ * whose LED sits on another pin names it (options "LED_GPIO=4").
+ */
+#ifndef LED_GPIO
 #define	LED_GPIO		25
+#endif
 
 #define	SYSINFO_BASE		0x40000000UL
 #define	SYSINFO_CHIP_ID		0x00

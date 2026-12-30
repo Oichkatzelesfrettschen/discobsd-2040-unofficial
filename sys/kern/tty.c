@@ -453,7 +453,6 @@ ttioctl(register struct tty *tp, u_int com, caddr_t data, int flag)
     case TIOCSTOP:
     case TIOCSTART:
         while (u.u_procp->p_pgrp != tp->t_pgrp && tp == u.u_ttyp &&
-           (u.u_procp->p_flag & SVFORK) == 0 &&
            !(u.u_procp->p_sigignore & sigmask(SIGTTOU)) &&
            !(u.u_procp->p_sigmask & sigmask(SIGTTOU))) {
             gsignal(u.u_procp->p_pgrp, SIGTTOU);
@@ -1400,8 +1399,7 @@ loop:
      */
     if (tp == u.u_ttyp && u.u_procp->p_pgrp != tp->t_pgrp) {
         if ((u.u_procp->p_sigignore & sigmask(SIGTTIN)) ||
-           (u.u_procp->p_sigmask & sigmask(SIGTTIN)) ||
-            u.u_procp->p_flag & SVFORK)
+           (u.u_procp->p_sigmask & sigmask(SIGTTIN)))
             return (EIO);
         gsignal(u.u_procp->p_pgrp, SIGTTIN);
         sleep((caddr_t)&lbolt, TTIPRI);
@@ -1523,29 +1521,20 @@ checktandem:
  * (from uprintf/tprintf).  Allow some space over the normal
  * hiwater mark so we don't lose messages due to normal flow
  * control, but don't let the tty run amok.
- * Sleeps here are not interruptible, but we return prematurely
- * if new signals come in.
- *
- * uprintf() and tprintf() both pass a wait of 0 and so never sleep here.
+ * A full queue gets its output started and a return of 0; the
+ * function never sleeps.
  */
 int
-ttycheckoutq (register struct tty *tp, int wait)
+ttycheckoutq (register struct tty *tp)
 {
-    int hiwat, s, oldsig;
+    int hiwat, s;
 
     hiwat = TTHIWAT(tp);
     s = spltty();
-    oldsig = u.u_procp->p_sig;
-    if (tp->t_outq.c_cc > hiwat + 200)
-        while (tp->t_outq.c_cc > hiwat) {
+    if (tp->t_outq.c_cc > hiwat + 200) {
         ttstart(tp);
-        if (wait == 0 || u.u_procp->p_sig != oldsig) {
-            splx(s);
-            return(0);
-        }
-        timeout (wakeup, (caddr_t)&tp->t_outq, hz);
-        tp->t_state |= TS_ASLEEP;
-        sleep ((caddr_t) &tp->t_outq, PZERO - 1);
+        splx(s);
+        return(0);
     }
     splx(s);
     return(1);
@@ -1608,7 +1597,7 @@ loop:
      * Hang the process if it's in the background.
      */
     if (u.u_procp->p_pgrp != tp->t_pgrp && tp == u.u_ttyp &&
-        (tp->t_flags & TOSTOP) && (u.u_procp->p_flag & SVFORK)==0 &&
+        (tp->t_flags & TOSTOP) &&
         ! (u.u_procp->p_sigignore & sigmask(SIGTTOU)) &&
         ! (u.u_procp->p_sigmask & sigmask(SIGTTOU))) {
         gsignal(u.u_procp->p_pgrp, SIGTTOU);

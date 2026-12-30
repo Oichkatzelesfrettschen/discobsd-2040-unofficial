@@ -66,7 +66,7 @@ static size_t exchange_begin_block;
 #endif
 static int child_resume, copy_consumed_reservation;
 #ifdef SWAP_IMAGE_ALIGN
-static int run_vfork;
+static int run_slot_66;
 #endif
 #ifdef SWAPRAM
 static unsigned restores, restore_length, signals, expands, swapram_services;
@@ -110,7 +110,6 @@ swap_cursor_publish(size_t cursor)
 char swap_removable, swap_lost;
 static int swap_fail_at = -1;
 static unsigned swap_transfers, unsleeps;
-static int lost_vfork_child;
 static int signal_to[NPROC];
 /*
  * The endtsleep callout tsleep() armed for each slot, set by a case and
@@ -264,8 +263,6 @@ brelse(struct buf *buffer)
 void
 sleep(caddr_t channel, int priority)
 {
-    struct proc *child = (struct proc *)channel;
-
     /*
      * The scheduler sleeps on runin or runout once it runs out of images to swap.
      * The fixture grants the first sched_wakeups sleeps an immediate wakeup,
@@ -284,40 +281,9 @@ sleep(caddr_t channel, int priority)
         }
         panic("sched slept");
     }
-    HK_CHECK(priority == PSWP + 1);
-    HK_CHECK(child == &proc[1]);
-#ifdef SDSWAP_ENABLED
-    /* The vfork child was retired with the swap device while it ran. */
-    if (lost_vfork_child == 1 || lost_vfork_child == 3) {
-        child->p_flag &= ~SVFORK;
-        child->p_stat = SZOMB;
-        child->p_xstat = SIGKILL;
-        /* With 3 the swapper has already returned swap to fl1. */
-        swap_lost = lost_vfork_child == 1 ? SWAP_LOST_SWEPT : 0;
-        sleeps++;
-        return;
-    }
-    /*
-     * The vfork child lent the image on to a vfork child of its own, which
-     * went with the device, and is exiting: endvfork() wakes this parent
-     * with no data or stack to give back, and the device has already been
-     * replaced (swap_lost 0 again).
-     */
-    if (lost_vfork_child == 2) {
-        child->p_flag &= ~SVFORK;
-        child->p_flag |= SLOAD;
-        child->p_dsize = 0;
-        child->p_ssize = 0;
-        swap_lost = 0;
-        sleeps++;
-        return;
-    }
-#endif
-    child->p_flag &= ~SVFORK;
-    child->p_flag |= SLOAD;
-    child->p_daddr = proc[0].p_daddr;
-    child->p_saddr = proc[0].p_saddr;
+    /* A fork copies the image without a wait, so a sleep here is a defect. */
     sleeps++;
+    HK_CHECK(0);
 }
 
 void sched(void) { panic("boot parent scheduled"); }
@@ -510,29 +476,11 @@ sr_encode(caddr_t source, size_t length, unsigned char *target,
 #undef spl0
 #define spl0() sched_spl0()
 #define fork kernel_fork
-#define vfork kernel_vfork
-/*
- * The kernel's exit(), which newproc() calls for a vfork parent whose lent
- * image went with the swap device; libc owns the name in a host binary. It
- * records the status and leaves through hk_escape(), since exit() does not
- * return.
- */
-static int exit_status = -1;
-_Noreturn void kernel_exit(int rv);
-_Noreturn void
-kernel_exit(int rv)
-{
-    exit_status = rv;
-    hk_escape();
-}
-#define exit kernel_exit
 #ifndef FORK_SWAP_FUNCTIONS
 #define FORK_SWAP_FUNCTIONS "fork_swap_functions.c"
 #endif
 #include FORK_SWAP_FUNCTIONS
-#undef exit
 #undef fork
-#undef vfork
 #undef log
 #undef setjmp
 #undef spl0
@@ -634,8 +582,6 @@ reset_fixture(void)
     swap_removable = swap_lost = 0;
     swap_fail_at = -1;
     swap_transfers = unsleeps = 0;
-    lost_vfork_child = 0;
-    exit_status = -1;
     bzero(signal_to, sizeof(signal_to));
     bzero(tsleep_armed, sizeof(tsleep_armed));
     bzero(keyevs_ended, sizeof(keyevs_ended));
@@ -679,12 +625,12 @@ recorded_refusals(void)
     struct vmrate saved_count;
     uint32_t saved_storage[STORAGE_METRIC_COUNT];
     uint32_t saved_reasons;
-    unsigned int map_index, blocks, cursor, use_vfork;
+    unsigned int map_index, blocks, cursor, use_slot_66;
 
     for (map_index = 0; map_index < 3; map_index++)
     for (blocks = 156; blocks <= 164; blocks += 4)
     for (cursor = 4; cursor < 384; cursor += 4)
-    for (use_vfork = 0; use_vfork < 2; use_vfork++) {
+    for (use_slot_66 = 0; use_slot_66 < 2; use_slot_66++) {
         reset_fixture();
         seed_map(map_index);
         proc[0].p_tsize = blocks == 156 ? 8040 : blocks == 160 ? 4096 : 0;
@@ -708,8 +654,8 @@ recorded_refusals(void)
             X_OLDSIZE, X_OLDSIZE) == ENOMEM);
         HK_CHECK(reservation.state == SWAP_IMAGE_EMPTY);
         swap_image_cancel(&reservation);
-        if (use_vfork)
-            kernel_vfork();
+        if (use_slot_66)
+            dispatch_slot_66();
         else
             kernel_fork();
         HK_CHECK(u.u_error == ENOMEM);
@@ -760,9 +706,8 @@ free_total(void)
 static void
 successful_fork_call(void)
 {
-    /* fork1(1) lends the parent's image; no system call asks for that. */
-    if (run_vfork)
-        fork1(1);
+    if (run_slot_66)
+        dispatch_slot_66();
     else
         kernel_fork();
     copy_consumed_reservation = 1;
@@ -774,7 +719,7 @@ successful_forks(void)
 {
     struct proc parent_before;
     struct user copied_user;
-    unsigned int use_vfork, blocks, data_blocks, text_size, index, variant;
+    unsigned int use_slot_66, blocks, data_blocks, text_size, index, variant;
     unsigned int dirty;
 
     /*
@@ -783,7 +728,7 @@ successful_forks(void)
      * the child's image carries it whole and the child keeps the flag.
      */
     for (variant = 0; variant < 3; variant++)
-    for (use_vfork = 0; use_vfork < 2; use_vfork++) {
+    for (use_slot_66 = 0; use_slot_66 < 2; use_slot_66++) {
         reset_fixture();
         blocks = variant == 0 ? 156 : 164;
         dirty = variant == 2;
@@ -795,7 +740,7 @@ successful_forks(void)
         text_size = variant == 0 ? 8040 : 0;
         data_blocks = btod(proc[0].p_dsize - text_size);
         bcopy(&proc[0], &parent_before, sizeof(parent_before));
-        run_vfork = use_vfork;
+        run_slot_66 = use_slot_66;
         HK_EXPECT_PANIC("fork returned", successful_fork_call);
         HK_CHECK(copy_consumed_reservation);
         HK_CHECK(u.u_error == 0);
@@ -807,8 +752,8 @@ successful_forks(void)
         HK_CHECK((proc[1].p_flag & SSWAP) != 0);
         HK_CHECK(((proc[1].p_flag & P_TEXTDIRTY) != 0) == dirty);
         HK_CHECK(proc[1].p_tsize == proc[0].p_tsize);
-        HK_CHECK(proc[1].p_daddr == (use_vfork ? parent_before.p_daddr : 4));
-        HK_CHECK(proc[1].p_saddr == (use_vfork ? parent_before.p_saddr : 4 + data_blocks));
+        HK_CHECK(proc[1].p_daddr == 4);
+        HK_CHECK(proc[1].p_saddr == 4 + data_blocks);
         HK_CHECK(proc[1].p_addr == 7 + data_blocks);
         HK_CHECK(free_total() == 0);
         HK_CHECK(swapnext == 4 + blocks);
@@ -841,8 +786,8 @@ successful_forks(void)
         HK_CHECK(storage_counts[STORAGE_SWAPRAM_ADMISSIONS] == 0);
         HK_CHECK(storage_counts[STORAGE_SWAPRAM_FLASH_SWAPOUTS] == 1);
         HK_CHECK(flash_span_total(storage_counts) == 1);
-        HK_CHECK(forkstat.cntfork == (use_vfork ? 0U : 1U));
-        HK_CHECK(forkstat.cntvfork == (use_vfork ? 1U : 0U));
+        HK_CHECK(forkstat.cntfork == 1);
+        HK_CHECK(forkstat.cntvfork == 0);
         HK_CHECK(descriptor.f_count == 2);
         HK_CHECK(directory.i_count == 4);
         HK_CHECK(text_inode.i_count == 2);
@@ -850,7 +795,7 @@ successful_forks(void)
         HK_CHECK(text_inode.i_count == 1);
         HK_CHECK(proc[1].p_tip == NULL);
         HK_CHECK((proc[1].p_flag & P_TEXTDIRTY) == 0);
-        HK_CHECK(sleeps == use_vfork);
+        HK_CHECK(sleeps == 0);
     }
 }
 
@@ -1121,7 +1066,7 @@ process_limit_refusals(void)
     HK_CHECK(writes == 0);
     reset_fixture();
     freeproc = NULL;
-    kernel_vfork();
+    dispatch_slot_66();
     HK_CHECK(u.u_error == EAGAIN);
     HK_CHECK(allproc == &proc[0]);
     HK_CHECK(writes == 0);
@@ -1202,7 +1147,7 @@ newproc_refusal_result(void)
     int refusal_result;
 
     reset_fixture();
-    refusal_result = newproc(0);
+    refusal_result = newproc();
     HK_CHECK(refusal_result == -1);
     HK_CHECK(allproc == &proc[0] && freeproc == &proc[1]);
     HK_CHECK(mpid == 100 && writes == 0 && sleeps == 0);
@@ -1212,41 +1157,39 @@ newproc_refusal_result(void)
 static void
 newproc_results(void)
 {
-    unsigned int use_vfork;
+    unsigned int use_slot_66;
     int parent_result, child_result;
 
-    for (use_vfork = 0; use_vfork < 2; use_vfork++) {
-        reset_fixture();
-        entries[0].m_addr = 4;
-        entries[0].m_size = 380;
-        parent_result = newproc(use_vfork);
-        HK_CHECK(parent_result == 0);
-        HK_CHECK(u.u_procp == &proc[0]);
-        HK_CHECK(allproc == &proc[1] && proc[1].p_pid == 101);
-        HK_CHECK(proc[0].p_stat == SRUN && proc[1].p_stat == SRUN);
-        HK_CHECK((proc[1].p_flag & SSWAP) != 0 && writes == 3);
+    reset_fixture();
+    entries[0].m_addr = 4;
+    entries[0].m_size = 380;
+    parent_result = newproc();
+    HK_CHECK(parent_result == 0);
+    HK_CHECK(u.u_procp == &proc[0]);
+    HK_CHECK(allproc == &proc[1] && proc[1].p_pid == 101);
+    HK_CHECK(proc[0].p_stat == SRUN && proc[1].p_stat == SRUN);
+    HK_CHECK((proc[1].p_flag & SSWAP) != 0 && writes == 3);
 
-        /*
-         * The saved context makes setjmp() return nonzero in the child before
-         * any image byte moves. The resume path skips swapout.
-         */
-        reset_fixture();
-        entries[0].m_addr = 4;
-        entries[0].m_size = 380;
-        child_resume = 1;
-        child_result = newproc(use_vfork);
-        HK_CHECK(child_result == 1);
-        HK_CHECK(allproc == &proc[1] && proc[1].p_pid == 101);
-        HK_CHECK(proc[1].p_stat == SIDL && (proc[1].p_flag & SSWAP) == 0);
-        HK_CHECK(writes == 0 && sleeps == 0);
-    }
+    /*
+     * The saved context makes setjmp() return nonzero in the child before
+     * any image byte moves. The resume path skips swapout.
+     */
+    reset_fixture();
+    entries[0].m_addr = 4;
+    entries[0].m_size = 380;
+    child_resume = 1;
+    child_result = newproc();
+    HK_CHECK(child_result == 1);
+    HK_CHECK(allproc == &proc[1] && proc[1].p_pid == 101);
+    HK_CHECK(proc[1].p_stat == SIDL && (proc[1].p_flag & SSWAP) == 0);
+    HK_CHECK(writes == 0 && sleeps == 0);
 
     /* fork1() translates the three results into the user-visible ones. */
-    for (use_vfork = 0; use_vfork < 2; use_vfork++) {
+    for (use_slot_66 = 0; use_slot_66 < 2; use_slot_66++) {
         reset_fixture();
         u.u_rval = -7;
-        if (use_vfork)
-            kernel_vfork();
+        if (use_slot_66)
+            dispatch_slot_66();
         else
             kernel_fork();
         HK_CHECK(u.u_error == ENOMEM && u.u_rval == -7);
@@ -1255,16 +1198,16 @@ newproc_results(void)
         entries[0].m_addr = 4;
         entries[0].m_size = 380;
         u.u_rval = -7;
-        if (use_vfork)
-            kernel_vfork();
+        if (use_slot_66)
+            dispatch_slot_66();
         else
             kernel_fork();
         HK_CHECK(u.u_error == 0);
         HK_CHECK(u.u_rval == 101);
         {
             int child_owns_a_copy = sleeps == 0 &&
-                (proc[1].p_flag & SVFORK) == 0 &&
-                proc[1].p_daddr != proc[0].p_daddr;
+                allproc == &proc[1] && (proc[1].p_flag & SLOAD) == 0 &&
+                writes == 3 && proc[1].p_daddr != proc[0].p_daddr;
 
             HK_CHECK(child_owns_a_copy);
         }
@@ -1277,8 +1220,8 @@ newproc_results(void)
         u.u_rval = -7;
         u.u_ru.ru_nswap = 5;
         u.u_cru.ru_nswap = 6;
-        if (use_vfork)
-            kernel_vfork();
+        if (use_slot_66)
+            dispatch_slot_66();
         else
             kernel_fork();
         HK_CHECK(u.u_error == 0);
@@ -1466,14 +1409,14 @@ nonaligned_partial_refusal(void)
     struct swap_image_reservation reservation;
     struct mapent seeded[32];
     struct proc saved_procs[NPROC];
-    unsigned int missing, use_vfork;
+    unsigned int missing, use_slot_66;
 
     /*
      * Each layout lets the allocator take two segments before the third
      * misses, so the refusal has to hand the partial takes back.
      */
     for (missing = 0; missing < 3; missing++)
-    for (use_vfork = 0; use_vfork < 2; use_vfork++) {
+    for (use_slot_66 = 0; use_slot_66 < 2; use_slot_66++) {
         nonaligned_fixture();
         seed_runs(geometry_data + 1, geometry_stack + 1, geometry_uarea + 2);
         if (missing == 0)
@@ -1494,8 +1437,8 @@ nonaligned_partial_refusal(void)
             HK_CHECK(refusal_restored);
         }
         swap_image_cancel(&reservation);
-        if (use_vfork)
-            kernel_vfork();
+        if (use_slot_66)
+            dispatch_slot_66();
         else
             kernel_fork();
         HK_CHECK(u.u_error == ENOMEM);
@@ -2121,7 +2064,7 @@ static int lost_result;
 static void
 lost_fork_call(void)
 {
-    lost_result = newproc(0);
+    lost_result = newproc();
 }
 
 /* The slot newproc() took is back on freeproc and does not name a process. */
@@ -2264,8 +2207,6 @@ lost_sweep_call(void)
 static void
 lost_sweep_cases(void)
 {
-    int n;
-
     /* A pool image, a system process and the resident stay. */
     lost_sched_fixture();
     sched_make_pool_image();
@@ -2332,58 +2273,6 @@ lost_sweep_cases(void)
     HK_CHECK((proc[4].p_flag & P_TRACED) == 0);
     HK_CHECK(signal_to[4] == (1 << SIGHUP | 1 << SIGCONT));
     HK_CHECK(proc[3].p_stat == SSTOP && proc[4].p_stat == SSTOP);
-
-    /*
-     * A vfork child returns the loan empty and wakes its parent, which exits
-     * in newproc() (lost_vfork_parent_case()); the retirement sends it no
-     * signal.
-     */
-    lost_sched_fixture();
-    proc[1].p_flag = SVFORK;
-    swap_lost = SWAP_LOST_NEW;
-    lost_sweep_call();
-    HK_CHECK(lost_zombie(&proc[1]));
-    HK_CHECK((proc[1].p_flag & SVFORK) == 0);
-    HK_CHECK(signal_to[0] == 1 << SIGCHLD);
-
-    /*
-     * A vfork parent out of core leaves with the device while its child
-     * runs on the lent image (how 0) or waits in endvfork() for SVFDONE
-     * (how 1): the child keeps the image, SVFORK clears so it never waits
-     * for a parent that is gone, SVFDONE releases a waiting one, and the
-     * wakeup reaches it on the parent's address. The fixture's proc[1]
-     * is also the slot the kernel's init has, so the reparenting to init
-     * wakes the same address once; the release must add a second wakeup.
-     */
-    for (n = 0; n < 2; n++) {
-        unsigned w;
-        int woke = 0;
-
-
-        lost_sched_fixture();
-        freeproc = &proc[3];
-        proc[1].p_stat = SSLEEP;
-        proc[1].p_flag = SVFPRNT;
-        proc[1].p_nxt = &proc[2];
-        proc[2].p_prev = &proc[1].p_nxt;
-        proc[2].p_pid = 11;
-        proc[2].p_stat = n == 0 ? SRUN : SSLEEP;
-        proc[2].p_flag = SLOAD | (n == 0 ? SVFORK : SLOCK);
-        proc[2].p_pptr = &proc[1];
-        proc[2].p_dsize = 4096;
-        proc[2].p_ssize = 2048;
-        swap_lost = SWAP_LOST_NEW;
-        lost_sweep_call();
-        HK_CHECK(lost_zombie(&proc[1]));
-        HK_CHECK((proc[2].p_flag & SVFORK) == 0);
-        HK_CHECK((proc[2].p_flag & SVFDONE) != 0);
-        HK_CHECK(proc[2].p_dsize == 4096 && proc[2].p_ssize == 2048);
-        HK_CHECK(proc[2].p_ppid == 1 && signal_to[2] == 0);
-        for (w = 0; w < wakeups && w < 8; w++)
-            if (wake_channels[w] == (caddr_t)&proc[1])
-                woke++;
-        HK_CHECK(woke == 2);
-    }
 
     /* init cannot be retired. */
     lost_sched_fixture();
@@ -2494,46 +2383,9 @@ lost_fallback_case(int held)
 #endif
 
 static void
-lost_vfork_call(void)
-{
-    lost_result = newproc(1);
-}
-
-/*
- * The parent of a vfork child whose lent image went with the device, the
- * child retired as a zombie (how 1, and how 3 once swap is back on fl1) or
- * exiting after lending the image on to a vfork child of its own that went
- * (how 2, swap back on fl1): the parent calls exit(SIGKILL) itself rather than return behind
- * a signal a tracer or process 1 could escape, takes zero size from the
- * child, releases it with SVFDONE and does not keep an image.
- */
-static void
-lost_vfork_parent_case(int how)
-{
-    reset_fixture();
-    entries[0].m_addr = 4;
-    entries[0].m_size = 164;
-    proc[0].p_tsize = 0;
-    swap_removable = 1;
-    lost_vfork_child = how;
-    lost_result = -2;
-    HK_CHECK(hk_catch(lost_vfork_call) == 1);
-    HK_CHECK(exit_status == SIGKILL && lost_result == -2 && sleeps == 1);
-    if (how != 2)
-        HK_CHECK(proc[1].p_stat == SZOMB && proc[1].p_xstat == SIGKILL);
-    HK_CHECK((proc[1].p_flag & SVFDONE) != 0);
-    HK_CHECK(proc[0].p_dsize == 0 && proc[0].p_ssize == 0);
-    HK_CHECK((proc[0].p_flag & SVFPRNT) == 0);
-    HK_CHECK(signal_to[0] == 0);
-}
-
-static void
 swap_lost_cases(void)
 {
     lost_fork_cases();
-    lost_vfork_parent_case(1);
-    lost_vfork_parent_case(2);
-    lost_vfork_parent_case(3);
     lost_sched_cases();
     lost_sweep_cases();
 #ifdef FORK_SWAP_EXCHANGE_PROBE

@@ -57,7 +57,7 @@ remain separate from this result.
 argument counts, handlers, trace names, and public definitions. The generator
 emits `include/syscall.h`, `sys/sys/syscall_dispatch.h`,
 `sys/kern/init_sysent.c`, and `sys/kern/syscalls.c`. The master preserves this tree's ABI: slot 23 is
-`__sysctl`, dispatch slot 66 is `vfork`, `SYS_vfork` remains the public alias
+`__sysctl`, dispatch slot 66 is `vfork` with `fork()` as its handler, `SYS_vfork` remains the public alias
 for slot 2, and every handler retains the `void handler(void)` calling
 convention. A donor syscall master is unsuitable because equal slot numbers
 name different operations across the small BSD descendants.

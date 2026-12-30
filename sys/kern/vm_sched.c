@@ -186,16 +186,9 @@ sched(void)
             if (refusals && refused[rp - proc])
                 continue;
             rptime = rp->p_time - rp->p_nice * 8;
-
-            /*
-             * Always bring in parents ending a vfork,
-             * to avoid deadlock
-             */
-            if (rptime > out_time || (rp->p_flag & SVFPRNT)) {
+            if (rptime > out_time) {
                 swapped_out = rp;
                 out_time = rptime;
-                if (rp->p_flag & SVFPRNT)
-                    break;
             }
         }
 

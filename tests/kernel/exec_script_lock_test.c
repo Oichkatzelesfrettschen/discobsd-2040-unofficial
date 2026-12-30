@@ -37,6 +37,11 @@
  * that time. Both functions are extracted from the production sources. The
  * fixture's namei() models igrab() and iget(): a lookup that reaches an
  * inode whose ILOCKED flag is set records the sleep and fails the lookup.
+ *
+ * exec_image_access() (sys/kern/kern_exec.c), also extracted, chooses the
+ * image's credentials. execve() calls it for the named file and
+ * exec_script_check() for the interpreter, so the set-ID bits of a script
+ * grant nothing and those of its interpreter apply.
  */
 
 #include <stddef.h>
@@ -56,12 +61,18 @@ typedef unsigned int u_int;
 #define SIGKILL 9
 #define ENOENT 2
 #define ENOEXEC 8
+#define EACCES 13
 #define EIO 5
 #define EDEADLK 11
 #define ENAMETOOLONG 63
 #define SHSIZE 64
 #define SHPATHLEN 64
 #define ILOCKED 0x1
+#define ISUID 04000
+#define ISGID 02000
+#define MNT_NOEXEC 0x0004
+#define MNT_NOSUID 0x0008
+#define INODE_FILESYSTEM(inode) ((inode)->i_fs)
 #define EXEC_INTERPRETED 0x01
 #define EXEC_COMMITTED_FAILURE 0x02
 #define EXEC_CLOSE_PENDING 0x04
@@ -75,9 +86,17 @@ typedef unsigned int u_int;
 
 _Static_assert(sizeof(void *) == 4, "exec fixture requires ILP32 pointers");
 
+struct fs {
+	int fs_flags;
+};
+
 struct inode {
 	int i_flag;
 	int i_count;
+	int i_mode;
+	int i_uid;
+	int i_gid;
+	struct fs *i_fs;
 };
 
 struct nameidata {
@@ -98,14 +117,25 @@ struct exec_params {
 		char interparg[SHPATHLEN];
 	} sh;
 	struct inode *ip;
+	int gid;
+	int uid;
 };
 
 struct user {
 	int u_error;
+	int u_uid;
+	int u_groups[1];
 };
+
+/* The caller of every exec in the fixture: an unprivileged user. */
+#define CALLER_UID 100
+#define CALLER_GID 20
 
 static struct user u;
 static struct inode script, interpreter;
+static struct fs script_fs, interpreter_fs;
+static int nested_uid;
+static int nested_gid;
 static int failures;
 static int checks;
 static int sequence;
@@ -234,6 +264,8 @@ static int
 exec_check(struct exec_params *parameters)
 {
 	nested_calls++;
+	nested_uid = parameters->uid;
+	nested_gid = parameters->gid;
 	nested_inode = parameters->ip;
 	nested_inode_locked = (parameters->ip->i_flag & ILOCKED) != 0;
 	script_locked_at_nested = (script.i_flag & ILOCKED) != 0;
@@ -266,6 +298,15 @@ reset_fixture(struct exec_params *parameters, const char *first_line)
 	memset(parameters, 0, sizeof(*parameters));
 	memset(&u, 0, sizeof(u));
 	memset(&interpreter, 0, sizeof(interpreter));
+	memset(&script, 0, sizeof(script));
+	memset(&script_fs, 0, sizeof(script_fs));
+	memset(&interpreter_fs, 0, sizeof(interpreter_fs));
+	script.i_fs = &script_fs;
+	interpreter.i_fs = &interpreter_fs;
+	u.u_uid = CALLER_UID;
+	u.u_groups[0] = CALLER_GID;
+	nested_uid = -1;
+	nested_gid = -1;
 	/* execve() holds the script locked, with its one reference. */
 	script.i_flag = ILOCKED;
 	script.i_count = 1;
@@ -448,6 +489,148 @@ check_release_error_stays_out(void)
 	    u.u_error == 0 && script.i_count == 0);
 }
 
+/* execve()'s call for the named file. */
+static void
+check_named_file_credentials(void)
+{
+	struct exec_params parameters;
+	int error;
+
+	reset_fixture(&parameters, "\177ELF\n");
+	parameters.uid = 7;
+	parameters.gid = 8;
+	error = exec_image_access(&parameters, &script);
+	CHECK("a plain file runs as the caller",
+	    error == 0 && parameters.uid == CALLER_UID &&
+	    parameters.gid == CALLER_GID);
+
+	reset_fixture(&parameters, "\177ELF\n");
+	script.i_mode = ISUID;
+	script.i_uid = 7;
+	script.i_gid = 8;
+	error = exec_image_access(&parameters, &script);
+	CHECK("a set-user-ID file runs as its owner in the caller's group",
+	    error == 0 && parameters.uid == 7 && parameters.gid == CALLER_GID);
+
+	reset_fixture(&parameters, "\177ELF\n");
+	script.i_mode = ISGID;
+	script.i_uid = 7;
+	script.i_gid = 8;
+	error = exec_image_access(&parameters, &script);
+	CHECK("a set-group-ID file runs as the caller in its group",
+	    error == 0 && parameters.uid == CALLER_UID && parameters.gid == 8);
+
+	reset_fixture(&parameters, "\177ELF\n");
+	script.i_mode = ISUID | ISGID;
+	script.i_uid = 7;
+	script.i_gid = 8;
+	script_fs.fs_flags = MNT_NOSUID;
+	error = exec_image_access(&parameters, &script);
+	CHECK("a nosuid mount grants no set-ID credentials",
+	    error == 0 && parameters.uid == CALLER_UID &&
+	    parameters.gid == CALLER_GID);
+
+	reset_fixture(&parameters, "\177ELF\n");
+	script_fs.fs_flags = MNT_NOEXEC;
+	error = exec_image_access(&parameters, &script);
+	CHECK("a file on a noexec mount is refused", error == EACCES);
+}
+
+/* A set-ID script, entered as execve() enters it: its bits already chosen. */
+static void
+check_script_credentials(void)
+{
+	struct exec_params parameters;
+	int error;
+
+	reset_fixture(&parameters, "#!/bin/sh\n");
+	script.i_mode = ISUID | ISGID;
+	script.i_uid = 0;
+	script.i_gid = 0;
+	error = exec_image_access(&parameters, &script);
+	CHECK("a set-ID script's bits are chosen before the handlers run",
+	    error == 0 && parameters.uid == 0 && parameters.gid == 0);
+	error = exec_script_check(&parameters);
+	CHECK("a set-ID script runs with the caller's credentials",
+	    error == 0 && nested_calls == 1 && nested_uid == CALLER_UID &&
+	    nested_gid == CALLER_GID && parameters.uid == CALLER_UID &&
+	    parameters.gid == CALLER_GID);
+	exec_finish(&parameters, &script);
+
+	reset_fixture(&parameters, "#!/bin/sh\n");
+	(void)exec_image_access(&parameters, &script);
+	interpreter.i_mode = ISUID | ISGID;
+	interpreter.i_uid = 7;
+	interpreter.i_gid = 8;
+	error = exec_script_check(&parameters);
+	CHECK("a set-ID interpreter's credentials apply through a script",
+	    error == 0 && nested_uid == 7 && nested_gid == 8);
+	exec_finish(&parameters, &script);
+
+	reset_fixture(&parameters, "#!/bin/sh\n");
+	(void)exec_image_access(&parameters, &script);
+	interpreter.i_mode = ISUID | ISGID;
+	interpreter.i_uid = 7;
+	interpreter.i_gid = 8;
+	interpreter_fs.fs_flags = MNT_NOSUID;
+	error = exec_script_check(&parameters);
+	CHECK("an interpreter on a nosuid mount runs as the caller",
+	    error == 0 && nested_uid == CALLER_UID && nested_gid == CALLER_GID);
+	exec_finish(&parameters, &script);
+
+	reset_fixture(&parameters, "#!/bin/sh\n");
+	(void)exec_image_access(&parameters, &script);
+	interpreter_fs.fs_flags = MNT_NOEXEC;
+	error = exec_script_check(&parameters);
+	CHECK("an interpreter on a noexec mount is refused before its exec",
+	    error == EACCES && lookups == 1 && nested_calls == 0);
+	CHECK("the refused interpreter is released and the script stays unlocked",
+	    interpreter.i_count == 0 && (interpreter.i_flag & ILOCKED) == 0 &&
+	    (script.i_flag & ILOCKED) == 0 && script.i_count == 1 &&
+	    (parameters.flags & EXEC_SCRIPT_UNLOCKED) != 0);
+	exec_finish(&parameters, &script);
+	CHECK("exec_finish drops the reference after the refusal",
+	    script.i_count == 0);
+
+	/*
+	 * A set-ID script whose interpreter carries one bit: the other
+	 * credential is the caller's, never the script's.
+	 */
+	reset_fixture(&parameters, "#!/bin/sh\n");
+	script.i_mode = ISUID | ISGID;
+	(void)exec_image_access(&parameters, &script);
+	interpreter.i_mode = ISGID;
+	interpreter.i_uid = 7;
+	interpreter.i_gid = 8;
+	error = exec_script_check(&parameters);
+	CHECK("a set-group-ID interpreter leaves the user the caller's",
+	    error == 0 && nested_uid == CALLER_UID && nested_gid == 8);
+	exec_finish(&parameters, &script);
+
+	reset_fixture(&parameters, "#!/bin/sh\n");
+	script.i_mode = ISUID | ISGID;
+	(void)exec_image_access(&parameters, &script);
+	interpreter.i_mode = ISUID;
+	interpreter.i_uid = 7;
+	interpreter.i_gid = 8;
+	error = exec_script_check(&parameters);
+	CHECK("a set-user-ID interpreter leaves the group the caller's",
+	    error == 0 && nested_uid == 7 && nested_gid == CALLER_GID);
+	exec_finish(&parameters, &script);
+
+	reset_fixture(&parameters, "#!/bin/sh\n");
+	script.i_mode = ISUID | ISGID;
+	script_fs.fs_flags = MNT_NOSUID;
+	(void)exec_image_access(&parameters, &script);
+	interpreter.i_mode = ISUID | ISGID;
+	interpreter.i_uid = 7;
+	interpreter.i_gid = 8;
+	error = exec_script_check(&parameters);
+	CHECK("the script's nosuid mount does not bind its interpreter",
+	    error == 0 && nested_uid == 7 && nested_gid == 8);
+	exec_finish(&parameters, &script);
+}
+
 int
 main(void)
 {
@@ -467,6 +650,8 @@ main(void)
 	check_interpreter_name_too_long();
 	check_committed_failure();
 	check_release_error_stays_out();
+	check_named_file_credentials();
+	check_script_credentials();
 	if (failures != 0) {
 		fprintf(stderr, "exec script locks: %d failure(s)\n", failures);
 		return 1;

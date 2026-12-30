@@ -89,6 +89,7 @@ extern int nexecs, exec_maxhdrsz;
 
 struct buf *exec_copy_args(char **argp, struct exec_params *epp, int isargv, int *argc, int *argbc);
 int exec_check(struct exec_params *epp);
+int exec_image_access(struct exec_params *epp, struct inode *ip);
 void exec_setupstack(unsigned entryaddr, struct exec_params *epp);
 void exec_alloc_freeall(struct exec_params *epp);
 void *exec_alloc(int size, int ru, struct exec_params *epp);

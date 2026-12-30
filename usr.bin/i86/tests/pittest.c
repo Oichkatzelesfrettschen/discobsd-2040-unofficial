@@ -267,6 +267,53 @@ control(void)
 	want("interrupts of a stopped counter", drain(), 0);
 }
 
+/* A handler that ends its interrupt, opens interrupts and reads the timer
+ * takes the next waiting one at a later poll. */
+static void
+handler(void)
+{
+	late();
+	want("the first interrupt", tick(), 1);
+	(void)count(0);
+	want("a request raised by the read", cpu.irq, 0);
+	want("the interrupts left", drain(), 4);
+}
+
+/* A handler that reloads counter 0 to a period the pause already covers
+ * owes interrupts at the new rate, the first at a later poll too: 6562 -
+ * 2386 clocks hold two periods of 2000. */
+static void
+faster(void)
+{
+	late();
+	want("the first interrupt", tick(), 1);
+	out(0x40, 2000 & 0xff);
+	out(0x40, 2000 >> 8);
+	(void)count(0);
+	want("a request raised in the handler", cpu.irq, 0);
+	want("interrupts at the new rate", drain(), 2);
+}
+
+/* While interrupts wait a guest that cannot take one ends its run soon
+ * after it can. */
+static void
+soon(void)
+{
+	idle(0);
+	(void)drain();
+	load(0, 2, 0);
+	i86_setfl(&cpu, 0);
+	idle(54950);		/* one raised and not taken */
+	idle(54000);
+	pc_step = 1000;		/* the second falls due in this run */
+	(void)count(0);
+	i86_setfl(&cpu, F_IF);
+	want("the raised interrupt", tick(), 1);
+	(void)count(0);
+	want("the next one comes within 64 steps",
+	    cpu.irq || pc_slice <= pc_step + 64, 1);
+}
+
 /* With interrupts off time goes on from where the guest last saw it, and
  * opening them again leaves the reads in step with the interrupts. */
 static void
@@ -364,6 +411,9 @@ main(int argc, char **argv)
 		{ "gate", gate },
 		{ "reload", reload },
 		{ "control", control },
+		{ "handler", handler },
+		{ "faster", faster },
+		{ "soon", soon },
 		{ "interrupts off", closed },
 		{ "pause with interrupts off", offpause },
 		{ "half an hour", half_hour },

@@ -153,6 +153,11 @@ PIT_MUTANTS = [
     ("reload", "pc.c", "\t\tticks_due = 0;\n\t\tirq_at = now", "\t\tirq_at = now"),
     ("control", "pc.c", "irq_armed = ticks_due = 0;", "irq_armed = 0;"),
     ("reload", "pc.c", "irq_at = now + p->count;", "irq_at = pit_now() + p->count;"),
+    # A read raises an interrupt that waits, before a new count in the
+    # handler and after it; a read leaves a long run whole.
+    ("handler", "pc.c", "\tif (!ticks_due)\n\t\tpit_irq(c, now);", "\tpit_irq(c, now);"),
+    ("faster", "pc.c", "\t\tpit_owe(pit_now());\n", ""),
+    ("soon", "pc.c", "\tif (ticks_due)\n\t\tslice_cut();\n", ""),
 ]
 
 MUTANTS = [

@@ -1651,8 +1651,9 @@ pit_now(void)
 	return (pit_last);
 }
 
-/* Clocks counter n has counted by now, the guest's time: none before its count is loaded, and
- * those up to the fall of its gate while gate 2 is low. */
+/* Clocks counter n has counted by now, the guest's time: none before its
+ * count is loaded, and those up to the fall of its gate while gate 2 is
+ * low. */
 static uint32_t
 pit_elapsed(unsigned n, uint32_t now)
 {
@@ -1801,15 +1802,6 @@ pit_guest(struct i86 *c, uint32_t now, uint32_t pause)
 	return (t);
 }
 
-static uint32_t
-pit_view(struct i86 *c)
-{
-	uint32_t now = pit_now();
-
-	pit_irq(c, now);
-	return (pit_guest(c, now, 0));
-}
-
 /* Steps until counter 0's next interrupt when that comes sooner than a
  * poll's worth of clocks, which a periodic count shorter than a poll
  * makes happen; otherwise a whole run. An interrupt still waiting is due
@@ -1834,6 +1826,32 @@ slice_left(void)
 	return (d < SLICE_MIN ? SLICE_MIN : d);
 }
 
+/* A shorter wait for the next interrupt takes effect inside this run. */
+static void
+slice_cut(void)
+{
+	unsigned end = pc_step + slice_left();
+
+	if (end < pc_slice)
+		pc_slice = end;
+}
+
+/* The guest's time at an access to the 8254. An interrupt that falls due
+ * by now is raised here when none waits; one that waits is left to the
+ * next poll, so that a handler that reads the timer is not entered again
+ * by its own read. */
+static uint32_t
+pit_view(struct i86 *c)
+{
+	uint32_t now = pit_now();
+
+	if (!ticks_due)
+		pit_irq(c, now);
+	if (ticks_due)
+		slice_cut();
+	return (pit_guest(c, now, 0));
+}
+
 /* A count for counter 0 ends the period it finds, at the guest's time: the
  * interrupts still waiting then come after that time and are dropped, and
  * those of the new period that the host has already passed wait instead. */
@@ -1855,9 +1873,7 @@ pit_load(struct i86 *c, unsigned n, unsigned v)
 		irq_at = now + p->count;
 		irq_armed = 1;
 		pit_owe(pit_now());
-		/* A faster rate takes effect inside the current run. */
-		if (pc_step + slice_left() < pc_slice)
-			pc_slice = pc_step + slice_left();
+		slice_cut();
 	}
 }
 

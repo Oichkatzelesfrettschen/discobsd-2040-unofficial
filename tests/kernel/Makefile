@@ -4443,7 +4443,8 @@ FORK_SWAP_MUTANTS= quota-off-by-one quota-zombie-effective ignore-reservation-re
     accept-unreserved-state sched-drop-sload-restore sched-drop-requeue \
     sched-swapin-after-refusal sched-unreserved-swapout \
     sched-sleep-after-refusal sched-reselect-refused sched-keep-refused-marks \
-    early-exchange-count swap-pool-reasons misbin-shortfall-boundary
+    early-exchange-count swap-pool-reasons misbin-shortfall-boundary \
+    vfork-lends-image
 # The holder scan exists under DIAGNOSTIC alone. Each mutant is named with the
 # fork_swap_test.c case whose panic it must change first.
 FORK_SWAP_DIAG_MUTANTS= holder-inode-unseen inode_holder_stops_the_kernel \
@@ -4734,6 +4735,7 @@ check-fork-swap-refusal: ${FORK_SWAP_DIAG_TESTS} fork_swap_test_compact fork_swa
 		sched-keep-refused-marks) expected='refusal_accounted' ;; \
 		early-exchange-count) expected='STORAGE_SWAPRAM_EXCHANGE_SWAPOUTS' ;; \
 		swap-pool-reasons) expected='storage_counts[reasons[index]] == expected' ;; \
+		vfork-lends-image) expected='child_owns_a_copy' ;; \
 		misbin-shortfall-boundary) expected='storage_counts[STORAGE_SWAPRAM_SHORT_1K + index]' ;; \
 		esac; \
 		if [ "$$status" -ne 1 ] || \

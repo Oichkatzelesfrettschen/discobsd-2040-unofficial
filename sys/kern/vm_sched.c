@@ -253,7 +253,6 @@ sched(void)
              * One that holds a lock or a buffer sleeps for nothing but
              * another lock or buffer, which is busy only while its own holder
              * is off the processor, so holders do not sleep at all.
-             * endvfork() is the exception, and it sleeps with SLOCK set.
              */
             if (holds_inode_or_buf (in_core))
                 panic ("K68");

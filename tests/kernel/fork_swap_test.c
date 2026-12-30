@@ -760,8 +760,9 @@ free_total(void)
 static void
 successful_fork_call(void)
 {
+    /* fork1(1) lends the parent's image; no system call asks for that. */
     if (run_vfork)
-        kernel_vfork();
+        fork1(1);
     else
         kernel_fork();
     copy_consumed_reservation = 1;
@@ -1260,6 +1261,13 @@ newproc_results(void)
             kernel_fork();
         HK_CHECK(u.u_error == 0);
         HK_CHECK(u.u_rval == 101);
+        {
+            int child_owns_a_copy = sleeps == 0 &&
+                (proc[1].p_flag & SVFORK) == 0 &&
+                proc[1].p_daddr != proc[0].p_daddr;
+
+            HK_CHECK(child_owns_a_copy);
+        }
 
         reset_fixture();
         entries[0].m_addr = 4;

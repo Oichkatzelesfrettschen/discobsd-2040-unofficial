@@ -15,6 +15,8 @@ MUTATIONS = {
         "        X_OLDSIZE, X_OLDSIZE) != 0)\n        return -1;",
         "        X_OLDSIZE, X_OLDSIZE) != 0)\n        return 0;",
     ),
+    # vfork(2) lends the image, so exec sleeps in endvfork() under a lock.
+    "vfork-lends-image": ("vfork(void)\n{\n    fork1 (0);", "vfork(void)\n{\n    fork1 (1);"),
     "publish-allproc-early": (
         "    if (swap_image_reserve (&reservation, child, parent,",
         "    allproc = child;\n    if (swap_image_reserve (&reservation, child, parent,",

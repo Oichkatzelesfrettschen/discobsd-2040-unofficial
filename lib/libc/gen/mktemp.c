@@ -21,8 +21,8 @@ int _gettemp(char *as, int *doopen, int domkdir);
  * Replace the trailing X's of the template and claim the name: open the
  * file when doopen is given, make the directory when domkdir is set, and
  * otherwise report a name that stat() does not find. The scan for X's
- * stops at the first byte of the template. A failure returns NO with errno
- * set and the template's directory part intact.
+ * stops at the first byte of the template. On failure the result is NO,
+ * errno is set and the template's directory part is intact.
  */
 int
 _gettemp(char *as, int *doopen, int domkdir)

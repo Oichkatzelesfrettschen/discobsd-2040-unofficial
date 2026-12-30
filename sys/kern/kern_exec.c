@@ -151,6 +151,32 @@ execv(void)
     execve();
 }
 
+/*
+ * Choose the credentials of the image on ip, and refuse a mount that forbids
+ * execution with EACCES. The image runs as the caller unless ip carries
+ * set-user-ID or set-group-ID bits on a mount that honors them. execve()
+ * calls this for the named file and exec_script_check() calls it again for
+ * the interpreter. A "#!" file therefore runs with the credentials its
+ * interpreter would get alone, and its own set-ID bits grant nothing: the
+ * interpreter opens the script by path, and that path can name another file
+ * by the time it does.
+ */
+int
+exec_image_access(struct exec_params *epp, struct inode *ip)
+{
+    epp->uid = u.u_uid;
+    epp->gid = u.u_groups[0];
+    if (INODE_FILESYSTEM(ip)->fs_flags & MNT_NOEXEC)
+        return EACCES;
+    if ((INODE_FILESYSTEM(ip)->fs_flags & MNT_NOSUID) == 0) {
+        if (ip->i_mode & ISUID)
+            epp->uid = ip->i_uid;
+        if (ip->i_mode & ISGID)
+            epp->gid = ip->i_gid;
+    }
+    return 0;
+}
+
 void
 execve(void)
 {
@@ -176,19 +202,10 @@ execve(void)
     eparam.userfname = uap->fname;
     eparam.userargp = uap->argp;
     eparam.userenvp = uap->envp;
-    eparam.uid = u.u_uid;
-    eparam.gid = u.u_groups[0];
-
-    if (INODE_FILESYSTEM(ip)->fs_flags & MNT_NOEXEC) {
-        u.u_error = EACCES;
+    if ((error = exec_image_access(&eparam, ip)) != 0) {
+        u.u_error = error;
         DEBUG("\texecve(): EACCES\n");
         goto done;
-    }
-    if ((INODE_FILESYSTEM(ip)->fs_flags & MNT_NOSUID) == 0) {
-        if (ip->i_mode & ISUID)
-            eparam.uid = ip->i_uid;
-        if (ip->i_mode & ISGID)
-            eparam.gid = ip->i_gid;
     }
 
     eparam.ip = ip;

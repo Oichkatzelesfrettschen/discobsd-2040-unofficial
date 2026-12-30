@@ -80,6 +80,10 @@ the owner of the executed file if the file has the \*(lqset-user-ID\*(rq
 or \*(lqset-group-ID\*(rq modes.  The
 .I real
 user ID is not affected.
+For an interpreter file the executed file is the interpreter:
+the modes of the interpreter apply, and
+the \*(lqset-user-ID\*(rq and \*(lqset-group-ID\*(rq modes of the
+interpreter file itself are ignored.
 .PP
 The new process also inherits the following attributes from
 the calling process:
@@ -172,6 +176,10 @@ The new process file is not an ordinary file.
 .TP 15
 [EACCES]
 The new process file mode denies execute permission.
+.TP 15
+[EACCES]
+The new process file, or the interpreter that an interpreter file names,
+is on a file system mounted without permission to execute.
 .TP 15
 [ENOEXEC]
 The new process file has the appropriate access

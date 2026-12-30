@@ -537,8 +537,8 @@ chain node is mapped again by its own write. A mount with a latched write
 error does not trim, and a trim that fails latches its `EIO` there, where
 `ufs_sync()` and the shutdown report read it: a trim that fails inside Dhara
 can leave the journal in recovery or live sectors unreadable. `EINVAL` does
-not latch: the driver answers it for a block or unit it keeps no map for, and
-has written nothing.
+not latch: the driver answers it for a block or unit outside its map, before
+it writes to the flash.
 An `MNT_ASYNC` mount does not trim either. `balloc()` delays its superblock
 write there after it takes a block off the free-list chain, so the superblock
 on the device can still name a block that `free()` releases, and a trimmed

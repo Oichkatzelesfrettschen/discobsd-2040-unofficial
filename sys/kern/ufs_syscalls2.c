@@ -185,7 +185,7 @@ bdev_checkpoint(dev_t dev)
  * last reference was submitted. A driver whose bdevsw row lacks D_TRIM is
  * not called and the answer is 0. A trim writes to the device's map, so EIO
  * counts as a write error and free_trim() latches it. EINVAL is a refusal:
- * the driver keeps no map for the block or unit and has written nothing.
+ * the block or unit lies outside the driver's map and the flash is unwritten.
  */
 int
 bdev_trim(dev_t dev, daddr_t blkno)

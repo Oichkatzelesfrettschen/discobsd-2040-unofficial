@@ -29,7 +29,6 @@ every other panic literal is in the verbatim list.
 | `K10` | exit | `sys/kern/kern_exit.c` | `proc_zombie()` |
 | `K11` | no procs | `sys/kern/kern_fork.c` | `newproc()` |
 | `K12` | no procs | `sys/kern/kern_fork.c` | `newproc()` |
-| `K13` | newproc vfork | `sys/kern/kern_fork.c` | `newproc()` |
 | `K14` | postsig action | `sys/kern/kern_sig.c` | `postsig()` |
 | `K15` | ureadc | `sys/kern/kern_subr.c` | `ureadc()` |
 | `K16` | uwritec | `sys/kern/kern_subr.c` | `uwritec()` |

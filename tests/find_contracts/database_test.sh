@@ -14,13 +14,18 @@
 # The oracle for the encoder is find_codes_reference.py, which runs the
 # documented format backwards, so a leaked newline, a split record or a
 # mis-encoded count shows as a decoded list that differs from the input list.
+#
+# The traversal cases drive find over a scratch tree: a start path of "/" or
+# one ending in a slash is walked, and a directory find cannot enter or open
+# is named on standard error and makes the exit status 1.
 set -eu
 
-USAGE='usage: database_test.sh bigram code find_codes_reference.py srcdir'
+USAGE='usage: database_test.sh bigram code find_codes_reference.py srcdir find'
 BIGRAM=${1:?${USAGE}}
 CODE=${2:?${USAGE}}
 REFERENCE=${3:?${USAGE}}
 SRCDIR=${4:?${USAGE}}
+FIND=${5:?${USAGE}}
 
 PYTHON=${PYTHON:-python3}
 
@@ -36,9 +41,10 @@ BIGRAM=$(absolute "${BIGRAM}")
 CODE=$(absolute "${CODE}")
 REFERENCE=$(absolute "${REFERENCE}")
 SRCDIR=$(absolute "${SRCDIR}")
+FIND=$(absolute "${FIND}")
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/find_contracts.XXXXXX")
-trap 'rm -rf "${WORK}"' EXIT
+trap 'chmod -R u+rwx "${WORK}" 2>/dev/null || :; rm -rf "${WORK}"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
@@ -258,6 +264,113 @@ run "code: unreadable table" "${CODE}" list no_such_table
 check "code: unreadable table: exit status" 1 "${RC}"
 check "code: unreadable table: no database" 0 \
     "$(wc -c < "${OUT}" | tr -d ' ')"
+
+# The traversal. Directory order is the file system's, so output is sorted.
+: > empty
+mkdir -p tree/dir/sub
+: > tree/dir/sub/file
+listing=$(printf 'tree/dir\ntree/dir/sub\ntree/dir/sub/file')
+
+walk() {
+	run "$1" "${FIND}" empty "$2" -print
+}
+
+sorted() {
+	LC_ALL=C sort "$1"
+}
+
+walk "find tree/dir" tree/dir
+check "find tree/dir: exit status" 0 "${RC}"
+check "find tree/dir: listing" "${listing}" "$(sorted "${OUT}")"
+check "find tree/dir: standard error" "" "$(cat "${ERR}")"
+
+# A start path is printed as given: its trailing slashes stay, and one of
+# them serves as the separator in front of each name below it.
+for start in tree/dir/ tree/dir//; do
+	walk "find ${start}" "${start}"
+	check "find ${start}: exit status" 0 "${RC}"
+	check "find ${start}: listing" \
+	    "$(printf '%s\n%ssub\n%ssub/file' "${start}" "${start}" "${start}")" \
+	    "$(sorted "${OUT}")"
+	check "find ${start}: standard error" "" "$(cat "${ERR}")"
+done
+
+# -name matches the last component without the trailing slashes.
+run "find -name over a slash-ended start" "${FIND}" empty tree/dir/ -name dir -print
+check "find -name over a slash-ended start: listing" "tree/dir/" "$(cat "${OUT}")"
+run "find -name sub" "${FIND}" empty tree/dir// -name sub -print
+check "find -name sub: listing" "tree/dir//sub" "$(cat "${OUT}")"
+
+# The slash makes the kernel resolve a link and refuse a file.
+ln -s tree/dir lnk
+walk "find lnk/" lnk/
+check "find lnk/: exit status" 0 "${RC}"
+check "find lnk/: listing" "$(printf 'lnk/\nlnk/sub\nlnk/sub/file')" \
+    "$(sorted "${OUT}")"
+walk "find lnk" lnk
+check "find lnk: listing" "lnk" "$(cat "${OUT}")"
+walk "find empty/" empty/
+check "find empty/: exit status" 1 "${RC}"
+check "find empty/: listing" "" "$(cat "${OUT}")"
+check "find empty/: names it" "find: bad status < empty/ >" "$(cat "${ERR}")"
+
+# A start path that cannot be read fails the run and leaves the others walked,
+# whichever comes first.
+run "find missing start, then a tree" "${FIND}" empty nothere tree/dir -print
+check "find missing start, then a tree: exit status" 1 "${RC}"
+check "find missing start, then a tree: listing" "${listing}" "$(sorted "${OUT}")"
+check "find missing start, then a tree: names it" \
+    "find: bad status < nothere >" "$(cat "${ERR}")"
+run "find a tree, then a missing start" "${FIND}" empty tree/dir nothere/ -print
+check "find a tree, then a missing start: exit status" 1 "${RC}"
+check "find a tree, then a missing start: listing" "${listing}" "$(sorted "${OUT}")"
+
+# "/" is the one start path whose last component is empty. host_compat.h
+# places it at FIND_ROOT.
+mkdir -p root/a
+: > root/a/file
+export FIND_ROOT="${WORK}/root"
+walk "find /" /
+check "find /: exit status" 0 "${RC}"
+check "find /: listing" "$(printf '/\n/a\n/a/file')" "$(sorted "${OUT}")"
+check "find /: standard error" "" "$(cat "${ERR}")"
+run "find / -name /" "${FIND}" empty / -name / -print
+check "find / -name /: listing" "/" "$(cat "${OUT}")"
+unset FIND_ROOT
+
+# Mode 000 refuses chdir; mode 100 admits chdir and refuses opendir. Both
+# directories sit directly under "/" in one case, where the recovery from a
+# failed subtree rebuilds the working directory from an empty prefix.
+mkdir -p tree/shut/locked tree/shut/open tree/search root/locked root/search
+: > tree/shut/open/file
+chmod 000 tree/shut/locked root/locked
+chmod 100 tree/search root/search
+if (cd tree/shut/locked) 2>/dev/null; then
+	printf 'skip: unreadable directory cases: mode 000 is enterable by this user\n' >&2
+else
+	walk "find unreadable subdirectory" tree/shut
+	check "find unreadable subdirectory: exit status" 1 "${RC}"
+	check "find unreadable subdirectory: listing" \
+	    "$(printf 'tree/shut\ntree/shut/locked\ntree/shut/open\ntree/shut/open/file')" \
+	    "$(sorted "${OUT}")"
+	check "find unreadable subdirectory: names it" \
+	    "find: cannot open < tree/shut/locked >" "$(cat "${ERR}")"
+
+	walk "find search-only directory" tree/search
+	check "find search-only directory: exit status" 1 "${RC}"
+	check "find search-only directory: names it" \
+	    "find: cannot open < tree/search >" "$(cat "${ERR}")"
+
+	export FIND_ROOT="${WORK}/root"
+	walk "find / past unreadable directories" /
+	check "find / past unreadable directories: exit status" 1 "${RC}"
+	check "find / past unreadable directories: listing" \
+	    "$(printf '/\n/a\n/a/file\n/locked\n/search')" "$(sorted "${OUT}")"
+	check "find / past unreadable directories: names them" \
+	    "$(printf 'find: cannot open < /locked >\nfind: cannot open < /search >')" \
+	    "$(sorted "${ERR}")"
+	unset FIND_ROOT
+fi
 
 if [ "${failures}" -ne 0 ]; then
 	printf 'find contracts: %d of %d checks failed\n' \

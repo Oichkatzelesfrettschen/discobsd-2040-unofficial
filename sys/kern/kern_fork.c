@@ -22,7 +22,7 @@ int     mpid;           /* generic for unique process id's */
  * It returns 1 in the new process, 0 in the parent, -1 on capacity refusal.
  */
 int
-newproc (volatile int isvfork)  /* read after the setjmp below returns 0 */
+newproc (void)
 {
     /* Keep the selected child address stable across the fork checkpoint. */
     struct proc *volatile child;
@@ -115,13 +115,8 @@ again:
     child->p_sigignore = parent->p_sigignore;
     /* take along any pending signals like stops? */
 #ifdef UCB_METER
-    if (isvfork) {
-        forkstat.cntvfork++;
-        forkstat.sizvfork += (parent->p_dsize + parent->p_ssize) >> 10;
-    } else {
-        forkstat.cntfork++;
-        forkstat.sizfork += (parent->p_dsize + parent->p_ssize) >> 10;
-    }
+    forkstat.cntfork++;
+    forkstat.sizfork += (parent->p_dsize + parent->p_ssize) >> 10;
 #endif
     child->p_dsize = parent->p_dsize;
     child->p_ssize = parent->p_ssize;
@@ -235,54 +230,15 @@ again:
     }
 #endif
     child->p_flag |= SSWAP;
-
-    if (isvfork) {
-        /*
-         * Wait for the child to finish with it.
-         * RetroBSD: to make this work, significant
-         * changes in scheduler are required.
-         */
-        parent->p_dsize = 0;
-        parent->p_ssize = 0;
-        child->p_flag |= SVFORK;
-        parent->p_flag |= SVFPRNT;
-        while (child->p_flag & SVFORK)
-            sleep ((caddr_t)child, PSWP+1);
-#ifdef SDSWAP_ENABLED
-        /*
-         * The lent image went with the swap device: the child was retired
-         * while swapped out (swap_lost_retire(), vm_swap.c), whose size
-         * fields now hold its exit status, or the child is exiting as the
-         * vfork parent of such a child and has no stack to give back. A
-         * signal would not end this process for certain (a tracer can
-         * suppress it and process 1 discards default actions), so it
-         * releases the child as the normal return does and exits; process 1
-         * panics "init died". On a fixed swap device neither case arises.
-         */
-        if (child->p_stat == SZOMB || child->p_ssize == 0) {
-            child->p_flag |= SVFDONE;
-            wakeup ((caddr_t) parent);
-            parent->p_flag &= ~SVFPRNT;
-            exit (SIGKILL);
-        }
-#endif
-        if ((child->p_flag & SLOAD) == 0)
-            panic ("K13");
-        u.u_dsize = parent->p_dsize = child->p_dsize;
-        parent->p_daddr = child->p_daddr;
-        child->p_dsize = 0;
-        u.u_ssize = parent->p_ssize = child->p_ssize;
-        parent->p_saddr = child->p_saddr;
-        child->p_ssize = 0;
-        child->p_flag |= SVFDONE;
-        wakeup ((caddr_t) parent);
-        parent->p_flag &= ~SVFPRNT;
-    }
     return(0);
 }
 
-static void
-fork1 (int isvfork)
+/*
+ * fork system call. Slot 66, vfork in the trace table, dispatches here too
+ * (syscalls.master), so its child also gets a copy of the image.
+ */
+void
+fork(void)
 {
     register int a;
     int result;
@@ -312,7 +268,7 @@ fork1 (int isvfork)
         u.u_error = EAGAIN;
         return;
     }
-    result = newproc (isvfork);
+    result = newproc ();
     if (result < 0) {
         u.u_error = ENOMEM;
         return;
@@ -327,25 +283,4 @@ fork1 (int isvfork)
     }
     /* Parent */
     u.u_rval = p2->p_pid;
-}
-
-/*
- * fork system call
- */
-void
-fork(void)
-{
-    fork1 (0);
-}
-
-/*
- * vfork system call. The child gets a copy of the image, as from fork().
- * A child that borrowed the image would give it back in endvfork(), which
- * exec_estab() calls with the inode of the new program locked, and sleep
- * there until the parent runs.
- */
-void
-vfork(void)
-{
-    fork1 (0);
 }

@@ -224,7 +224,7 @@ int ttylclose (struct tty *tp, int flag);
 /*
  * Check the output queue for space.
  */
-int ttycheckoutq (struct tty *tp, int wait);
+int ttycheckoutq (struct tty *tp);
 
 /*
  * Called from device's read routine after it has

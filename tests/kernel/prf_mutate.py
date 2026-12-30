@@ -10,8 +10,11 @@ MUTATIONS = {
     ),
     # uprintf() waits for the terminal to drain.
     "uprintf-waits": (
-        "if (ttycheckoutq (tp, 0)) {",
-        "if (ttycheckoutq (tp, 1)) {",
+        "    if (ttycheckoutq (tp)) {",
+        "    extern void sleep (caddr_t chan, int pri);\n"
+        "\n"
+        "    while (ttycheckoutq (tp) == 0)\n"
+        "        sleep ((caddr_t) &tp->t_outq, PZERO - 1);\n    {",
     ),
 }
 

@@ -223,12 +223,7 @@ __dead void sched (void);
 /*
  * Create a new process -- the internal version of system call fork.
  */
-int newproc (int isvfork);
-
-/*
- * Notify parent that vfork child is finished with parent's data.
- */
-void endvfork (void);
+int newproc (void);
 
 /*
  * Put the process into the run queue.
@@ -348,9 +343,9 @@ void userret(int, time_t);
 #define P_WAITED    0x0020  /* another tracing flag */
 #define P_TEXTDIRTY 0x0040  /* text written in core; swap keeps it */
 #define P_SINTR     0x0080  /* sleeping interruptibly */
-#define SVFORK      0x0100  /* process resulted from vfork() */
-#define SVFPRNT     0x0200  /* parent in vfork, waiting for child */
-#define SVFDONE     0x0400  /* parent has released child in vfork */
+                 /* 0x0100     unused */
+                 /* 0x0200     unused */
+                 /* 0x0400     unused */
                  /* 0x0800     unused */
 #define P_TIMEOUT   0x1000  /* tsleep timeout expired */
 #define P_NOCLDSTOP 0x2000  /* no SIGCHLD signal to parent */

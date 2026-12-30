@@ -91309,7 +91309,8 @@
         "required_mode": "strict-c17-and-gnu17",
         "extension_policy": "gnu-extension-review",
         "extension_signals": [
-          "gnu-attribute"
+          "gnu-attribute",
+          "inline-assembly"
         ],
         "risk_family": "portable-leaf",
         "risk_tier": "unreviewed",
@@ -91319,7 +91320,9 @@
           "aliasing": [
             "cast-dereference"
           ],
-          "inline_assembly": [],
+          "inline_assembly": [
+            "inline-assembly"
+          ],
           "integer": [
             "integer-cast",
             "shift-expression"

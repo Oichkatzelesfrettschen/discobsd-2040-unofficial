@@ -399,7 +399,7 @@ char *format(s,a) char *s; node *a;
 	return(buf);
 }
 
-obj asprintf(a,n) node **a;
+obj awk_sprintf(a,n) node **a;
 {
 	obj x;
 	node *y;
@@ -596,7 +596,7 @@ obj aprintf(a,n) node **a;
 {
 	obj x;
 
-	x = asprintf(a,n);
+	x = awk_sprintf(a,n);
 	if (a[1]==NULL) {
 		printf("%s", x.optr->sval);
 		tempfree(x);

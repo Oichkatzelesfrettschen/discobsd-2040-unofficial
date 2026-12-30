@@ -178,6 +178,10 @@ int     vfprintf (FILE *, const char *, va_list);
 int     vprintf (const char *, va_list);
 int     vsprintf (char *, const char *, va_list);
 int     vsnprintf (char *, size_t, const char *, va_list);
+int     vasprintf (char **, const char *, va_list);
+int     asprintf (char **, const char *, ...);
+int     vdprintf (int, const char *, va_list);
+int     dprintf (int, const char *, ...);
 
 int     vfscanf (FILE *, const char *, va_list);
 int     vscanf (const char *, va_list);

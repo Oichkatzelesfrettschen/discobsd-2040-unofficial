@@ -1,0 +1,103 @@
+.\" Copyright (c) 2026 GizmoBSD
+.\"
+.\" Redistribution and use in source and binary forms, with or without
+.\" modification, are permitted provided that the following conditions are met:
+.\" 1. Redistributions of source code must retain the above copyright notice,
+.\"    this list of conditions and the following disclaimer.
+.\" 2. Redistributions in binary form must reproduce the above copyright notice,
+.\"    this list of conditions and the following disclaimer in the documentation
+.\"    and/or other materials provided with the distribution.
+.\" 3. Neither the name of the copyright holder nor the names of its contributors
+.\"    may be used to endorse or promote products derived from this software
+.\"    without specific prior written permission.
+.\"
+.\" THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+.\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+.\" IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+.\" ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+.\" LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+.\" CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+.\" SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+.\" INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+.\" CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+.\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+.\" POSSIBILITY OF SUCH DAMAGE.
+.\"
+.TH CLIFFORDT 1 "December 30, 2026"
+.SH NAME
+cliffordt \- exact two-qubit Clifford+T state vector
+.SH SYNOPSIS
+.B cliffordt
+[
+.I gate qubit ...
+]
+.SH DESCRIPTION
+.B cliffordt
+applies a circuit to two qubits that start in the state |00>
+and prints the state after each gate, with integer arithmetic only.
+The circuit comes from the arguments or, without arguments,
+from the standard input as blank-separated words.
+.PP
+The gates are
+.BR h ,
+.BR x ,
+.BR y ,
+.BR z ,
+.BR s ,
+.B t
+and
+.BR tdg ,
+each followed by one qubit,
+.B 0
+or
+.BR 1 ;
+.B cnot
+(also spelled
+.BR cx )
+followed by the control and the target;
+and
+.B cz
+followed by the two qubits.
+The two qubits of
+.B cnot
+and
+.B cz
+differ.
+.SH OUTPUT
+Each gate prints one line
+.PP
+.RS
+state n k a0 b0 c0 d0 a1 b1 c1 d1 a2 b2 c2 d2 a3 b3 c3 d3
+.RE
+.PP
+where n counts gates from 1 and amplitude i is
+(ai + bi*w + ci*w^2 + di*w^3) / sqrt(2)^k, w = exp(i*pi/4).
+Bit j of i is the value of qubit j.
+k is the smallest exponent that keeps every coefficient an integer.
+.PP
+The last line is
+.PP
+.RS
+prob k u0 v0 u1 v1 u2 v2 u3 v3
+.RE
+.PP
+where the probability of outcome i is exactly (ui + vi*sqrt(2)) / 2^k.
+.SH LIMITS
+The exponent k is at most 60.
+Within that bound every coefficient has magnitude at most 2^30
+and every ui and vi at most 2^60.
+A gate that raises k above 60 is refused.
+.SH EXAMPLE
+The Bell state, with probabilities 1/2, 0, 0, 1/2:
+.PP
+.RS
+cliffordt h 0 cnot 0 1
+.RE
+.SH DIAGNOSTICS
+An unknown gate, a bad qubit index or a gate past the bound
+ends the program with status 1 and a message that names the gate number.
+The state lines of the earlier gates stay on the standard output,
+and no probability line follows.
+A word that holds a NUL byte counts as an unknown gate.
+Empty input is the empty circuit:
+the program prints the probability line of the starting state and ends with status 0.

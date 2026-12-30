@@ -22,13 +22,16 @@
 #include <stdio.h>
 #include <stdarg.h>
 #include <stdlib.h>
+#include <limits.h>
 #include <errno.h>
 
 /*
  * vasprintf sizes the result with a counting pass over a copy of ap, then
  * formats into a buffer of exactly that length. vsnprintf with a NULL
- * buffer and size 0 writes no output bytes and returns the length the
- * format needs. On failure *strp is NULL and the return value is -1.
+ * buffer and size 0 only counts: it reports the length the format needs
+ * and stores no bytes. A length of INT_MAX cannot take its terminating
+ * byte, and a second pass that disagrees with the count is an error. On
+ * failure *strp is NULL, the buffer is freed and the return value is -1.
  */
 int
 vasprintf(char **strp, const char *fmt, va_list ap)
@@ -36,6 +39,7 @@ vasprintf(char **strp, const char *fmt, va_list ap)
 	va_list count;
 	char *buf;
 	int len;
+	int got;
 
 	*strp = NULL;
 	va_copy(count, ap);
@@ -44,12 +48,21 @@ vasprintf(char **strp, const char *fmt, va_list ap)
 	if (len < 0) {
 		return (-1);
 	}
+	if (len == INT_MAX) {
+		errno = EOVERFLOW;
+		return (-1);
+	}
 	buf = malloc((size_t)len + 1);
 	if (buf == NULL) {
 		errno = ENOMEM;
 		return (-1);
 	}
-	(void)vsnprintf(buf, (size_t)len + 1, fmt, ap);
+	got = vsnprintf(buf, (size_t)len + 1, fmt, ap);
+	if (got != len) {
+		free(buf);
+		errno = EIO;
+		return (-1);
+	}
 	*strp = buf;
 	return (len);
 }

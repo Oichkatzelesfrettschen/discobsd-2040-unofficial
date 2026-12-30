@@ -27,8 +27,10 @@
 
 /*
  * vdprintf formats the whole result into one buffer, then writes it to fd
- * in a loop that restarts short writes and EINTR. It returns the number of
- * bytes formatted, or -1 with errno set when the format or a write fails.
+ * in a loop that restarts short writes and EINTR. A write that accepts no
+ * bytes sets EIO, so the loop always makes progress or ends. It returns the
+ * number of bytes formatted, or -1 with errno set when the format or a
+ * write fails.
  */
 int
 vdprintf(int fd, const char *fmt, va_list ap)
@@ -53,6 +55,11 @@ vdprintf(int fd, const char *fmt, va_list ap)
 			saved = errno;
 			free(buf);
 			errno = saved;
+			return (-1);
+		}
+		if (n == 0) {
+			free(buf);
+			errno = EIO;
 			return (-1);
 		}
 		off += (int)n;

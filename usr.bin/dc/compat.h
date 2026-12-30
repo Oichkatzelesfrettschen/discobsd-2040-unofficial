@@ -15,9 +15,8 @@
 extern int		optreset;
 
 /*
- * lib/libc has no asprintf. basprintf (mem.c) keeps its contract: the
- * formatted string is malloc'd into *strp, and the result is its length or
- * -1 on failure.
+ * basprintf (mem.c) has the asprintf contract: the formatted string is
+ * malloc'd into *strp, and the result is its length or -1 on failure.
  */
 int			basprintf(char **strp, const char *fmt, ...);
 

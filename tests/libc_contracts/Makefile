@@ -66,7 +66,7 @@ check-host: check-err ${PROG} header_contract.o check-ctime check-zone check-std
 	check-qsort-context check-dbm-open check-absolute-value check-byte-search \
 	check-integer-division check-c17-locale check-c17-strtof check-c17-time \
 	check-c17-math check-c17-wide \
-	check-character-io
+	check-character-io check-asprintf
 	${TEST_EXECUTION} run libc.base.native -- ./${PROG}
 
 ARRAY_MEMORY_CFLAGS= -std=c17 -Wall -Wextra -Werror
@@ -2044,6 +2044,8 @@ clean:
 	rm -f c17_wide_test c17_wide_test32 c17_wide_test_san
 	rm -f byte_search_test byte_search_test32 byte_search_test_san
 	rm -f character_io_test character_io_test32 character_io_test_san
+	rm -f asprintf_contract_test asprintf_contract_test32 ${ASPRINTF_OBJS} ${ASPRINTF_OBJS32}
+	rm -f asprintf_*.mutant.c asprintf_*.mutant.o asprintf_*.mutant.test asprintf_*.mutant.out
 	rm -f qsort_context_test qsort_context_test32 qsort_context_test_san
 	rm -f bounded_string_test bounded_string_test32 bounded_string_test_san
 	rm -f dbm_open_test dbm_open_test32
@@ -2549,3 +2551,111 @@ check-err:
 	HOST_CC=${HOSTCC:Q} ${PYTHON} err_test.py
 
 .PHONY: check-err
+
+# asprintf contract: the four tree objects are built per file under db_ names
+# so they link beside the host libc. The shims of asprintf_alloc_shim.c stand
+# in for malloc, free, vsnprintf and write inside those objects.
+ASPRINTF_DIR=	../../lib/libc/stdio
+ASPRINTF_CFLAGS=	-std=c99 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L
+ASPRINTF_DEFS_vasprintf=	-Dmalloc=shim_malloc -Dfree=shim_free \
+		-Dvsnprintf=shim_vsnprintf -Dvasprintf=db_vasprintf
+ASPRINTF_DEFS_asprintf=	-Dvasprintf=db_vasprintf -Dasprintf=db_asprintf
+ASPRINTF_DEFS_vdprintf=	-Dfree=shim_free -Dwrite=shim_write \
+		-Dvasprintf=db_vasprintf -Dvdprintf=db_vdprintf
+ASPRINTF_DEFS_dprintf=	-Dvdprintf=db_vdprintf -Ddprintf=db_dprintf
+ASPRINTF_MEMBERS=	vasprintf asprintf vdprintf dprintf
+ASPRINTF_OBJS=	asprintf_alloc_shim.o ${ASPRINTF_MEMBERS:C/^/asprintf_/:C/$/.o/}
+ASPRINTF_OBJS32=	asprintf_alloc_shim32.o ${ASPRINTF_MEMBERS:C/^/asprintf_/:C/$/32.o/}
+
+asprintf_alloc_shim.o: asprintf_alloc_shim.c asprintf_proto.h
+	${HOSTCC} ${ASPRINTF_CFLAGS} -c -o $@ asprintf_alloc_shim.c
+
+asprintf_alloc_shim32.o: asprintf_alloc_shim.c asprintf_proto.h
+	${HOSTCC} ${ILP32} ${ASPRINTF_CFLAGS} -c -o $@ asprintf_alloc_shim.c
+
+.for _m in ${ASPRINTF_MEMBERS}
+asprintf_${_m}.o: ${ASPRINTF_DIR}/${_m}.c asprintf_proto.h
+	${HOSTCC} ${ASPRINTF_CFLAGS} -include asprintf_proto.h ${ASPRINTF_DEFS_${_m}} \
+	    -c -o $@ ${ASPRINTF_DIR}/${_m}.c
+
+asprintf_${_m}32.o: ${ASPRINTF_DIR}/${_m}.c asprintf_proto.h
+	${HOSTCC} ${ILP32} ${ASPRINTF_CFLAGS} -include asprintf_proto.h \
+	    ${ASPRINTF_DEFS_${_m}} -c -o $@ ${ASPRINTF_DIR}/${_m}.c
+.endfor
+
+asprintf_contract_test: asprintf_contract_test.c asprintf_proto.h ${ASPRINTF_OBJS}
+	${HOSTCC} ${ASPRINTF_CFLAGS} -o $@ asprintf_contract_test.c ${ASPRINTF_OBJS}
+
+asprintf_contract_test32: asprintf_contract_test.c asprintf_proto.h ${ASPRINTF_OBJS32}
+	${HOSTCC} ${ILP32} ${ASPRINTF_CFLAGS} -o $@ asprintf_contract_test.c \
+	    ${ASPRINTF_OBJS32}
+
+check-asprintf: asprintf_contract_test check-asprintf-mutants
+	${TEST_EXECUTION} run libc.asprintf.native -- ./asprintf_contract_test
+.if ${ILP32_OK} == "yes"
+	@${MAKE} asprintf_contract_test32
+	${TEST_EXECUTION} run libc.asprintf.ilp32 -- ./asprintf_contract_test32
+.else
+	${TEST_EXECUTION} skip libc.asprintf.ilp32 "check-asprintf: ${HOSTCC} cannot compile and execute ILP32 binaries"
+.endif
+
+# Each mutant is one tree source with one defect, linked beside the unchanged
+# objects. It must exit 1 and report the named check first.
+ASPRINTF_MUTANTS=	strp-null-dropped negative-unchecked intmax-refused allocation-one-short mismatch-leaked \
+		success-leaked write-error-success single-write eintr-retried
+ASPRINTF_MUTANT_SOURCE_strp-null-dropped=	vasprintf
+ASPRINTF_MUTANT_SOURCE_negative-unchecked=	vasprintf
+ASPRINTF_MUTANT_SOURCE_intmax-refused=	vasprintf
+ASPRINTF_MUTANT_SOURCE_allocation-one-short=	vasprintf
+ASPRINTF_MUTANT_SOURCE_mismatch-leaked=	vasprintf
+ASPRINTF_MUTANT_SOURCE_success-leaked=	vdprintf
+ASPRINTF_MUTANT_SOURCE_write-error-success=	vdprintf
+ASPRINTF_MUTANT_SOURCE_single-write=	vdprintf
+ASPRINTF_MUTANT_SOURCE_eintr-retried=	vdprintf
+
+.for _mu in ${ASPRINTF_MUTANTS}
+asprintf_${_mu}.mutant.c: asprintf_mutate.py \
+    ${ASPRINTF_DIR}/${ASPRINTF_MUTANT_SOURCE_${_mu}}.c
+	@if [ -z "${PYTHON}" ]; then \
+		echo "PYTHON must name the interpreter for the asprintf mutants" >&2; \
+		exit 2; \
+	fi
+	${PYTHON} asprintf_mutate.py --root ${TOPSRC} --mutation ${_mu} --output $@
+
+asprintf_${_mu}.mutant.test: asprintf_${_mu}.mutant.c asprintf_contract_test.c \
+    asprintf_proto.h ${ASPRINTF_OBJS}
+	${HOSTCC} ${ASPRINTF_CFLAGS} -include asprintf_proto.h \
+	    ${ASPRINTF_DEFS_${ASPRINTF_MUTANT_SOURCE_${_mu}}} \
+	    -c -o asprintf_${_mu}.mutant.o asprintf_${_mu}.mutant.c
+	${HOSTCC} ${ASPRINTF_CFLAGS} -o $@ asprintf_contract_test.c \
+	    asprintf_${_mu}.mutant.o \
+	    ${ASPRINTF_OBJS:Nasprintf_${ASPRINTF_MUTANT_SOURCE_${_mu}}.o}
+.endfor
+
+check-asprintf-mutants: \
+    ${ASPRINTF_MUTANTS:@mutation@asprintf_${mutation}.mutant.test@}
+	@set -eu; for mutation in ${ASPRINTF_MUTANTS}; do \
+		output=asprintf_$$mutation.mutant.out; \
+		if ./asprintf_$$mutation.mutant.test >$$output 2>&1; then \
+			status=0; else status=$$?; fi; \
+		case $$mutation in \
+		strp-null-dropped) expected='asprintf: allocation failure sets *strp NULL' ;; \
+		negative-unchecked) expected='vasprintf: a negative counted length returns -1 with its errno and allocates nothing' ;; \
+		intmax-refused) expected='vasprintf: a length of INT_MAX is within the bound and reaches the allocation' ;; \
+		allocation-one-short) expected='asprintf: the buffer request is the formatted length plus one' ;; \
+		mismatch-leaked) expected='vasprintf: a disagreeing second pass frees the buffer' ;; \
+		success-leaked) expected='vdprintf: a completed write frees the buffer' ;; \
+		write-error-success) expected='vdprintf: a write error after a short write returns -1 with its errno' ;; \
+		single-write) expected='vdprintf: short writes continue until the buffer is written' ;; \
+		eintr-retried) expected='vdprintf: EINTR returns -1 after one write' ;; \
+		esac; \
+		first=$$(grep -m 1 '^FAIL ' $$output || true); \
+		if [ "$$status" -ne 1 ] || [ "$$first" != "FAIL $$expected" ]; then \
+			cat $$output >&2; \
+			echo "FAIL asprintf $$mutation mutation rejection" >&2; \
+			exit 1; \
+		fi; \
+		echo "PASS asprintf $$mutation mutation rejected"; \
+	done
+
+.PHONY: check-asprintf-mutants

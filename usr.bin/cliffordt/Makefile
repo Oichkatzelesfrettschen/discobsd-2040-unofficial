@@ -31,6 +31,7 @@ include ${TOPSRC}/share/mk/sys.mk
 
 CFLAGS		+= -std=c17 -pedantic-errors -Wall -Wextra -Werror
 
+BINDIR		= /usr/bin
 PROG		= cliffordt
 OBJS		= cliffordt.o
 MAN		= cliffordt.0
@@ -47,8 +48,8 @@ ${MAN}:		${MANSRC}
 		${MANROFF} ${MANSRC} > $@
 
 clean:
-		rm -f *.o *.elf ${PROG} ${MAN} tags *~
+		rm -f *.o *.elf *.dis ${PROG} ${MAN} tags *~
 
 install:	all
-		${INSTALL} ${PROG} ${DESTDIR}/usr/bin/${PROG}
+		${INSTALL} ${PROG} ${DESTDIR}${BINDIR}/${PROG}
 		cp ${MAN} ${DESTDIR}/usr/share/man/cat1/

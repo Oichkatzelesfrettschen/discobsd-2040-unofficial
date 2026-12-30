@@ -7,6 +7,10 @@
 #include <sys/user.h>
 #include <sys/proc.h>
 #include <sys/vm.h>
+#ifdef DIAGNOSTIC
+#include <sys/inode.h>
+#include <sys/buf.h>
+#endif
 #ifdef SWAPRAM
 #include <machine/swapram.h>
 #endif
@@ -27,6 +31,27 @@ struct vmsum sum;
 struct vmtotal total;
 char    runin;                  /* scheduling flag */
 char    runout;                 /* scheduling flag */
+
+#ifdef DIAGNOSTIC
+/*
+ * Whether p holds a locked inode or a busy cache buffer. A holder entry
+ * counts only while ILOCKED or B_BUSY of its slot is set.
+ */
+static int
+holds_inode_or_buf(struct proc *p)
+{
+    int slot = p - proc;
+    int i;
+
+    for (i = 0; i < NINODE; i++)
+        if ((inode[i].i_flag & ILOCKED) && inode_holder[i] == slot)
+            return 1;
+    for (i = 0; i < NBUF; i++)
+        if ((buf[i].b_flags & B_BUSY) && buf_holder[i] == slot)
+            return 1;
+    return 0;
+}
+#endif
 
 /*
  * The main loop of the scheduling (swapping) process.
@@ -219,6 +244,20 @@ sched(void)
               out_time >= 2 &&
               in_core->p_time + in_core->p_nice >= 1)))
         {
+#ifdef DIAGNOSTIC
+            /*
+             * swapin reads clean text through inode locks and cache buffers
+             * (exec_text_restore()), so with their holder swapped out it
+             * could wait for a lock that the holder alone releases. A
+             * process gives up the processor in the kernel only by sleeping.
+             * One that holds a lock or a buffer sleeps for nothing but
+             * another lock or buffer, which is busy only while its own holder
+             * is off the processor, so holders do not sleep at all.
+             * endvfork() is the exception, and it sleeps with SLOCK set.
+             */
+            if (holds_inode_or_buf (in_core))
+                panic ("K68");
+#endif
             /* Swap out in-core process. */
             in_core->p_flag &= ~SLOAD;
             if (in_core->p_stat == SRUN)

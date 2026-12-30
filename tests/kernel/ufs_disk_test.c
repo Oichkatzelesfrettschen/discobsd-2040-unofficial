@@ -53,6 +53,7 @@ _Static_assert(sizeof(void *) == 4, "the target is ILP32");
 struct user u;
 struct mount mount[NMOUNT];
 struct inode inode[NINODE];
+struct proc proc[NPROC];
 struct file file[NFILE];
 const struct fileops *const Fops[] = { NULL, &inodeops };
 struct buf buf[NBUF];
@@ -791,25 +792,28 @@ check_seek(struct file *fp, int origin, off_t offset, int error, off_t result)
 static void
 test_sparse_seek(void)
 {
-    struct inode ip = {0};
+    /* A lock is recorded by table slot, so the inode comes from the table. */
+    struct inode *ip = &inode[0];
     struct file fp = {0};
     const off_t end = 3 * DEV_BSIZE + 7;
 
+    u.u_procp = &proc[0];
+    bzero(ip, sizeof(*ip));
     fp.f_type = DTYPE_INODE;
-    fp.f_data = (caddr_t)&ip;
-    ip.i_mode = IFREG;
-    ip.i_fs = &mount[0].m_filsys;
-    ip.i_size = end;
+    fp.f_data = (caddr_t)ip;
+    ip->i_mode = IFREG;
+    ip->i_fs = &mount[0].m_filsys;
+    ip->i_size = end;
     /* bmap() refuses a pointer outside [fs_isize, fs_fsize). */
     mount[0].m_filsys.fs_isize = 4;
     mount[0].m_filsys.fs_fsize = 40;
-    IADDR_SET(&ip, 1, 10);
+    IADDR_SET(ip, 1, 10);
     check_seek(&fp, SEEK_DATA, 5, 0, DEV_BSIZE);
     check_seek(&fp, SEEK_DATA, DEV_BSIZE + 7, 0, DEV_BSIZE + 7);
     check_seek(&fp, SEEK_HOLE, DEV_BSIZE + 7, 0, 2 * DEV_BSIZE);
     check_seek(&fp, SEEK_HOLE, 3, 0, 3);
     check_seek(&fp, SEEK_DATA, 2 * DEV_BSIZE, ENXIO, 0);
-    IADDR_SET(&ip, 3, 11);
+    IADDR_SET(ip, 3, 11);
     check_seek(&fp, SEEK_HOLE, end - 1, 0, end);
     check_seek(&fp, SEEK_HOLE, end, ENXIO, 0);
     check_seek(&fp, SEEK_DATA, -1, EINVAL, 0);
@@ -819,13 +823,14 @@ test_sparse_seek(void)
     fp.f_flag = FIDENTITY;
     check_seek(&fp, SEEK_DATA, 0, EBADF, 0);
     fp.f_flag = FREAD;
-    ip.i_mode = IFCHR;
+    ip->i_mode = IFCHR;
     check_seek(&fp, SEEK_DATA, 0, EINVAL, 0);
     check_seek(&fp, L_SET, -2, 0, -2);
     fp.f_type = DTYPE_PIPE;
     check_seek(&fp, SEEK_DATA, 0, ESPIPE, 0);
     mount[0].m_filsys.fs_isize = 0;
     mount[0].m_filsys.fs_fsize = 0;
+    bzero(ip, sizeof(*ip));
 }
 
 void fsync(void);
@@ -1022,6 +1027,7 @@ boot_machine(void)
 	unsigned i;
 
 	bzero(mount, sizeof(mount));
+	u.u_procp = &proc[0];
 	sleep_completion = NULL;
 	deferred_write = NULL;
 	completion_holder = NULL;
@@ -1769,6 +1775,73 @@ test_cooked_cached_inode_reuse_clears_device_state(void)
 	HK_CHECK(reused->i_bdev_state == 0);
 	iput(reused);
 }
+
+#ifdef DIAGNOSTIC
+/*
+ * sched() (kern/vm_sched.c) looks up the process that holds a locked inode in
+ * inode_holder[]. Each production path that sets ILOCKED runs here as a
+ * different process and must leave that process's slot in the entry.
+ */
+static int
+inode_held_by(struct inode *ip, int slot)
+{
+	return (ip->i_flag & ILOCKED) != 0 && inode_holder[ip - inode] == slot;
+}
+
+static void
+test_inode_lock_records_holder(void)
+{
+	struct inode *ip, *root;
+	struct mount *mp;
+	int ilock_macro_tags, igrab_tags, iget_hit_tags, iget_miss_tags;
+	int irele_tags, syncinodes_tags;
+
+	boot_machine();
+	HK_CHECK(do_mount("/dev/sd0a", "/mnt", 0) == 0);
+	mp = must_mount(SD_A);
+
+	ip = new_inode(IFREG | 0644, 0);
+	ip->i_count = 1;
+	u.u_procp = &proc[3];
+	ilock(ip);
+	ilock_macro_tags = inode_held_by(ip, 3);
+	iunlock(ip);
+	u.u_procp = &proc[4];
+	igrab(ip);
+	igrab_tags = inode_held_by(ip, 4);
+	iput(ip);
+	u.u_procp = &proc[5];
+	HK_CHECK(iget(ip->i_dev, ip->i_fs, ip->i_number) == ip);
+	iget_hit_tags = inode_held_by(ip, 5);
+	iput(ip);
+	/* The last release holds the inode through its write and lets go. */
+	u.u_procp = &proc[6];
+	irele(ip);
+	irele_tags = inode_holder[ip - inode] == 6 &&
+	    (ip->i_flag & ILOCKED) == 0;
+
+	/* The root directory is absent from the table, so iget() reads it. */
+	HK_CHECK(ifind(SD_A, ROOTINO) == NULL);
+	u.u_procp = &proc[7];
+	root = iget(SD_A, &mp->m_filsys, ROOTINO);
+	iget_miss_tags = root != NULL && inode_held_by(root, 7);
+	iunlock(root);
+	root->i_flag |= IUPD;
+	u.u_procp = &proc[8];
+	HK_CHECK(ufs_sync(mp) == 0);
+	syncinodes_tags = inode_holder[root - inode] == 8 &&
+	    (root->i_flag & (ILOCKED | IUPD)) == 0;
+	irele(root);
+	u.u_procp = &proc[0];
+
+	HK_CHECK(ilock_macro_tags);
+	HK_CHECK(igrab_tags);
+	HK_CHECK(iget_hit_tags);
+	HK_CHECK(irele_tags);
+	HK_CHECK(iget_miss_tags);
+	HK_CHECK(syncinodes_tags);
+}
+#endif
 
 static void
 test_cooked_mount_inherits_error(void)
@@ -2850,6 +2923,9 @@ main(void)
 	test_cooked_deferred_completion();
 	test_cooked_first_error_and_alias_state();
 	test_cooked_cached_inode_reuse_clears_device_state();
+#ifdef DIAGNOSTIC
+	test_inode_lock_records_holder();
+#endif
 	test_cooked_mount_inherits_error();
 	test_cooked_mount_waits_for_last_close();
 	test_cooked_close_waits_for_mount_publication();

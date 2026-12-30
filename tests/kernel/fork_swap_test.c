@@ -30,6 +30,10 @@
 
 struct user u;
 struct proc proc[NPROC];
+#ifdef DIAGNOSTIC
+struct inode inode[NINODE];
+struct buf buf[NBUF];
+#endif
 struct proc *freeproc, *allproc, *zombproc;
 uint8_t pidhash[PIDHSZ];
 struct timeval time;
@@ -1955,6 +1959,144 @@ sched_successes(void)
 #endif
 }
 
+#ifdef DIAGNOSTIC
+/*
+ * The selection of sched_success_case(), which sends proc[0] out, after the
+ * production hold functions ran as a chosen process on the last slot of each
+ * table. The other entries name a slot that stays empty. The swapper is
+ * current, as it is when sched() runs. The holder of a lock must stop the
+ * kernel at K68 before anything moves; a stale tag, or the tag of a
+ * different process, must let proc[0] go out. Each case is a function of its
+ * own, so a failure prints its name.
+ */
+static struct inode *const last_inode = &inode[NINODE - 1];
+static struct buf *const last_buf = &buf[NBUF - 1];
+
+static void
+holder_fixture(void)
+{
+    sched_fixture(SRUN);
+    /* The waiting image sits in the pool, so proc[0] goes out to flash. */
+    entries[0].m_addr = 4;
+    entries[0].m_size = 380;
+    sched_make_pool_image();
+    sr_admit = 0;
+    swap_reads_allowed = 1;
+    proc[3].p_stat = SRUN;
+    proc[3].p_flag = SLOAD | SSYS;
+    bzero(inode, sizeof(inode));
+    bzero(buf, sizeof(buf));
+    for (int slot = 0; slot < NINODE; slot++)
+        inode_holder[slot] = NPROC - 1;
+    for (int slot = 0; slot < NBUF; slot++)
+        buf_holder[slot] = NPROC - 1;
+}
+
+static void
+schedule_as_swapper(void)
+{
+    u.u_procp = &proc[3];
+    kernel_sched();
+    panic("sched returned");
+}
+
+static void
+inode_holder_stops_the_kernel(void)
+{
+    u.u_procp = &proc[0];
+    inode_hold(last_inode);
+    schedule_as_swapper();
+}
+
+static void
+buffer_holder_stops_the_kernel(void)
+{
+    u.u_procp = &proc[0];
+    buf_hold(last_buf);
+    schedule_as_swapper();
+}
+
+static void
+released_inode_lets_its_holder_out(void)
+{
+    u.u_procp = &proc[0];
+    inode_hold(last_inode);
+    last_inode->i_flag &= ~ILOCKED;
+    schedule_as_swapper();
+}
+
+static void
+released_buffer_lets_its_holder_out(void)
+{
+    u.u_procp = &proc[0];
+    buf_hold(last_buf);
+    last_buf->b_flags &= ~B_BUSY;
+    schedule_as_swapper();
+}
+
+static void
+inode_of_another_process_lets_proc_out(void)
+{
+    u.u_procp = &proc[2];
+    inode_hold(last_inode);
+    schedule_as_swapper();
+}
+
+static void
+buffer_of_another_process_lets_proc_out(void)
+{
+    u.u_procp = &proc[2];
+    buf_hold(last_buf);
+    schedule_as_swapper();
+}
+
+/* Whether the last sched() call swapped proc[0] out and proc[1] in. */
+static int
+processes_exchanged(void)
+{
+    return (proc[0].p_flag & SLOAD) == 0 && (proc[1].p_flag & SLOAD) != 0 &&
+        writes == 3;
+}
+
+static int
+processes_untouched(void)
+{
+    return (proc[0].p_flag & SLOAD) != 0 && (proc[1].p_flag & SLOAD) == 0 &&
+        writes == 0;
+}
+
+static void
+sched_holders(void)
+{
+    holder_fixture();
+    HK_EXPECT_PANIC("K68", inode_holder_stops_the_kernel);
+    HK_CHECK(processes_untouched());
+    hk_ipl = 0;
+    holder_fixture();
+    HK_EXPECT_PANIC("K68", buffer_holder_stops_the_kernel);
+    HK_CHECK(processes_untouched());
+    hk_ipl = 0;
+    holder_fixture();
+    HK_EXPECT_PANIC("sched slept", released_inode_lets_its_holder_out);
+    HK_CHECK(processes_exchanged());
+    hk_ipl = 0;
+    holder_fixture();
+    HK_EXPECT_PANIC("sched slept", released_buffer_lets_its_holder_out);
+    HK_CHECK(processes_exchanged());
+    hk_ipl = 0;
+    holder_fixture();
+    HK_EXPECT_PANIC("sched slept", inode_of_another_process_lets_proc_out);
+    HK_CHECK(processes_exchanged());
+    hk_ipl = 0;
+    holder_fixture();
+    HK_EXPECT_PANIC("sched slept", buffer_of_another_process_lets_proc_out);
+    HK_CHECK(processes_exchanged());
+    hk_ipl = 0;
+    bzero(inode, sizeof(inode));
+    bzero(buf, sizeof(buf));
+}
+#endif
+
 /*
  * swapout() copies into a reservation the caller holds and cannot reserve on
  * its own: a missing or unreserved one is a kernel defect.
@@ -2609,6 +2751,9 @@ main(void)
     HK_EXPECT_PANIC("cannot reserve init swap", boot_refusal_call);
     reset_fixture();
     unreserved_swapout();
+#ifdef DIAGNOSTIC
+    sched_holders();
+#endif
     sched_refusals();
     sched_successes();
 #ifdef SDSWAP_ENABLED

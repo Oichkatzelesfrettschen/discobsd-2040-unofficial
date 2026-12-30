@@ -325,6 +325,13 @@ MUTATIONS = {
         "    mfree (swapmap, swap_image_span (p), p->p_daddr);\n    /*",
         "    /*",
     ),
+    # The DIAGNOSTIC holder scan of sched(), one condition removed at a time.
+    "holder-inode-unseen": ("inode_holder[i] == slot", "inode_holder[i] == slot && 0"),
+    "holder-buffer-unseen": ("buf_holder[i] == slot", "buf_holder[i] == slot && 0"),
+    "holder-inode-flag-ignored": ("(inode[i].i_flag & ILOCKED) && ", ""),
+    "holder-buffer-flag-ignored": ("(buf[i].b_flags & B_BUSY) && ", ""),
+    "holder-inode-slot-ignored": (" && inode_holder[i] == slot", ""),
+    "holder-buffer-slot-ignored": (" && buf_holder[i] == slot", ""),
     "lost-fallback-ignores-holder": (
         "    if (! swap_map_empty ())\n        return;\n    blocks",
         "    blocks",

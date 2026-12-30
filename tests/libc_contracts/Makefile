@@ -1957,6 +1957,7 @@ clean:
 	rm -f c17_wide_test c17_wide_test32 c17_wide_test_san
 	rm -f byte_search_test byte_search_test32 byte_search_test_san
 	rm -f character_io_test character_io_test32 character_io_test_san
+	rm -f asprintf_contract_test ${ASPRINTF_OBJS}
 	rm -f qsort_context_test qsort_context_test32 qsort_context_test_san
 	rm -f bounded_string_test bounded_string_test32 bounded_string_test_san
 	rm -f dbm_open_test dbm_open_test32

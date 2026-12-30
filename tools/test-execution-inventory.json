@@ -1250,6 +1250,23 @@
       "aliases": []
     },
     {
+      "id": "libc.asprintf.native",
+      "owner": "firmware/posix-sh",
+      "width": "native",
+      "capability": "native compiler and runtime",
+      "directory": "tests/libc_contracts",
+      "makefile": "tests/libc_contracts/Makefile",
+      "target": "check-asprintf",
+      "root_target": "check-libc-host-contracts",
+      "program": "asprintf_contract_test",
+      "condition": "unconditional",
+      "prerequisites": [
+        "asprintf_contract_test"
+      ],
+      "recipe": "${TEST_EXECUTION} run libc.asprintf.native -- ./asprintf_contract_test",
+      "aliases": []
+    },
+    {
       "id": "libc.alarm.native",
       "owner": "firmware/posix-sh",
       "width": "native",

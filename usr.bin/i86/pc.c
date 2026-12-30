@@ -1789,13 +1789,13 @@ pit_view(struct i86 *c)
 /* Steps until counter 0's next interrupt when that comes sooner than a
  * poll's worth of clocks, which a periodic count shorter than a poll
  * makes happen; otherwise a whole run. An interrupt still waiting is due
- * now. */
+ * now, unless line 0 is masked. */
 static unsigned
 slice_left(void)
 {
 	uint32_t d, poll = PC_STEPS * pit_step >> 8;
 
-	if (ticks_due)
+	if (ticks_due && !(imask & 1))
 		return (SLICE_MIN);
 
 	if (!irq_armed ||

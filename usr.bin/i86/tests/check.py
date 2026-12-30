@@ -116,6 +116,8 @@ HOLD_BAD = ("pc.c", "\theld = ticks_due;\n", "\theld = 0;\n")
 PIT_MUTANTS = [
     # Reads see time past the interrupts that wait.
     ("hold",) + HOLD_BAD,
+    # Short runs go on while line 0 is masked.
+    ("masked line", "pc.c", "if (ticks_due && !(imask & 1))", "if (ticks_due)"),
 ]
 
 MUTANTS = [

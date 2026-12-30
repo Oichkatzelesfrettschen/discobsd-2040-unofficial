@@ -211,6 +211,23 @@ hold(void)
 	want("interrupts left", drain(), 0);
 }
 
+/* Line 0 masked: the waiting interrupts cannot be taken, and the runs
+ * between polls are whole ones. */
+static void
+line(void)
+{
+	idle(0);
+	(void)drain();
+	load(0, 2, 0);
+	idle(200000);		/* one raised, two waiting */
+	want("steps to the next poll with one waiting", pc_slice, 64);
+	out(0x21, 1);
+	idle(0);
+	want("steps to the next poll with line 0 masked", pc_slice, PC_STEPS);
+	out(0x21, 0);
+	want("interrupts once unmasked", drain(), 3);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -219,6 +236,7 @@ main(int argc, char **argv)
 		void (*run)(void);
 	} cases[] = {
 		{ "hold", hold },
+		{ "masked line", line },
 	};
 	struct pc_config cf;
 	unsigned i, n = sizeof(cases) / sizeof(cases[0]);

@@ -42,7 +42,8 @@ split, so a profile or command that named `games`, `puzzles`, `toolchain` or
 | `calc-bignum` | `bc`, `dc` |
 
 The remaining closures stand alone: `coremark` (named by the `benchmark` and `benchsuite` profiles only),
-`benchsuite` (CoreMark compiled at each optimization level, named by the `benchsuite` profile only), `calc`, `toolchainlib`,
+`benchsuite` (CoreMark compiled at each optimization level, named by the `benchsuite` profile only),
+`cliffordt` (the exact two-qubit Clifford+T simulator, named by the `cliffordt` profile only), `calc`, `toolchainlib`,
 `sdcard`, `lcdgfx`, `psramtmp`, `backlight` and `ridge`. The `sdcard` closure carries the `/mnt` mount point
 and the device nodes of the PicoCalc's SD card (block major 5, raw major 11 in
 `conf.c`); the `picocalc` profile names it, `full` does not, and the PICO kernels lack a driver behind those majors. Its `needs path` line holds the
@@ -117,6 +118,7 @@ inodes, which `distrib/rp2040/Makefile.inc` fixes at 128 for the whole root.
 | --- | --- | --- | --- |
 | `coremark` | 15 | 1 | `/usr/bin/coremark` |
 | `benchsuite` | 116 | 9 | `/usr/bin/cm-Og`, `cm-O1`, `cm-O2`, `cm-O3`, `cm-Os`, `cm-Oz`, `cm-O2lto`, `cm-O3lto`, `cm-O3ltou` |
+| `cliffordt` | 8 | 1 | `/usr/bin/cliffordt` (6,498 bytes packed), measured as `cliffordt` against `base` on a tree whose `base` image holds 428 free blocks and 36 free inodes |
 | `as` | 25 | 1 | `/usr/bin/as` |
 | `ld` | 18 | 1 | `/usr/bin/ld` |
 | `smlrc` | 42 | 1 | `/usr/libexec/smlrc` |
@@ -216,6 +218,7 @@ the pack's unused blocks occupy no flash.
 | `base` | none | 446 | 43 |
 | `benchmark` | `coremark` | 431 | 42 |
 | `benchsuite` | `coremark`, `benchsuite` | 296, measured on a tree whose `base` image leaves 428 | 26, against 36 for `base` on that tree |
+| `cliffordt` | `cliffordt` | 420, measured on a tree whose `base` image leaves 428 | 35, against 36 for `base` on that tree |
 | `games` | `games`, `puzzles` | 387 | 40 |
 | `developer` | `toolchain`, `toolchainlib` | 314 | 36 |
 | `full` | every closure except the PicoCalc's and `coremark`, including `puzzles` | 231 (215 with `IMAGE_WITH=coremark`), measured on the tree that moved CoreMark to the SD root | 26 (25 with it) |

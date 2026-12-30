@@ -336,7 +336,9 @@ SWAP_IOCTL_C17_CFLAGS=	${GATE_CFLAGS} -std=c17 -pedantic-errors \
 SWAP_IOCTL_MUTANTS=	release-fallthrough media-size-fallthrough \
 	shortage-output-suppression unrounded-free stale-released-size \
 	ignore-descriptor-mode omit-root-check open-writes-live-swap \
-	transfer-writes-live-swap open-forwards-live-swap close-forwards-live-swap
+	transfer-writes-live-swap open-forwards-live-swap close-forwards-live-swap \
+	missing-unit-uncompleted unallocated-uncompleted past-end-uncompleted \
+	refused-residual-omitted
 SWAP_IOCTL_HEADER_DEPS=	hostkern.h hostintr.h \
 	${TOPSRC}/sys/sys/buf.h ${TOPSRC}/sys/sys/cdefs.h \
 	${TOPSRC}/sys/sys/conf.h ${TOPSRC}/sys/sys/disk.h \
@@ -1252,8 +1254,13 @@ check-swap-ioctl-mutants: \
 		transfer-writes-live-swap) expected='live_transfers == (level ? 0U : 1U)' ;; \
 		open-forwards-live-swap) expected='live_opens == 0' ;; \
 		close-forwards-live-swap) expected='live_closes == 0' ;; \
+		missing-unit-uncompleted) expected='missing_unit_completes' ;; \
+		unallocated-uncompleted) expected='unallocated_unit_completes' ;; \
+		past-end-uncompleted) expected='start_past_end_completes' ;; \
+		refused-residual-omitted) expected='missing_unit_completes' ;; \
 		esac; \
-		if [ "$$status" -ne 1 ] || ! grep -F "$$expected" $$output >/dev/null; then \
+		if [ "$$status" -ne 1 ] || \
+		    ! grep '^FAIL' $$output | head -1 | grep -F "$$expected" >/dev/null; then \
 			cat $$output >&2; \
 			echo "FAIL swap ioctl $$mutation mutation rejection" >&2; \
 			exit 1; \
@@ -1841,15 +1848,20 @@ check-file-status-mutants: \
 hostkern32.o: hostkern.c hostkern.h
 	${HOST_CC} ${HARNESS_CFLAGS} ${ILP32} -c -o $@ hostkern.c
 
-prf_test: prf_test.c ${PRF_SRC} hostkern_kern.c hostkern32.o hostkern.h \
-    ${MACHINE_STAMP}
+# prf_test.c includes ttycheckoutq() as sys/kern/tty.c defines it.
+prf_ttycheckoutq.c: ${TTY_SRC}
+	{ sed -n '/^enum .*TTMAXHIWAT/p' ${TTY_SRC}; echo int; \
+	    sed -n '/^ttycheckoutq (/,/^}/p' ${TTY_SRC}; } > $@
+
+prf_test: prf_test.c prf_ttycheckoutq.c ${PRF_SRC} hostkern_kern.c \
+    hostkern32.o hostkern.h ${MACHINE_STAMP}
 	${HOST_CC} ${PRF_KERN_CFLAGS} -c -o prf_kernel.o ${PRF_SRC}
 	${HOST_CC} ${PRF_KERN_CFLAGS} -c -o prf_shim.o hostkern_kern.c
 	${HOST_CC} ${PRF_GATE_CFLAGS} -o $@ \
 	    prf_test.c prf_kernel.o prf_shim.o hostkern32.o
 
-prf_log_test: prf_test.c ${PRF_SRC} hostkern_kern.c hostkern32.o hostkern.h \
-    ${MACHINE_STAMP}
+prf_log_test: prf_test.c prf_ttycheckoutq.c ${PRF_SRC} hostkern_kern.c \
+    hostkern32.o hostkern.h ${MACHINE_STAMP}
 	${HOST_CC} ${PRF_KERN_CFLAGS} -DLOG_ENABLED -c -o prf_log_kernel.o ${PRF_SRC}
 	${HOST_CC} ${PRF_KERN_CFLAGS} -DLOG_ENABLED -c -o prf_log_shim.o hostkern_kern.c
 	${HOST_CC} ${PRF_GATE_CFLAGS} -DLOG_ENABLED -o $@ \
@@ -1892,16 +1904,30 @@ check-readlink-mutant: readlink_test readlink_extract.py
 	done
 
 check-prf-log-mutant: prf_log_test prf_mutate.py
-	${PYTHON} prf_mutate.py ${PRF_SRC} prf_log.mutant.c
-	${HOST_CC} ${PRF_KERN_CFLAGS} -DLOG_ENABLED -c -o prf_log.mutant.o prf_log.mutant.c
-	${HOST_CC} ${PRF_GATE_CFLAGS} -DLOG_ENABLED -o prf_log.mutant.test \
-	    prf_test.c prf_log.mutant.o prf_log_shim.o hostkern32.o
-	@if ./prf_log.mutant.test >prf_log.mutant.out 2>&1; then \
-		echo 'FAIL formatter mutant accepted' >&2; exit 1; \
-	else status=$$?; fi; \
-	if [ "$$status" -ne 1 ] || ! grep -F 'hk_streq(console, "7 event")' prf_log.mutant.out >/dev/null; then \
-		cat prf_log.mutant.out >&2; exit 1; \
-	fi; echo 'PASS formatter log-to-console mutant rejected'
+	@set -eu; for mutation in log-replay-dropped uprintf-waits; do \
+		${PYTHON} prf_mutate.py ${PRF_SRC} prf_$$mutation.mutant.c \
+		    --mutation $$mutation; \
+		${HOST_CC} ${PRF_KERN_CFLAGS} -DLOG_ENABLED -c \
+		    -o prf_$$mutation.mutant.o prf_$$mutation.mutant.c; \
+		${HOST_CC} ${PRF_GATE_CFLAGS} -DLOG_ENABLED \
+		    -o prf_$$mutation.mutant.test prf_test.c \
+		    prf_$$mutation.mutant.o prf_log_shim.o hostkern32.o; \
+		case $$mutation in \
+		log-replay-dropped) expected='hk_streq(console, "7 event")' ;; \
+		uprintf-waits) expected='returned_without_sleep' ;; \
+		esac; \
+		output=prf_$$mutation.mutant.out; \
+		if ./prf_$$mutation.mutant.test >$$output 2>&1; then status=0; \
+		else status=$$?; fi; \
+		first=$$(grep '^FAIL' $$output | head -1); \
+		case $$first in *": $$expected") ;; *) status=0 ;; esac; \
+		if [ "$$status" -ne 1 ]; then \
+			cat $$output >&2; \
+			echo "FAIL formatter $$mutation mutant: first failure '$$first'" >&2; \
+			exit 1; \
+		fi; \
+		echo "PASS formatter $$mutation mutant rejected: $$expected"; \
+	done
 
 sigauth_test: sigauth_test.c ${SIGAUTH_SRC} hostkern_kern.c hostkern32.o \
     hostkern.h ${MACHINE_STAMP}
@@ -2051,6 +2077,43 @@ balloc_test_pico: balloc_test.c ${BALLOC_SRC} hostkern_kern.c hostkern32.o \
 	${HOST_CC} ${GATE_CFLAGS} ${BALLOC_PICO_DEFS} ${BALLOC_RENAMES} \
 	    ${ILP32} -o $@ balloc_test.c balloc_kernel_pico.o \
 	    balloc_shim_pico.o hostkern32.o
+
+# Each mutant is one edit of ufs_alloc.c and must fail first at the assertion
+# that names its property: a refusal that sleeps, a report for every refusal
+# and one that misses the second after a report.
+BALLOC_MUTANTS=	refusal-sleeps report-unthrottled report-skips-a-second
+BALLOC_SED_refusal-sleeps= \
+	s/^    u.u_error = ENOSPC;$$/    sleep((caddr_t)\&full_reported, PRIBIO);&/
+BALLOC_SED_report-unthrottled=	s/if (full_reported != time.tv_sec)/if (1)/
+BALLOC_SED_report-skips-a-second= \
+	s/if (full_reported != time.tv_sec)/if (full_reported + 1 < time.tv_sec)/
+BALLOC_FIRST_refusal-sleeps=	refused_without_sleep
+BALLOC_FIRST_report-unthrottled=	one_report_inside_a_second
+BALLOC_FIRST_report-skips-a-second=	next_second_reports_again
+
+check-balloc-mutants: balloc_test
+.for mutation in ${BALLOC_MUTANTS}
+	@sed '${BALLOC_SED_${mutation}}' ${BALLOC_SRC} \
+	    > balloc_${mutation}.mutant.c; \
+	if cmp -s ${BALLOC_SRC} balloc_${mutation}.mutant.c; then \
+		echo "balloc mutant ${mutation}: no source change" >&2; \
+		exit 1; fi; \
+	${HOST_CC} ${KERN_CFLAGS} ${BALLOC_RENAMES} ${ILP32} -c \
+	    -o balloc_${mutation}.mutant.o balloc_${mutation}.mutant.c && \
+	${HOST_CC} ${GATE_CFLAGS} ${BALLOC_RENAMES} ${ILP32} \
+	    -o balloc_${mutation}.mutant.test balloc_test.c \
+	    balloc_${mutation}.mutant.o balloc_shim.o hostkern32.o || exit 1; \
+	if ./balloc_${mutation}.mutant.test \
+	    > balloc_${mutation}.mutant.out 2>&1; then status=0; \
+	else status=$$?; fi; \
+	first=$$(grep '^FAIL' balloc_${mutation}.mutant.out | head -1); \
+	case $$first in *": ${BALLOC_FIRST_${mutation}}") ;; *) status=0 ;; esac; \
+	if [ "$$status" -ne 1 ]; then \
+		cat balloc_${mutation}.mutant.out >&2; \
+		echo "FAIL balloc ${mutation} mutant: first failure '$$first'" >&2; \
+		exit 1; fi; \
+	echo "PASS balloc ${mutation} mutant rejected: ${BALLOC_FIRST_${mutation}}"
+.endfor
 
 ufs_explicit_time_cred.o: ${UFS_EXPLICIT_TIME_CRED_SRC} ${MACHINE_STAMP}
 	${HOST_CC} ${CRED_KERN_CFLAGS} ${UFS_EXPLICIT_TIME_DEFS} ${ILP32} \
@@ -3835,7 +3898,7 @@ check-ilp32:
 	    exec_elf_text_ownership_mutant exec_spool_lost-unmarked_mutant \
 	    sysctl_test_compact sysctl_test_wide check-sysctl-proc-mutants \
 	    ialloc_test ialloc_test_pico ialloc_test_diagnostic \
-	    balloc_test balloc_test_pico \
+	    balloc_test balloc_test_pico check-balloc-mutants \
 	    itrunc_order_test check-itrunc-order-mutants \
 	    ufs_explicit_time_test ufs_explicit_time_bad \
 	    ufs_explicit_time_signed_bad futimes_test32 \
@@ -4114,7 +4177,7 @@ clean:
 	rm -f cred_test_sanitized cred_prot_sanitized.o cred_prot2_sanitized.o \
 	    cred_proc_sanitized.o hostkern_sanitized.o
 	rm -f resource_kernel.o resource_proc.o
-	rm -f prf_kernel.o prf_shim.o prf_log_kernel.o prf_log_shim.o hostkern32.o prf_test prf_log_test prf_log.mutant.c prf_log.mutant.o prf_log.mutant.test prf_log.mutant.out
+	rm -f prf_kernel.o prf_shim.o prf_log_kernel.o prf_log_shim.o hostkern32.o prf_test prf_log_test prf_ttycheckoutq.c prf_*.mutant.c prf_*.mutant.o prf_*.mutant.test prf_*.mutant.out
 	rm -f readlink_kernel.o readlink_test readlink_functions.c \
 	    readlink.*.mutant.c readlink.*.mutant.o \
 	    readlink.*.mutant.test readlink.*.mutant.out
@@ -4181,7 +4244,8 @@ clean:
 	rm -f ialloc_test ialloc_test_pico ialloc_test_diagnostic
 	rm -f balloc_kernel.o balloc_kernel_pico.o
 	rm -f balloc_shim.o balloc_shim_pico.o
-	rm -f balloc_test balloc_test_pico
+	rm -f balloc_test balloc_test_pico balloc_*.mutant.c balloc_*.mutant.o \
+	    balloc_*.mutant.test balloc_*.mutant.out
 	rm -f itrunc_order_kernel.o itrunc_order_test itrunc_order_*.mutant.c \
 	    itrunc_order_*.mutant.o itrunc_order_*.mutant.test \
 	    itrunc_order_*.mutant.out
@@ -4245,7 +4309,7 @@ clean:
 .PHONY: all check check-ilp32 check-shutdown check-shutdown-mutants \
 	check-rmap-ring-mutants check-swap-ring-io check-sysctl-proc-mutants \
 	check-shutdown-order check-capacity-mutants check-credential-sanitizer \
-	check-buffer-busy-mutants \
+	check-buffer-busy-mutants check-balloc-mutants \
 	check-rwuio-mutants check-rwuio-sanitizer \
 	check-file-owner-mutants check-file-owner-native-mutants \
 	check-file-owner-ubsan-mutant check-file-owner-ubsan-oracle \

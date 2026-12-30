@@ -33,8 +33,11 @@ readlink.mutant.c
 readlink.mutant.test
 readlink.*.mutant.c
 readlink.*.mutant.test
-prf_log.mutant.c
-prf_log.mutant.test
+prf_ttycheckoutq.c
+prf_*.mutant.c
+prf_*.mutant.test
+balloc_*.mutant.c
+balloc_*.mutant.test
 sigauth_test
 sigauth_sig.o
 sigauth_prot2.o

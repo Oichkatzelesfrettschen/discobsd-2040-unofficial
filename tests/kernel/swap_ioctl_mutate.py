@@ -58,6 +58,10 @@ def main() -> None:
             "transfer-writes-live-swap",
             "open-forwards-live-swap",
             "close-forwards-live-swap",
+            "missing-unit-uncompleted",
+            "unallocated-uncompleted",
+            "past-end-uncompleted",
+            "refused-residual-omitted",
         ),
         required=True,
     )
@@ -120,6 +124,34 @@ def main() -> None:
             "swclose(dev_t dev, int mode __unused, int flag __unused)\n{\n"
             "\tint unit = minor(dev);\n\n\tif (unit == 64)\n"
             "\t\treturn bdevsw[major(swapdev)].d_close(swapdev, mode, flag);\n",
+            arguments.mutation,
+        )
+    elif arguments.mutation == "missing-unit-uncompleted":
+        source = replace_once(
+            source,
+            "\t\tif (unit >= NTMP)\n\t\t\tgoto refused;\n",
+            "\t\tif (unit >= NTMP)\n\t\t\treturn;\n",
+            arguments.mutation,
+        )
+    elif arguments.mutation == "unallocated-uncompleted":
+        source = replace_once(
+            source,
+            "unallocated device\\n\",\n\t\t\t    unit);\n\t\t\tgoto refused;\n",
+            "unallocated device\\n\",\n\t\t\t    unit);\n\t\t\treturn;\n",
+            arguments.mutation,
+        )
+    elif arguments.mutation == "past-end-uncompleted":
+        source = replace_once(
+            source,
+            "\t\t\terror = EINVAL;\n\t\t\tgoto refused;\n",
+            "\t\t\treturn;\n",
+            arguments.mutation,
+        )
+    elif arguments.mutation == "refused-residual-omitted":
+        source = replace_once(
+            source,
+            "\tbp->b_resid = bp->b_bcount;\n",
+            "",
             arguments.mutation,
         )
     elif arguments.mutation == "transfer-writes-live-swap":

@@ -2273,6 +2273,16 @@ lost_sweep_cases(void)
     HK_CHECK((proc[4].p_flag & P_TRACED) == 0);
     HK_CHECK(signal_to[4] == (1 << SIGHUP | 1 << SIGCONT));
     HK_CHECK(proc[3].p_stat == SSTOP && proc[4].p_stat == SSTOP);
+    {
+        unsigned i, init_wakeups = 0;
+
+        /* proc_zombie() wakes init once for each child it hands over. */
+        for (i = 0; i < wakeups &&
+            i < sizeof(wake_channels) / sizeof(wake_channels[0]); i++)
+            if (wake_channels[i] == (caddr_t)&proc[1])
+                init_wakeups++;
+        HK_CHECK(init_wakeups == 3);
+    }
 
     /* init cannot be retired. */
     lost_sched_fixture();

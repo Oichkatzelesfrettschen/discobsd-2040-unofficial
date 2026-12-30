@@ -269,6 +269,10 @@ MUTATIONS = {
     # The zombie conversion and reparenting are exit()'s, in proc_zombie()
     # (kern_exit.c), which swap_lost_retire() calls.
     "lost-children-kept": ("            q->p_ppid = 1;", "            (void)0;"),
+    "lost-init-unwoken": (
+        "            wakeup((caddr_t)&proc[1]);",
+        "            (void)0;",
+    ),
     "lost-parent-untold": (
         "    psignal(p->p_pptr, SIGCHLD);\n    wakeup((caddr_t) p->p_pptr);",
         "    wakeup((caddr_t) p->p_pptr);",

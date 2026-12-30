@@ -4689,7 +4689,7 @@ fork_swap_${mutation}.mutant.test: fork_swap_${mutation}.mutant.c \
 FORK_SWAP_LOST_MUTANTS= lost-fork-no-unwind lost-fork-keep-files lost-fork-keep-directory lost-fork-keep-text lost-fork-keep-pidhash \
     lost-swapin-loads lost-copy-commits lost-copy-keeps-lock lost-sched-swapin-over-resident lost-sched-no-sweep \
     lost-sched-drop-resident lost-sweep-kills-pool lost-sweep-kills-system lost-reserve-after-loss lost-exchange-on-removable \
-    lost-init-retired lost-sleeper-queued lost-children-kept \
+    lost-init-retired lost-sleeper-queued lost-children-kept lost-init-unwoken \
     lost-parent-untold lost-status-clean lost-zombie-hashed lost-no-fallback \
     lost-retire-keeps-blocks lost-fallback-ignores-holder lost-timeout-kept \
     lost-keyevs-kept lost-traced-child-kept lost-stopped-child-kept

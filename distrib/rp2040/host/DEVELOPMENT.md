@@ -66,8 +66,7 @@ the dated runs cited in this guide and in sys/arch/rp2040/doc/TESTING.md.
 Every host test the port's guide lists was run on macOS 26 with the
 toolchain above, after the fixes this table names. "Linux only" marks a
 test whose mechanism does not exist on macOS; the test says so itself
-and exits with a failure status, so the tiers in
-sys/arch/rp2040/doc/TESTING.md leave it out on macOS.
+and exits with a failure status.
 
 | test | macOS | what it took |
 | --- | --- | --- |

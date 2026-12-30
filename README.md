@@ -176,7 +176,7 @@ moment it is plugged in.
 
        brew install pipx picotool
        pipx ensurepath          # once, then open a new terminal
-       pipx install gizmobsd_host-*.whl    # the wheel on the release page
+       pipx install gizmobsd-host
 
 2. Plug the board in and connect. Ctrl-] q quits; Ctrl-] ? lists the
    other escapes.

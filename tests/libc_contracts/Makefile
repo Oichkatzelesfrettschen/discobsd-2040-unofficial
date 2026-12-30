@@ -55,7 +55,7 @@ include ${TOPSRC}/tools/qemu-arm.mk
 
 check-host: check-err ${PROG} header_contract.o check-ctime check-zone check-stdio-bounds \
 	check-unistd-prototypes check-alarm-contract check-devname-contract \
-	check-waitpid-contract \
+	check-waitpid-contract check-strsignal-mkdtemp \
 	check-mktime check-calendar64 check-difftime check-sleep \
 	check-runtime-limits check-malloc check-random check-printf \
 	check-printf-float check-scanf check-scanf-llong check-rwmode \
@@ -682,6 +682,52 @@ waitpid_contract_test: waitpid_contract_test.c waitpid_contract.o
 
 waitpid_contract.o: ${TARGET_DIR}/waitpid.c
 	${HOSTCC} ${WAITPID_SOURCE_CFLAGS} -c -o $@ ${TARGET_DIR}/waitpid.c
+
+# strsignal() and mkdtemp() from the tree against the tree's headers. Every
+# name the tree sources define moves aside, so the host libc cannot satisfy a
+# reference in their place. The stat helper alone uses host headers.
+STRSIGNAL_CFLAGS=	-std=c17 -Wall -Wextra -Werror
+STRSIGNAL_SOURCE_CFLAGS=	${STRSIGNAL_CFLAGS} -nostdinc \
+		-isystem ${TOPSRC}/include -D_DEFAULT_SOURCE \
+		-Dmkdtemp=db_mkdtemp -Dstrsignal=db_strsignal \
+		-D_gettemp=db_gettemp -Dmktemp=db_mktemp \
+		-Dmkstemp=db_mkstemp -Dsys_siglist=db_sys_siglist \
+		-Dstat=test_stat -Derrno=mkdtemp_test_errno
+STRSIGNAL_OBJS=	strsignal_strsignal.o strsignal_siglist.o \
+		strsignal_mkdtemp.o strsignal_mktemp.o strsignal_ctype.o \
+		strsignal_host_stat.o strsignal_host_helper.o
+
+check-strsignal-mkdtemp: strsignal_mkdtemp_contract_test
+	${TEST_EXECUTION} run libc.strsignal-mkdtemp.native -- ./strsignal_mkdtemp_contract_test
+
+strsignal_mkdtemp_contract_test: strsignal_mkdtemp_contract_test.c \
+    ${STRSIGNAL_OBJS}
+	${HOSTCC} ${STRSIGNAL_SOURCE_CFLAGS} -c -o strsignal_contract_main.o \
+	    ${.CURDIR}/strsignal_mkdtemp_contract_test.c
+	${HOSTCC} -o $@ strsignal_contract_main.o ${STRSIGNAL_OBJS}
+
+strsignal_strsignal.o: ${TARGET_DIR}/strsignal.c
+	${HOSTCC} ${STRSIGNAL_SOURCE_CFLAGS} -c -o $@ ${TARGET_DIR}/strsignal.c
+
+strsignal_siglist.o: ${TARGET_DIR}/siglist.c
+	${HOSTCC} ${STRSIGNAL_SOURCE_CFLAGS} -c -o $@ ${TARGET_DIR}/siglist.c
+
+strsignal_mkdtemp.o: ${TARGET_DIR}/mkdtemp.c
+	${HOSTCC} ${STRSIGNAL_SOURCE_CFLAGS} -c -o $@ ${TARGET_DIR}/mkdtemp.c
+
+strsignal_mktemp.o: ${TARGET_DIR}/mktemp.c
+	${HOSTCC} ${STRSIGNAL_SOURCE_CFLAGS} -c -o $@ ${TARGET_DIR}/mktemp.c
+
+strsignal_ctype.o: ${TARGET_DIR}/ctype_.c
+	${HOSTCC} ${STRSIGNAL_SOURCE_CFLAGS} -c -o $@ ${TARGET_DIR}/ctype_.c
+
+strsignal_host_stat.o: strsignal_mkdtemp_host_stat.c
+	${HOSTCC} ${STRSIGNAL_SOURCE_CFLAGS} -c -o $@ \
+	    ${.CURDIR}/strsignal_mkdtemp_host_stat.c
+
+strsignal_host_helper.o: strsignal_mkdtemp_host_helper.c
+	${HOSTCC} ${STRSIGNAL_CFLAGS} -c -o $@ \
+	    ${.CURDIR}/strsignal_mkdtemp_host_helper.c
 
 # <stdio.h> declares no gets() and neither libc builds one, so a caller fails
 # at its implicit declaration rather than storing a whole line into a fixed
@@ -2033,6 +2079,8 @@ clean:
 		${ANSI_OBJS} ${ANSI_OBJS32} ${ANSI_SAN32_OBJS} \
 		ansi_shared_byte_bad.o ansi_shared_byte_bad_test ansi_shared_byte_bad.log stdio_lock_bad.log
 	rm -f waitpid_contract_test waitpid_contract.o
+	rm -f strsignal_mkdtemp_contract_test strsignal_contract_main.o \
+		${STRSIGNAL_OBJS}
 	rm -f ${QEMU_TESTS} ${QEMU_STRTOX_OBJS} ${QEMU_PRINTF_OBJS} ${QEMU_SCANF_OBJS} \
 		random_random_arm.o qemu_support_direct.o qemu_stdio_shim.o
 
@@ -2159,6 +2207,7 @@ all: check
 	check-alarm-contract check-alarm-contract-cross \
 	check-devname-contract check-devname-contract-cross \
 	check-waitpid-contract check-waitpid-contract-cross \
+	check-strsignal-mkdtemp \
 	check-runtime-limits check-runtime-limits-cross \
 	check-malloc check-printf check-qsort check-array-memory-line \
 	check-random check-random-cross \

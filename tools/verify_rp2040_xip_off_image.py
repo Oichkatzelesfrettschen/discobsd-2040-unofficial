@@ -30,9 +30,10 @@ every instruction and data access until the second stage restores it has to
 reach SRAM, the boot ROM or a peripheral register.  The entries are the
 function symbols of the kernel's .ramfunc section.  An entry that itself
 calls the ROM's connect_internal_flash or flash_exit_xip through flrom
-starts with XIP on; every other entry starts with XIP off.  A function
-reached from another entry is judged with that caller's XIP state and
-arguments, and is an entry of its own only when nothing reaches it.
+starts with XIP on.  A function reached from another entry is judged with
+that caller's XIP state and arguments.  Every entry that does not take XIP
+down is judged with XIP off as well: an entry that nothing reaches, and one
+that only callers with XIP on reach, is walked again without arguments.
 
 The walk interprets Thumb-1 code by address.  It tracks constants, literal
 pool words, addresses built from immediates, the flrom slots, the stack and
@@ -80,7 +81,8 @@ FLROM_SLOTS = ("connect", "exit_xip", "erase", "program", "flush")
 TAKES_XIP_DOWN = ("connect", "exit_xip")
 # XIP control and SSI registers lie inside 0x10000000-0x1fffffff, answer with
 # XIP off and hold no code.
-REGISTER_WINDOWS = ((0x14000000, 0x14004000), (0x18000000, 0x18004000))
+REGISTER_WINDOWS = (("xip-control", 0x14000000, 0x14004000),
+    ("xip-ssi", 0x18000000, 0x18004000))
 
 # Rules that admit a site: name -> (source file, text on the justifying line).
 RULES = {
@@ -92,7 +94,9 @@ RULES = {
     "ring-handler": ("sys/arch/rp2040/rp2040/corering.c",
         "fn(ctx, &r->cr_entry[rd & CRING_MASK]);"),
     "xip-on": ("sys/arch/rp2040/dev/flash.c", "flrom.exit_xip();"),
-    "xip-registers": ("sys/arch/rp2040/dev/flash.c",
+    "xip-control": ("sys/arch/rp2040/dev/flash.c",
+        "#define\tXIP_CTRL_REG"),
+    "xip-ssi": ("sys/arch/rp2040/dev/flash.c",
         "#define\tXIP_SSI_REG(off)"),
 }
 # Register calls with a constant target: the function that may make them.
@@ -182,6 +186,7 @@ class Walk:
         self.admitted: dict[tuple[str, int], str] = {}
         self.memo: dict[tuple, frozenset] = {}
         self.took_down = False
+        self.walked_off: set[str] = set()
 
     def finding(self, reason: str, path: tuple, address: int, what: str) -> None:
         chain = " -> ".join(path)
@@ -200,6 +205,8 @@ class Walk:
             return self.memo[key]
         self.memo[key] = xip  # a recursive call keeps the caller's state
         self.reached.add(name)
+        if "off" in xip:
+            self.walked_off.add(name)
         path = (*path, name)
         start, size = self.image.functions[name]
         if not in_sram(start):
@@ -292,9 +299,10 @@ class Walk:
     def access(self, where: tuple, state: State, path: tuple, address: int) -> None:
         if where[0] != "c" or "off" not in state.xip or not in_xip(where[1]):
             return
-        if any(first <= where[1] < limit for first, limit in REGISTER_WINDOWS):
-            self.admitted["xip-registers", address] = f"{where[1]:#x}"
-            return
+        for rule, first, limit in REGISTER_WINDOWS:
+            if first <= where[1] < limit:
+                self.admitted[rule, address] = f"{where[1]:#x}"
+                return
         self.finding("xip-data", path, address, f"data at {where[1]:#x}")
 
     def load(self, where: tuple, width: int, state: State) -> tuple:
@@ -479,6 +487,11 @@ class Walk:
                 continue
             state = "on" if self.takes_down(name) else "off"
             self.function(name, frozenset({state}), {}, {}, ())
+        # A function that callers reach only with XIP on, flash_ssi_restore
+        # after the second stage, is still held to the .ramfunc contract.
+        for _, name in self.image.entries:
+            if name not in self.walked_off and not self.takes_down(name):
+                self.function(name, frozenset({"off"}), {}, {}, ())
 
     def takes_down(self, name: str) -> bool:
         probe = Walk(self.image)

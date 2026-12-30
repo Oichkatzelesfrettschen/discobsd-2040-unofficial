@@ -100,4 +100,32 @@ reject indirect BAD_INDIRECT flash_erase \
 reject orphan BAD_ORPHAN ram_orphan \
     ': xip-call: entry ram_orphan.*<flash_note>$'
 
-echo "xip-off-image: clean fixture passed, 8 defects rejected"
+reject late BAD_LATE ram_late \
+    ': xip-call: entry ram_late.*<flash_note>$'
+reject trap BAD_TRAP flash_erase ': trap: .*: svc$'
+
+# An image the verifier cannot judge is an error, exit 2, never a pass.
+# unreadable NAME PATTERN
+unreadable()
+{
+	_rc=0
+	"$PYTHON" "$verifier" "$work/$1.elf" >"$work/$1.out" 2>&1 || _rc=$?
+	if [ "$_rc" -ne 2 ] || ! grep -q "$2" "$work/$1.out"; then
+		echo "xip-off-image: image $1 gave exit $_rc" >&2
+		cat "$work/$1.out" >&2
+		exit 1
+	fi
+}
+
+link no-section 'RAM=__attribute__((noinline))'
+unreadable no-section 'no \.ramfunc section'
+printf '%s\n' 'const int word __attribute__((section(".ramfunc"))) = 1;' \
+    'void entry(void) { }' >"$work/empty.c"
+"$cc" -mcpu=cortex-m0plus -mthumb -ffreestanding -nostdlib -nostartfiles \
+    -Wl,--build-id=none -Wl,--entry=entry \
+    -Wl,--section-start=.ramfunc=0x20030100 -o "$work/no-function.elf" \
+    "$work/empty.c"
+unreadable no-function 'holds no function'
+
+echo "xip-off-image: clean fixture passed, 10 defects rejected," \
+    "2 unreadable images refused"

@@ -32,7 +32,9 @@
  * one defect between the two, or in a routine that never takes it down.
  */
 
+#ifndef RAM
 #define	RAM	__attribute__((noinline, section(".ramfunc")))
+#endif
 
 typedef void rom_void_fn(void);
 typedef void rom_program_fn(unsigned int, const void *, unsigned int);
@@ -105,6 +107,15 @@ ram_orphan(void)
 }
 #endif
 
+#ifdef BAD_LATE
+/* Its one caller has XIP back on; the section holds it to XIP off. */
+RAM void
+ram_late(void)
+{
+	flash_note();
+}
+#endif
+
 RAM void
 flash_erase(unsigned int offset)
 {
@@ -133,9 +144,15 @@ flash_erase(unsigned int offset)
 #ifdef BAD_INDIRECT
 	unknown_call();
 #endif
+#ifdef BAD_TRAP
+	__asm__ volatile("svc #0");
+#endif
 	flrom.erase(offset, 4096);
 	flrom.flush();
 	flash_enter_xip();
+#ifdef BAD_LATE
+	ram_late();
+#endif
 	flash_note();
 }
 

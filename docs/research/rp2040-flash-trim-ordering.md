@@ -106,8 +106,9 @@ Two facts of this tree decide where the calls go:
    frees a block, and `indirtrunc()` submits an indirect block before it
    frees that block's children: the 4.4BSD order.
 2. `free()` trims the block, then pushes it on the free list.
-3. The free proceeds after a trim error, and the error latches in the
-   mount's `m_write_error`, which stops later trims.
+3. The free proceeds after a trim error. The driver's `EIO`, a failure
+   inside the map, latches in the mount's `m_write_error`, which stops
+   later trims; its `EINVAL` for a block outside the map does not latch.
 4. A mount with `MNT_ASYNC` set skips the trim: its superblock write is
    delayed, so the superblock on the device can still name a block that
    `balloc()` took off the free-list chain.

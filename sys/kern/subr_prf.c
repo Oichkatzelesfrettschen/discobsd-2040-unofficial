@@ -520,7 +520,7 @@ uprintf (char *fmt, ...)
     if (tp == NULL)
         return;
 
-    if (ttycheckoutq (tp, 0)) {
+    if (ttycheckoutq (tp)) {
         va_start (arguments, fmt);
         prf (fmt, arguments, TOTTY, tp);
         va_end (arguments);
@@ -547,7 +547,7 @@ tprintf (register struct tty *tp, char *fmt, ...)
      */
     if (tp == (struct tty*) NULL)
         tp = cntty();
-    if (tp == (struct tty*) NULL || ttycheckoutq (tp, 0) == 0)
+    if (tp == (struct tty*) NULL || ttycheckoutq (tp) == 0)
         flags = TOLOG;
     va_start (arguments, fmt);
     prf (fmt, arguments, flags, tp);

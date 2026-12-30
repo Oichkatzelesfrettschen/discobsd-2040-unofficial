@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 import check_rp2040_callout_roots as checker  # noqa: E402
 
-SOURCE_COUNTS = {"schedcpu": 1, "endtsleep": 1, "wakeup": 1, "kbd_poll": 3,
+SOURCE_COUNTS = {"schedcpu": 1, "endtsleep": 1, "kbd_poll": 3,
                  "kbdreq_timeout": 1, "render_resume": 1, "bell_stop": 1,
                  "uartdrain": 2}
 
@@ -35,14 +35,14 @@ def main():
     data = (build / "unix.elf").read_bytes()
     ioconf = (build / "ioconf.o").read_bytes()
     objects = {name: (build / f"{name}.o").read_bytes()
-               for name in ("kern_synch", "tty", "picokbd", "lcdcons", "picoaudio",
+               for name in ("kern_synch", "picokbd", "lcdcons", "picoaudio",
                            "uart")}
     roots = checker.check_data(data, ioconf, objects)
     elf = ELFFile(io.BytesIO(data))
     symbols = elf.get_section_by_name(".symtab")
     text_section = elf.get_section_by_name(".text")
     for component, owner, callback, literal in roots:
-        source_dir = "sys/kern" if component in ("kern_synch", "tty") else "sys/arch/rp2040/dev"
+        source_dir = "sys/kern" if component == "kern_synch" else "sys/arch/rp2040/dev"
         source = (ROOT / source_dir / f"{component}.c").read_text(encoding="utf-8")
         pattern = check_source(source, callback)
         changed = re.sub(pattern, "timeout(wrong_callback,", source, count=1)

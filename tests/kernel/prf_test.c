@@ -130,22 +130,7 @@ ttstart(struct tty *tp)
 #define QUEUE_HIWAT	100
 #define QUEUE_LIMIT	(QUEUE_HIWAT + 200)
 const uint16_t tthiwat[NSPEEDS] = { [0 ... NSPEEDS - 1] = QUEUE_HIWAT };
-static unsigned sleep_calls, timeout_calls;
-
-void
-timeout(void (*fun)(caddr_t), caddr_t arg, int t)
-{
-	(void)fun;
-	(void)arg;
-	(void)t;
-	timeout_calls++;
-}
-
-void
-wakeup(caddr_t chan)
-{
-	(void)chan;
-}
+static unsigned sleep_calls;
 
 void
 sleep(caddr_t chan, int pri)
@@ -178,7 +163,7 @@ reset(void)
 	bzero((caddr_t)&u, sizeof u);
 	bzero((caddr_t)cnttys, sizeof cnttys);
 	u.u_procp = &caller;
-	sleep_calls = timeout_calls = 0;
+	sleep_calls = 0;
 	terminal_tp = NULL;
 	console_tty = NULL;
 	console[0] = '\0';
@@ -429,7 +414,7 @@ full_queue_drops_message(void)
 	cnttys[0].t_outq.c_cc = QUEUE_LIMIT + 1;
 	u.u_ttyp = &cnttys[0];
 	uprintf("file system full");
-	returned_without_sleep = sleep_calls == 0 && timeout_calls == 0;
+	returned_without_sleep = sleep_calls == 0;
 	message_dropped = terminal_len == 0 && console_len == 0 &&
 	    cnttys[0].t_outq.c_cc == QUEUE_LIMIT + 1;
 

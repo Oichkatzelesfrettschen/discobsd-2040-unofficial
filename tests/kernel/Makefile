@@ -4602,13 +4602,13 @@ FORK_SWAP_MUTANTS= quota-off-by-one quota-zombie-effective ignore-reservation-re
     ignore-copy-owner ignore-copy-state ignore-commit-owner \
     ignore-commit-state ignore-cancel-state omit-text-release \
     omit-swapin-ram-wakeup notify-before-swapin-restore \
-    child-result-zero parent-result-one fork1-child-rval-parent \
+    child-result-zero parent-result-one fork-child-rval-parent \
     refusal-result-child write-empty-data-segment write-empty-stack-segment \
     accept-unreserved-state sched-drop-sload-restore sched-drop-requeue \
     sched-swapin-after-refusal sched-unreserved-swapout \
     sched-sleep-after-refusal sched-reselect-refused sched-keep-refused-marks \
     early-exchange-count swap-pool-reasons misbin-shortfall-boundary \
-    vfork-lends-image
+    slot-66-without-fork
 # The holder scan exists under DIAGNOSTIC alone. Each mutant is named with the
 # fork_swap_test.c case whose panic it must change first.
 FORK_SWAP_DIAG_MUTANTS= holder-inode-unseen inode_holder_stops_the_kernel \
@@ -4636,7 +4636,7 @@ ${FORK_SWAP_FUNCTIONS}: fork_swap_extract.py swap_ioctl_extract.py \
     ${TOPSRC}/sys/kern/exec_aout.c ${TOPSRC}/sys/kern/init_main.c \
     ${TOPSRC}/sys/kern/vm_sched.c ${TOPSRC}/sys/arch/rp2040/rp2040/swapram.c \
     ${TOPSRC}/sys/kern/kern_exit.c ${TOPSRC}/sys/kern/ufs_inode.c \
-    ${TOPSRC}/sys/kern/ufs_bio.c
+    ${TOPSRC}/sys/kern/ufs_bio.c ${TOPSRC}/sys/kern/syscalls.master
 	${PYTHON} fork_swap_extract.py --root ${TOPSRC} --output $@
 
 .for shape in compact wide diagnostic full
@@ -4689,11 +4689,9 @@ fork_swap_${mutation}.mutant.test: fork_swap_${mutation}.mutant.c \
 FORK_SWAP_LOST_MUTANTS= lost-fork-no-unwind lost-fork-keep-files lost-fork-keep-directory lost-fork-keep-text lost-fork-keep-pidhash \
     lost-swapin-loads lost-copy-commits lost-copy-keeps-lock lost-sched-swapin-over-resident lost-sched-no-sweep \
     lost-sched-drop-resident lost-sweep-kills-pool lost-sweep-kills-system lost-reserve-after-loss lost-exchange-on-removable \
-    lost-init-retired lost-vfork-parent-spared lost-vfork-takes-zombie-sizes lost-vfork-child-kept-waiting lost-sleeper-queued lost-children-kept \
+    lost-init-retired lost-sleeper-queued lost-children-kept lost-init-unwoken \
     lost-parent-untold lost-status-clean lost-zombie-hashed lost-no-fallback \
-    lost-retire-keeps-blocks lost-fallback-ignores-holder lost-vfork-nested-spared \
-    lost-vfork-zombie-after-fallback lost-vfork-child-unreleased \
-    lost-vfork-parent-child-held lost-vfork-parent-child-unwoken lost-timeout-kept \
+    lost-retire-keeps-blocks lost-fallback-ignores-holder lost-timeout-kept \
     lost-keyevs-kept lost-traced-child-kept lost-stopped-child-kept
 # The kernels that define SDSWAP_ENABLED are the PicoCalc ones, so the lost
 # fixture also compiles the PICOCALC_ENABLED arms (lcdcons_procexit()).
@@ -4886,7 +4884,7 @@ check-fork-swap-refusal: ${FORK_SWAP_DIAG_TESTS} fork_swap_test_compact fork_swa
 		notify-before-swapin-restore) expected='swapin_pool_free_at_wake' ;; \
 		child-result-zero) expected='child_result == 1' ;; \
 		parent-result-one) expected='parent_result == 0' ;; \
-		fork1-child-rval-parent) expected='u.u_rval == 0' ;; \
+		fork-child-rval-parent) expected='u.u_rval == 0' ;; \
 		refusal-result-child) expected='refusal_result == -1' ;; \
 		write-empty-data-segment|write-empty-stack-segment) expected='writes == 1 && io_waits == 1' ;; \
 		accept-unreserved-state) expected='empty_reservation_call' ;; \
@@ -4899,7 +4897,7 @@ check-fork-swap-refusal: ${FORK_SWAP_DIAG_TESTS} fork_swap_test_compact fork_swa
 		sched-keep-refused-marks) expected='refusal_accounted' ;; \
 		early-exchange-count) expected='STORAGE_SWAPRAM_EXCHANGE_SWAPOUTS' ;; \
 		swap-pool-reasons) expected='storage_counts[reasons[index]] == expected' ;; \
-		vfork-lends-image) expected='child_owns_a_copy' ;; \
+		slot-66-without-fork) expected='child_owns_a_copy' ;; \
 		misbin-shortfall-boundary) expected='storage_counts[STORAGE_SWAPRAM_SHORT_1K + index]' ;; \
 		esac; \
 		if [ "$$status" -ne 1 ] || \

@@ -312,7 +312,7 @@ const syscall_handler_t syscall_handlers[] = {
     nosys,
     nosys,
     pselect,
-    vfork,
+    fork,
     nosys,
     nosys,
     brk,

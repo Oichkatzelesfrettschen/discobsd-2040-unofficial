@@ -83,7 +83,7 @@ swapout(struct proc *p, int freecore, u_int odata, u_int ostack,
     (void)ostack;
     (void)reservation;
 }
-/* The vfork branch of newproc() is outside this gate. */
+/* newproc() neither wakes nor sleeps in the parent path this gate follows. */
 void wakeup(caddr_t chan) { (void)chan; HK_CHECK(0); }
 void sleep(caddr_t chan, int priority) { (void)chan; (void)priority; HK_CHECK(0); }
 int hk_fork_setjmp(label_t *env) { (void)env; return 0; }
@@ -538,7 +538,7 @@ fork_clears(void)
     u.u_procp = &proc[0];
     HK_CHECK(set_timer(&proc[0], ITIMER_REAL, 200, 40) == 0);
     child = freeproc;
-    HK_CHECK(newproc(0) == 0);
+    HK_CHECK(newproc() == 0);
     HK_CHECK(child == &proc[3] && allproc == child);
     HK_CHECK(child->p_realtimer.it_value == 0);
     HK_CHECK(child->p_realtimer.it_interval == 0);

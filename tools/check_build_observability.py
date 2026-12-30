@@ -4,7 +4,7 @@ import re
 import sys
 from pathlib import Path
 
-EXPECTED_JOBS = {"rp2040", "stm32", "posix-sh", "rp2040-macos", "flash-id"}
+EXPECTED_JOBS = {"rp2040", "stm32", "posix-sh", "flash-id"}
 EXPECTED_LABELS = {
     "linux-board-build",
     "linux-build",
@@ -37,16 +37,6 @@ EXPECTED_LABELS = {
     "linux-stm32-build",
     "linux-storage-prefix",
     "linux-uf2",
-    "macos-board-build",
-    "macos-build",
-    "macos-cross",
-    "macos-flash",
-    "macos-host-a",
-    "macos-host-b",
-    "macos-kernel-headroom",
-    "macos-lint",
-    "macos-smaller-c",
-    "macos-uf2",
     "posix-dcbc-ilp32",
     "posix-ilp32",
     "posix-inventory",
@@ -99,19 +89,6 @@ EXPECTED_COMMANDS = {
         "bmake MACHINE=rp2040 STORAGE_PREFIX_PARENT_BLOCKS=1 check-storage-recovery-prefix"
     ),
     "linux-uf2": "bmake MACHINE=rp2040 check-uf2-images",
-    "macos-board-build": 'bmake -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 check-board-build',
-    "macos-build": 'bmake -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 build',
-    "macos-cross": 'bmake -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 check-cross',
-    "macos-flash": 'bmake -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 flash',
-    "macos-host-a": 'bmake -k -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 check-host-a',
-    "macos-host-b": 'bmake -k -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 check-host-b',
-    "macos-kernel-headroom": (
-        "bmake MACHINE=rp2040 check-kernel-headroom check-dump-writer-link "
-        "check-kernel-buffer-alignment"
-    ),
-    "macos-lint": "bmake MACHINE=rp2040 check-lint",
-    "macos-smaller-c": "bmake -C usr.bin/smlrc test",
-    "macos-uf2": "bmake MACHINE=rp2040 check-uf2-images",
     "posix-ilp32": (
         "bmake MACHINE=rp2040 check-ilp32-execution "
         'TEST_EXECUTION_REPORT="$RUNNER_TEMP/ilp32-execution.json"'
@@ -120,14 +97,13 @@ EXPECTED_COMMANDS = {
     "posix-inventory": "bmake MACHINE=rp2040 check-test-execution",
     "sdk-flash-id": "bmake MACHINE=rp2040 check-flash-id",
 }
-HOST_EXPECTED_JOBS = {"test", "wheel", "deb", "arch", "windows", "macos"}
+HOST_EXPECTED_JOBS = {"test", "wheel", "deb", "arch", "windows"}
 HOST_REQUIRED_LOGS = {
     "test": ".build-logs/host-test.log",
     "wheel": ".build-logs/host-wheel.log",
     "deb": ".build-logs/host-deb.log",
     "arch": ".build-logs/host-arch.log",
     "windows": ".build-logs/host-windows.log",
-    "macos": ".build-logs/host-macos.log",
 }
 JOB_PATTERN = re.compile(r"^  ([A-Za-z0-9_-]+):\s*$", re.MULTILINE)
 STEP_PATTERN = re.compile(r"^      - \S", re.MULTILINE)

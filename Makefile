@@ -2272,7 +2272,7 @@ HOST_GATES=	check-architecture-isolation check-kernel-abi-contracts check-packed
 		check-userland-layout-flags check-storage-geometry check-phony-targets \
 		check-fs-profiles check-picocalc-host check-matezinho-host check-ulisp-host \
 		check-psram-pio check-diag-stats \
-		check-loader-stamp check-picocalc-kbd-bootloader check-picocalc-conformance check-host-split \
+		check-loader-stamp check-picocalc-kbd-bootloader check-picocalc-conformance \
 		check-signal-traps check-alloc-results check-panic-codes check-signal-trace
 HOST_PROGRAM_GATES=	check-stevie-host check-kilo-host \
 		check-menu-host check-tail-host check-sort-host check-ls-format check-calendar-rules check-keen-host \
@@ -2283,25 +2283,6 @@ HOST_PROGRAM_GATES=	check-stevie-host check-kilo-host \
 		check-compress-host check-archive-stored-times check-cc-driver \
 		check-libwin-host
 
-# The macOS firmware job runs the host tier as two steps, check-host-a and
-# check-host-b, so that each carries its own deadline. HOST_TIER_B_GATES names
-# the gates of the second step; HOST_TIER_A_GATES is every other host gate, so
-# the two steps partition check-host by construction. The second step holds the
-# gates that dominate the macOS wall time (calculator, ridge and FAT/v7 core
-# suites) and the largest remaining Linux CPU cost; check-host-split rejects a
-# name that is not a host gate. check-host itself stays whole for Linux and
-# local runs.
-HOST_TIER_B_GATES=	check-calc-host check-libcalc check-libbn check-ridge-host \
-		check-v7fs-core check-fat32-tail check-storage-recovery check-picocalc-host \
-		check-msdosfs-core check-psram-pio check-diag-stats \
-		check-lex-tables check-coil-host \
-		check-tar-host check-storage-correctness check-dcbc
-HOST_TIER_A_GATES=
-.for gate in ${HOST_GATES} ${HOST_PROGRAM_GATES}
-.if empty(HOST_TIER_B_GATES:M${gate})
-HOST_TIER_A_GATES+=	${gate}
-.endif
-.endfor
 CROSS_CONTRACT_GATES=	check-signal-sets-cross check-fd-set-cross check-public-time-types check-warning-policy-cross check-debug-paths check-time-binding check-icode-relocation check-rp2040-load-span check-rp2040-target-flags check-compiler-object-attribution check-passwd-header-contracts check-string-header-contracts check-record-header-contracts check-character-io-headers check-public-header-inclusion check-network-header-contracts \
 		check-control-char-contracts \
 		check-sh-c17-contracts .WAIT check-sh-heap-boundary \
@@ -2549,21 +2530,6 @@ check-fs-profiles:	check-python .WAIT
 
 check-host:	check-python .WAIT symlinks .WAIT \
 		${HOST_GATES} ${HOST_PROGRAM_GATES}
-
-check-host-a:	check-python .WAIT symlinks .WAIT \
-		${HOST_TIER_A_GATES}
-
-check-host-b:	check-python .WAIT symlinks .WAIT \
-		${HOST_TIER_B_GATES}
-
-# The partition of check-host into check-host-a and check-host-b: tier A and
-# tier B together cover each host gate once. --selftest first rejects a gate in
-# neither tier, in both, an unknown name, an empty tier and a duplicate.
-check-host-split:	check-python
-		${PYTHON} tools/check_host_tier_split.py --selftest
-		${PYTHON} tools/check_host_tier_split.py \
-		    --all "${HOST_GATES} ${HOST_PROGRAM_GATES}" \
-		    --a "${HOST_TIER_A_GATES}" --b "${HOST_TIER_B_GATES}"
 
 # Allocation results in ls, ed and awk: every allocator mention lies in a
 # reviewed site that tools/alloc-sites.txt pins with its NULL handling;
@@ -3121,7 +3087,7 @@ installfs:
 		check-libwin-host \
 		check-archive-stored-times \
 		check-textbox-host check-cpio-host check-compress-host \
-		check-lint check-host check-host-a check-host-b check-host-split \
+		check-lint check-host \
 		check-signal-traps check-alloc-results check-panic-codes check-signal-trace \
 		check-posix-sh check-cross-contracts check-cross-kernel \
 		check-cross-assembler check-cross check-qemu check-renode \

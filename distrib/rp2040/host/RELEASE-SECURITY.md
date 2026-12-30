@@ -44,9 +44,9 @@ gizmobsd-release verify --directory artifacts --manifest release.bin --epoch 1 \
   --state private-state/sequence
 ```
 
-The command ships in the Python wheel (pipx install). The frozen Windows and
-macOS bundles carry only the four console tools and no gizmobsd-flash or
-OpenSSL 3.5, so they omit it by design.
+The command ships in the Python wheel (pipx install). The frozen Windows
+bundle carries only the four console tools and no gizmobsd-flash or
+OpenSSL 3.5, so it omits the command by design.
 
 `verify` does not advance rollback state. The rollback check refuses a manifest
 whose sequence is lower than the recorded minimum and accepts an equal one, so

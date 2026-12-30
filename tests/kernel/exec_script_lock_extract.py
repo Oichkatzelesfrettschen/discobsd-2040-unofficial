@@ -1,4 +1,4 @@
-"""Extract exec_script_check() and exec_finish() for an ILP32 host gate."""
+"""Extract exec_script_check(), exec_finish() and exec_image_access() for an ILP32 host gate."""
 
 # Copyright (c) 2026 GizmoBSD
 # All rights reserved.
@@ -34,6 +34,7 @@ from swap_ioctl_extract import extract_function
 
 CHECK_SIGNATURE = "int\nexec_script_check(struct exec_params *epp)"
 FINISH_SIGNATURE = "static void\nexec_finish(struct exec_params *epp, struct inode *ip)"
+ACCESS_SIGNATURE = "int\nexec_image_access(struct exec_params *epp, struct inode *ip)"
 UNLOCK = "    iunlock(epp->ip);\n"
 RECORD = "    epp->flags |= EXEC_SCRIPT_UNLOCKED;\n"
 RELEASE = (
@@ -45,21 +46,42 @@ RELEASE = (
 
 RESTORE = "            iput(ip);\n        u.u_error = error;\n"
 
-# Each mutant breaks one part of the rule that the script's inode lock is
-# released before the interpreter lookup and stays released.
+CALLER = "    epp->uid = u.u_uid;\n    epp->gid = u.u_groups[0];\n"
+NOEXEC = (
+    "    if (INODE_FILESYSTEM(ip)->fs_flags & MNT_NOEXEC)\n"
+    "        return EACCES;\n"
+)
+NOSUID = "    if ((INODE_FILESYSTEM(ip)->fs_flags & MNT_NOSUID) == 0) {\n"
+INTERPRETER = (
+    "    if ((error = exec_image_access(epp, ip)) != 0)\n"
+    "        goto done;\n"
+)
+
+# Each mutant names the extracted function it changes. The first four break
+# one part of the rule that the script's inode lock is released before the
+# interpreter lookup and stays released; the last four break the choice of
+# the image's credentials.
 MUTATIONS = {
     # The lookup runs with the script still locked.
-    "lookup-locked": ("sys/kern/exec_script.c", UNLOCK + RECORD, ""),
+    "lookup-locked": (CHECK_SIGNATURE, UNLOCK + RECORD, ""),
     # The lock is released and exec_finish() is not told.
-    "release-unrecorded": ("sys/kern/exec_script.c", RECORD, ""),
+    "release-unrecorded": (CHECK_SIGNATURE, RECORD, ""),
     # exec_finish() unlocks an inode this process no longer holds locked.
-    "finish-unlocks": ("sys/kern/kern_exec.c", RELEASE, "        iput(ip);\n"),
+    "finish-unlocks": (FINISH_SIGNATURE, RELEASE, "        iput(ip);\n"),
     # An error of the release replaces the exec's result.
     "release-error-kept": (
-        "sys/kern/kern_exec.c",
+        FINISH_SIGNATURE,
         RESTORE,
         "            iput(ip);\n        (void)error;\n",
     ),
+    # The credentials start from whatever the parameters held.
+    "caller-reset-dropped": (ACCESS_SIGNATURE, CALLER, ""),
+    # An image on a noexec mount is accepted.
+    "noexec-ignored": (ACCESS_SIGNATURE, NOEXEC, ""),
+    # A nosuid mount still grants set-ID credentials.
+    "nosuid-ignored": (ACCESS_SIGNATURE, NOSUID, "    {\n"),
+    # The set-ID bits of the script survive the interpreter lookup.
+    "script-bits-kept": (CHECK_SIGNATURE, INTERPRETER, ""),
 }
 
 
@@ -73,11 +95,12 @@ def main() -> None:
     parts = []
     for name, signature in (
         ("sys/kern/kern_exec.c", FINISH_SIGNATURE),
+        ("sys/kern/kern_exec.c", ACCESS_SIGNATURE),
         ("sys/kern/exec_script.c", CHECK_SIGNATURE),
     ):
         source_bytes = (arguments.root / name).read_bytes()
         function = extract_function(source_bytes.decode(), signature, signature)
-        if arguments.mutation and MUTATIONS[arguments.mutation][0] == name:
+        if arguments.mutation and MUTATIONS[arguments.mutation][0] == signature:
             _, before, after = MUTATIONS[arguments.mutation]
             if function.count(before) != 1:
                 raise SystemExit(arguments.mutation + ": expected one production pattern")

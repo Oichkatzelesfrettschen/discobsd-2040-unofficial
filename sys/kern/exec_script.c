@@ -29,13 +29,6 @@ exec_script_check(struct exec_params *epp)
     epp->flags |= EXEC_INTERPRETED;
 
     /*
-     * If setuid/gid scripts were to be disallowed this is where it would
-     * have to be done.
-     * u.u_uid = uid;
-     * u.u_gid = u_groups[0];
-     */
-
-    /*
      * The first line of the text file
      * should be one line on the format:
      * #! <interpreter-name> <interpreter-argument>\n
@@ -94,6 +87,12 @@ exec_script_check(struct exec_params *epp)
     ip = namei (ndp);
     if (ip == NULL)
         return u.u_error;
+    /*
+     * The interpreter is the image: its mount and its set-ID bits decide,
+     * and the bits of the script grant nothing (exec_image_access()).
+     */
+    if ((error = exec_image_access(epp, ip)) != 0)
+        goto done;
     if ((error = copystr(ndp->ni_dent.d_name, epp->sh.interpname, sizeof epp->sh.interpname, NULL)))
         goto done;
 

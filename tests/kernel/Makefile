@@ -3988,12 +3988,16 @@ check-exec-clear-mutants: \
 
 .PHONY: check-exec-clear-mutants
 
-# exec_script_check() and exec_finish(), extracted from exec_script.c and
-# kern_exec.c, held to the lock rule of a script exec: the interpreter lookup
-# runs with the script's inode unlocked, and exec_finish() drops the reference
-# without unlocking. Each mutant fails first at the assertion named here.
+# exec_script_check(), exec_finish() and exec_image_access(), extracted from
+# exec_script.c and kern_exec.c, held to two rules of a script exec. The lock
+# rule: the interpreter lookup runs with the script's inode unlocked, and
+# exec_finish() drops the reference without unlocking. The credential rule:
+# the image runs as the caller unless its own file carries set-ID bits on a
+# mount that honors them, and for a script the image is the interpreter. Each
+# mutant fails first at the assertion named here.
 EXEC_SCRIPT_LOCK_MUTANTS=	lookup-locked release-unrecorded finish-unlocks \
-    release-error-kept
+    release-error-kept caller-reset-dropped noexec-ignored nosuid-ignored \
+    script-bits-kept
 EXEC_SCRIPT_SRC=	${TOPSRC}/sys/kern/exec_script.c
 
 exec_script_lock_functions.c: exec_script_lock_extract.py \
@@ -4036,6 +4040,10 @@ check-exec-script-lock-mutants: \
 		release-unrecorded) expected='exec_script_check records the released script lock' ;; \
 		finish-unlocks) expected='exec_finish leaves a lock another process took on the script' ;; \
 		release-error-kept) expected="exec_finish keeps an error of the release out of the exec's result" ;; \
+		caller-reset-dropped) expected='a plain file runs as the caller' ;; \
+		noexec-ignored) expected='a file on a noexec mount is refused' ;; \
+		nosuid-ignored) expected='a nosuid mount grants no set-ID credentials' ;; \
+		script-bits-kept) expected="a set-ID script runs with the caller's credentials" ;; \
 		esac; \
 		first=$$(grep -m 1 '^FAIL ' $$output || true); \
 		if [ "$$status" -ne 1 ] || [ "$$first" != "FAIL $$expected" ]; then \

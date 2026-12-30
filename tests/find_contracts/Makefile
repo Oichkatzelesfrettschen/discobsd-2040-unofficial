@@ -11,15 +11,23 @@ FINDSRC=	${TOPSRC}/usr.bin/find
 # two programs carry prototypes and compile clean under both warning groups,
 # so -Werror holds at the full set even though usr.bin/find's own Makefile
 # stays at WARNLEVEL=legacy for find.c.
+#
+# find itself is K&R C against the BSD headers, so its host build takes
+# gnu89 without warnings and host_compat.h.
+FIND_CFLAGS=	-std=gnu89 -D_DEFAULT_SOURCE -w -include ${.CURDIR}/host_compat.h
 HOST_CFLAGS=	-std=gnu17 -D_DEFAULT_SOURCE -Wall -Wextra -Werror
 
 TARGET_CFLAGS=	-std=gnu17 -Wall -Wextra -Werror -fno-common \
 		-mcpu=cortex-m0plus -mabi=aapcs -mlittle-endian -mthumb \
 		-mfloat-abi=soft -nostdinc -I${TOPSRC}/include -Os
 
-check: bigram_host code_host
+check: bigram_host code_host find_host
 	sh ${.CURDIR}/database_test.sh ${.CURDIR}/bigram_host \
-	    ${.CURDIR}/code_host ${.CURDIR}/find_codes_reference.py ${FINDSRC}
+	    ${.CURDIR}/code_host ${.CURDIR}/find_codes_reference.py ${FINDSRC} \
+	    ${.CURDIR}/find_host
+
+find_host: ${FINDSRC}/find.c ${.CURDIR}/host_compat.h
+	${HOSTCC} ${FIND_CFLAGS} -o $@ ${FINDSRC}/find.c
 
 bigram_host: ${FINDSRC}/bigram.c
 	${HOSTCC} ${HOST_CFLAGS} -o $@ ${FINDSRC}/bigram.c
@@ -38,7 +46,7 @@ code_target.o: ${FINDSRC}/code.c
 	${ARM_COMPILER} ${TARGET_CFLAGS} -c -o $@ ${FINDSRC}/code.c
 
 clean:
-	rm -f bigram_host code_host bigram_target.o code_target.o
+	rm -f bigram_host code_host find_host bigram_target.o code_target.o
 
 all: check
 

@@ -59,6 +59,9 @@ next_union(int status)
 #define EXITED		0x0300		/* exit(3) */
 #define SIGNALED	0x008b		/* signal 11 with a core */
 #define STOPPED		0x137f		/* stopped by signal 19 */
+#define CLEAN		0x0000		/* exit(0) */
+#define NOCORE		0x000b		/* signal 11 without a core */
+#define EXITMAX		0xff00		/* exit(255) */
 
 #define BOTH(macro, status, expected) do {				\
 	calls = 0;							\
@@ -86,4 +89,7 @@ wait_status_contract(void (*check)(int, const char *))
 	BOTH(WTERMSIG, SIGNALED, 11);
 	BOTH(WCOREDUMP, SIGNALED, 1);
 	BOTH(WSTOPSIG, STOPPED, 19);
+	BOTH(WIFEXITED, CLEAN, 1);
+	BOTH(WCOREDUMP, NOCORE, 0);
+	BOTH(WEXITSTATUS, EXITMAX, 255);
 }

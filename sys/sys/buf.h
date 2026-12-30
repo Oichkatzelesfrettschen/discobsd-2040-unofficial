@@ -143,6 +143,19 @@ void biodone (struct buf *bp);
 void brelse (struct buf *bp);
 
 /*
+ * Set B_BUSY on a cache buffer. A DIAGNOSTIC kernel also records the current
+ * process as the taker: buf_holder[] keeps a proc slot for each element of
+ * buf[], and an entry has a meaning only while B_BUSY is set. sched() reads
+ * it (kern/vm_sched.c).
+ */
+#ifdef DIAGNOSTIC
+void buf_hold (struct buf *bp);
+extern u_char buf_holder[];
+#else
+#define buf_hold(bp)    ((bp)->b_flags |= B_BUSY)
+#endif
+
+/*
  * Wait for I/O completion on the buffer.
  */
 void biowait (struct buf *bp);
@@ -250,7 +263,7 @@ int geterror (struct buf *bp);
 #define notavail(bp) { \
     register int x = splbio(); \
     bremfree(bp); \
-    (bp)->b_flags |= B_BUSY; \
+    buf_hold(bp); \
     capacity_note(CAPACITY_BUFFER, 0); \
     splx(x); \
 }

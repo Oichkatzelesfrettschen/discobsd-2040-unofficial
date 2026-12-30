@@ -150,7 +150,7 @@ syncinodes(struct fs *fs)
         if ((ip->i_flag & ILOCKED) != 0 || ip->i_count == 0 ||
                (ip->i_flag & (IMOD|IACC|IUPD|ICHG)) == 0)
             continue;
-        ip->i_flag |= ILOCKED;
+        inode_hold(ip);
         ip->i_count++;
         error = iupdat(ip, &time, &time, 0);
         iput(ip);

@@ -351,16 +351,20 @@ swcioctl(dev_t dev, u_int cmd, caddr_t addr, int flag)
 	return EINVAL;
 }
 
+/*
+ * Every request completes here or in the strategy routine of swapdev: the
+ * caller sleeps in biowait() or physio() with the buffer busy until
+ * biodone(), and only this device can end that sleep.
+ */
 void
 swstrategy(struct buf *bp)
 {
 	int unit = minor(bp->b_dev);
+	int error;
 
 	if (swap_live_write_refused(unit, !(bp->b_flags & B_READ))) {
-		bp->b_error = EPERM;
-		bp->b_flags |= B_ERROR;
-		biodone(bp);
-		return;
+		error = EPERM;
+		goto refused;
 	}
 	if (unit == 64) {
 		dev_t od = bp->b_dev;
@@ -368,20 +372,22 @@ swstrategy(struct buf *bp)
 		bdevsw[major(swapdev)].d_strategy(bp);
 		bp->b_dev = od;
 	} else {
+		error = ENXIO;
 		if (unit >= NTMP)
-			return;
+			goto refused;
 
 		if (td[unit].t_start == 0) {
 			printf("swap%d: attempt to access unallocated device\n",
 			    unit);
-			return;
+			goto refused;
 		}
 
 		if (bp->b_blkno >= td[unit].t_size ||
 		    btod(bp->b_bcount) > (u_long)(td[unit].t_size - bp->b_blkno)) {
 			printf("swap%d: attempt to access past end of allocation\n",
 			    unit);
-			return;
+			error = EINVAL;
+			goto refused;
 		}
 
 		if (bp->b_flags & B_READ) {
@@ -396,11 +402,17 @@ swstrategy(struct buf *bp)
 			    (td[unit].t_next = TD_APPEND_DISABLED, B_WRITE));
 		}
 		if (swap_lost) {
-			bp->b_error = EIO;
-			bp->b_resid = bp->b_bcount;
-			bp->b_flags |= B_ERROR;
+			error = EIO;
+			goto refused;
 		}
 
 		biodone(bp);
 	}
+	return;
+
+refused:
+	bp->b_error = error;
+	bp->b_resid = bp->b_bcount;
+	bp->b_flags |= B_ERROR;
+	biodone(bp);
 }

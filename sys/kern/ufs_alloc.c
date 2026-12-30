@@ -17,6 +17,12 @@
 typedef struct fblk *FBLKP;
 
 /*
+ * The second balloc() last reported a full file system in; -1, which the
+ * clock does not show, until the first report.
+ */
+static long full_reported = -1;
+
+/*
  * Allocate a block in the file system.
  *
  * alloc will obtain the next available free disk block from the
@@ -146,18 +152,16 @@ nospace:
     fs->fs_nfree = 0;
     fs->fs_tfree = 0;
     fs->fs_fmod = 1;
-    fserr (fs, "file system full");
     /*
-     * THIS IS A KLUDGE...
-     * SHOULD RATHER SEND A SIGNAL AND SUSPEND THE PROCESS IN A
-     * STATE FROM WHICH THE SYSTEM CALL WILL RESTART
+     * The caller holds the inode lock and may hold an indirect block, so
+     * the refusal does not sleep. A program that repeats the write reaches
+     * this point as fast as it can call, so one report a second goes out,
+     * whichever file systems are full.
      */
-    uprintf("\n%s: write failed, file system full\n", fs->fs_fsmnt);
-    {
-        register int i;
-
-        for (i = 0; i < 5; i++)
-            sleep((caddr_t)&lbolt, PRIBIO);
+    if (full_reported != time.tv_sec) {
+        full_reported = time.tv_sec;
+        fserr (fs, "file system full");
+        uprintf("\n%s: write failed, file system full\n", fs->fs_fsmnt);
     }
     u.u_error = ENOSPC;
     return(NULL);

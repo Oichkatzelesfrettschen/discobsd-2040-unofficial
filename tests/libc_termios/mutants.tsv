@@ -1,9 +1,9 @@
 # label	file	sed script. Each line is one mutant that the gate must reject.
-cf-range-open	lib/libc/gen/cfspeed.c	0,/speed > B4000000/s/speed > B4000000/speed > B4000000 + 1/
-cf-ispeed-stores-out	lib/libc/gen/cfspeed.c	0,/t->c_ispeed = speed;/s/t->c_ispeed = speed;/t->c_ospeed = speed;/
+cf-range-open	lib/libc/gen/cfspeed.c	1,/speed > B4000000/s/speed > B4000000/speed > B4000000 + 1/
+cf-ispeed-stores-out	lib/libc/gen/cfspeed.c	1,/t->c_ispeed = speed;/s/t->c_ispeed = speed;/t->c_ospeed = speed;/
 cf-setspeed-input-only	lib/libc/gen/cfspeed.c	/^cfsetspeed/,$s/t->c_ospeed = speed;/(void)speed;/
 cf-getospeed-reads-in	lib/libc/gen/cfspeed.c	/^cfgetospeed/,/^}/s/c_ospeed/c_ispeed/
-cf-errno-lost	lib/libc/gen/cfspeed.c	0,/errno = EINVAL;/s/errno = EINVAL;/errno = 0;/
+cf-errno-lost	lib/libc/gen/cfspeed.c	1,/errno = EINVAL;/s/errno = EINVAL;/errno = 0;/
 raw-keeps-isig	lib/libc/gen/cfmakeraw.c	s/ICANON | ISIG | IEXTEN/ICANON | IEXTEN/
 raw-keeps-opost	lib/libc/gen/cfmakeraw.c	s/t->c_oflag &= ~OPOST;/t->c_oflag \&= ~0U;/
 raw-cs7	lib/libc/gen/cfmakeraw.c	s/t->c_cflag |= CS8;/t->c_cflag |= CS7;/
@@ -36,7 +36,7 @@ get-short-read	lib/libc/gen/tcattr.c	s/ioctl(fd, TIOCGLTC, &s->lc) < 0 ||/0 ||/
 set-row-inverted	lib/libc/gen/tcattr.c	s/if (want != r->inv)/if (want == r->inv)/
 set-crmod-split-sets	lib/libc/gen/tcattr.c	s/if (want != ((t->c_oflag & ONLCR) != 0))/if (0)/
 set-opost-under-raw	lib/libc/gen/tcattr.c	s/else if ((f & RAW) == 0)/else/
-set-opost-litout-kept	lib/libc/gen/tcattr.c	s/\tif (want)\n//;s/f &= ~LITOUT;/f \&= ~0U;/
+set-opost-litout-kept	lib/libc/gen/tcattr.c	s/f &= ~LITOUT;/f \&= ~0U;/
 set-tab0-as-tab1	lib/libc/gen/tcattr.c	s/tab == TAB0/tab == TAB1/
 set-refuse-always-fails	lib/libc/gen/tcattr.c	s/if (refused \&\& !honored)/if (refused || !honored)/
 set-refuse-never-fails	lib/libc/gen/tcattr.c	s/if (refused \&\& !honored)/if (refused \&\& !honored \&\& 0)/
@@ -53,7 +53,7 @@ set-ospeed-from-ispeed	lib/libc/gen/tcattr.c	s/n.sg.sg_ospeed = (char)t->c_ospee
 set-any-action	lib/libc/gen/tcattr.c	s/if (action != TCSANOW \&\& action != TCSADRAIN \&\& action != TCSAFLUSH) {/if (action < -1000) {/
 set-tchars-always	lib/libc/gen/tcattr.c	s/differs(&n.tc, &cur.tc, sizeof n.tc) &&/1 \&\&/
 set-flags-not-applied	lib/libc/gen/tcattr.c	s/n.sg.sg_flags = (short)(f & 0xffffU);//
-set-split-ignored	lib/libc/gen/tcattr.c	s/\t\thonored = 1;\n\telse if (want != ((have/X/;s/else if (want != ((have.c_iflag & ICRNL) != 0)) {/else if (want == ((have.c_iflag \& ICRNL) != 0)) {/
+set-split-ignored	lib/libc/gen/tcattr.c	s/else if (want != ((have.c_iflag & ICRNL) != 0)) {/else if (want == ((have.c_iflag \& ICRNL) != 0)) {/
 get-vtime-from-low	lib/libc/gen/tcattr.c	s/(s->mintime >> 8) & 0xff/s->mintime \& 0xff/
 get-fallback-wrong	lib/libc/gen/tcattr.c	s/s->mintime = 1;/s->mintime = 2;/
 set-mintime-pack	lib/libc/gen/tcattr.c	s/t->c_cc\[VMIN\] | (t->c_cc\[VTIME\] << 8)/t->c_cc[VMIN] | t->c_cc[VTIME]/
@@ -72,7 +72,7 @@ flush-both-only-input	lib/libc/gen/tcflush.c	s/what = FREAD | FWRITE;/what = FRE
 flush-bad-queue-accepted	lib/libc/gen/tcflush.c	s/errno = EINVAL;/errno = 0;/
 flush-passes-queue	lib/libc/gen/tcflush.c	s/ioctl(fd, TIOCFLUSH, \&what)/ioctl(fd, TIOCFLUSH, \&queue) + what * 0/
 flow-off-starts	lib/libc/gen/tcflow.c	s/return ioctl(fd, TIOCSTOP);/return ioctl(fd, TIOCSTART);/
-flow-ioff-accepted	lib/libc/gen/tcflow.c	s/\tdefault:/\tcase TCIOFF:\n\t\treturn 0;\n\tdefault:/
+flow-ioff-accepted	lib/libc/gen/tcflow.c	/^[[:space:]]default:/{G;s/^\([[:space:]]\)default:\(\n\)/\1case TCIOFF:\2\1\1return 0;\2\1default:/;}
 flow-errno-lost	lib/libc/gen/tcflow.c	s/errno = EINVAL;/errno = 0;/
 pgrp-get-wrong-request	lib/libc/gen/tcgetpgrp.c	s/TIOCGPGRP/TIOCSPGRP/
 pgrp-get-zero-fails	lib/libc/gen/tcgetpgrp.c	s/return pgrp;/return pgrp ? pgrp : -1;/

@@ -280,6 +280,19 @@ void ilock (struct inode *ip);
 void iunlock (struct inode *ip);
 
 /*
+ * Set ILOCKED on an inode without waiting. A DIAGNOSTIC kernel also records
+ * the current process as the holder: inode_holder[] keeps a proc slot for
+ * each element of inode[], and an entry has a meaning only while ILOCKED is
+ * set. sched() reads it (kern/vm_sched.c).
+ */
+#ifdef DIAGNOSTIC
+void inode_hold (struct inode *ip);
+extern u_char inode_holder[];
+#else
+#define inode_hold(ip)  ((ip)->i_flag |= ILOCKED)
+#endif
+
+/*
  * Get inode statistics.
  */
 int ino_stat (struct inode *ip, struct stat *sb);
@@ -455,7 +468,7 @@ struct vattr {
         (ip)->i_flag |= IWANT; \
         sleep((caddr_t)(ip), PINOD); \
     } \
-    (ip)->i_flag |= ILOCKED; \
+    inode_hold(ip); \
 }
 
 #define IUNLOCK(ip) { \

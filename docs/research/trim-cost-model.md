@@ -2,14 +2,20 @@
 
 ## Status
 
-Trim at free is refuted for compile workloads in the host model and on the
-board, and is not merged. `archive/rp2040-free-list-sweep` contains
+Trim at free costs wear for compile workloads in the host model and on the
+board. It is on `main` all the same, by the owner's ruling of 2026-12-29, as
+`options TRIM_ON_FREE` in the flash-root kernels
+(`sys/arch/rp2040/doc/STORAGE.md`, "Trim at free"). The figures below are
+those of November 2026; trim together with the present collector trigger has
+not been measured. `archive/rp2040-free-list-sweep` contains
 `2d154315` (the inode-first order in `itrunc()`, trim in `free()` through
 `DIOCTRIM`, and `check-trim-order`) and extends it with a lookup before
 each trim, `tests/kernel/trim_cost.c` and the deferred-sweep arms. On the
 measured Pico, 8 compiles cost 1,592
-root erase sectors with trim at free, against 1,374 without it and 1,128
-with the later collector trigger that main now carries
+root erase sectors with trim at free, against 1,374 without it, both under
+the upstream collector trigger. A later trigger, `capacity - 64 - live/4`,
+cost 1,128 without trim. The trigger `main` carries starts 8 pages earlier
+than that one and lacks an 8-compile figure
 (`sys/arch/rp2040/doc/research/dhara-gc-trigger.md`).
 
 ## Finding
@@ -25,7 +31,7 @@ mapped. With 2,550 trims in the one-file rounds, trim added 11,182 pages,
 (14,230 against 13,826) and inode writes (600 in both) barely changed.
 
 `auto_gc()` runs before the lookup, so a trim of an unmapped sector also
-collects; the `fl_trim()` of `archive/rp2040-free-list-sweep` calls
+collects; `fl_trim()` in `sys/arch/rp2040/dev/flash.c` calls
 `dhara_map_find()` first.
 
 ## Method

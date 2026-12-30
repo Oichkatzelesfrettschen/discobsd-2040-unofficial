@@ -19,6 +19,19 @@
 
 _Static_assert(ELAST <= 0xffffU, "block inode errors fit their transient field");
 
+#ifdef DIAGNOSTIC
+/* The proc slot of the process that took each busy buffer (sys/buf.h). */
+u_char buf_holder[NBUF];
+_Static_assert(NPROC <= 256, "a proc slot fits a holder entry");
+
+void
+buf_hold(struct buf *bp)
+{
+    bp->b_flags |= B_BUSY;
+    buf_holder[bp - buf] = u.u_procp - proc;
+}
+#endif
+
 /* Driver interruption returns to its owner with the caller's checkpoint intact. */
 static int
 device_driver_call(dev_t dev, int flags, int mode, int opening)

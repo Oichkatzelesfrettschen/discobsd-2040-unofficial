@@ -320,6 +320,16 @@
       "kind": "recursive make"
     },
     {
+      "from": "check-trim-order",
+      "to": "tests/kernel:check-trim-order",
+      "kind": "recursive make"
+    },
+    {
+      "from": "check-ilp32-execution-recipes",
+      "to": "check-trim-order",
+      "kind": "required truncate trim-order variant"
+    },
+    {
       "from": "check-libc-ctime",
       "to": "tests/libc_contracts:check-ctime",
       "kind": "recursive make"
@@ -2977,6 +2987,27 @@
       "description": "The fixture runs the production exec_clear() and exec_finish() and holds exec_clear() to EXEC_CLOSE_PENDING without a direct fdcloseexec() call."
     },
     {
+      "id": "kernel.exec-script-lock.ilp32",
+      "owner": "firmware/posix-sh",
+      "width": "ilp32",
+      "capability": "compiler and executable runtime at -m32",
+      "directory": "tests/kernel",
+      "makefile": "tests/kernel/Makefile",
+      "target": "check-ilp32",
+      "root_target": "check-kernel-ilp32",
+      "program": "exec_script_lock_test32",
+      "condition": "ILP32_OK == yes; compiler-probe.sh compiles and executes width assertions",
+      "prerequisites": [
+        "exec_script_lock_test32",
+        "check-exec-script-lock-mutants"
+      ],
+      "recipe": "${TEST_EXECUTION} run kernel.exec-script-lock.ilp32 -- ./exec_script_lock_test32",
+      "aliases": [
+        "check-kernel-ilp32"
+      ],
+      "description": "The fixture runs the production exec_script_check() and exec_finish() and holds the interpreter lookup to an unlocked script inode and exec_finish() to a release without an unlock."
+    },
+    {
       "id": "kernel.sendsig-stack-limit.ilp32",
       "owner": "firmware/posix-sh",
       "width": "ilp32",
@@ -3321,6 +3352,26 @@
       ]
     },
     {
+      "id": "kernel.trim-order.ilp32",
+      "owner": "firmware/posix-sh",
+      "width": "ilp32",
+      "capability": "compiler and executable runtime at -m32",
+      "directory": "tests/kernel",
+      "makefile": "tests/kernel/Makefile",
+      "target": "check-trim-order",
+      "root_target": "check-trim-order",
+      "program": "trim_order_test",
+      "condition": "ILP32_OK == yes; compiler-probe.sh compiles and executes width assertions",
+      "prerequisites": [
+        "trim_order_test",
+        "trim_order.img"
+      ],
+      "recipe": "${TEST_EXECUTION} run kernel.trim-order.ilp32 -- ./trim_order_test trim_order.img",
+      "aliases": [
+        "check-trim-order"
+      ]
+    },
+    {
       "id": "kernel.explicit-time.ilp32",
       "owner": "firmware/posix-sh",
       "width": "ilp32",
@@ -3608,6 +3659,25 @@
       ]
     },
     {
+      "id": "kernel.ufs-disk-diagnostic.ilp32",
+      "owner": "firmware/posix-sh",
+      "width": "ilp32",
+      "capability": "compiler and executable runtime at -m32",
+      "directory": "tests/kernel",
+      "makefile": "tests/kernel/Makefile",
+      "target": "check-ufs-disk-ilp32",
+      "root_target": "check-kernel-ilp32",
+      "program": "ufs_disk_test_diagnostic",
+      "condition": "ILP32_OK == yes; compiler-probe.sh compiles and executes width assertions",
+      "prerequisites": [
+        "ufs_disk_test_diagnostic"
+      ],
+      "recipe": "${TEST_EXECUTION} run kernel.ufs-disk-diagnostic.ilp32 -- ./ufs_disk_test_diagnostic",
+      "aliases": [
+        "check-kernel-ilp32"
+      ]
+    },
+    {
       "id": "kernel.capacity.ilp32",
       "owner": "firmware/posix-sh",
       "width": "ilp32",
@@ -3641,6 +3711,25 @@
         "buffer_busy_test"
       ],
       "recipe": "${TEST_EXECUTION} run kernel.buffer-busy.ilp32 -- ./buffer_busy_test",
+      "aliases": [
+        "check-kernel-ilp32"
+      ]
+    },
+    {
+      "id": "kernel.buffer-busy-diagnostic.ilp32",
+      "owner": "firmware/posix-sh",
+      "width": "ilp32",
+      "capability": "compiler and executable runtime at -m32",
+      "directory": "tests/kernel",
+      "makefile": "tests/kernel/Makefile",
+      "target": "check-ilp32",
+      "root_target": "check-kernel-ilp32",
+      "program": "buffer_busy_test_diagnostic",
+      "condition": "ILP32_OK == yes; compiler-probe.sh compiles and executes width assertions",
+      "prerequisites": [
+        "buffer_busy_test_diagnostic"
+      ],
+      "recipe": "${TEST_EXECUTION} run kernel.buffer-busy-diagnostic.ilp32 -- ./buffer_busy_test_diagnostic",
       "aliases": [
         "check-kernel-ilp32"
       ]
@@ -4370,6 +4459,26 @@
         "opendir_descriptor_cleanup.mutant.test",
         "opendir_cleanup_errno_loss.mutant.test",
         "check_opendir_mutants.sh"
+      ]
+    },
+    {
+      "owner": "firmware/posix-sh",
+      "directory": "tests/dirent_contracts",
+      "makefile": "tests/dirent_contracts/Makefile",
+      "root_target": "check-dirent-contracts",
+      "aliases": [],
+      "id": "libc.dirent.header-negative",
+      "width": "native",
+      "program": "sh",
+      "capability": "native compiler",
+      "target": "check-dirent-header-mutant",
+      "condition": "unconditional",
+      "recipe": "${TEST_EXECUTION} run libc.dirent.header-negative -- sh ./check_dirent_header_mutant.sh ${HOSTCC} ${HOST_CFLAGS}",
+      "script": "tests/dirent_contracts/check_dirent_header_mutant.sh",
+      "prerequisites": [
+        "dirent_header_mutant.stamp",
+        "dirent_client.c",
+        "check_dirent_header_mutant.sh"
       ]
     },
     {

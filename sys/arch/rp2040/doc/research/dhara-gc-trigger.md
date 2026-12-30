@@ -55,10 +55,15 @@ Measured on the Pico with kernels that checkpoint on sync and carry
 | in-memory assembler and linker streams, 24 | live/4 | 38.3 | -- | 44.3 | 10.33 |
 
 Over 8 compiles the root erase sectors were 1,374 (upstream), 1,128
-(live/4), 1,030 (live/5) and 1,592 with trim at free; trim at free is
-refuted on the board (`docs/research/trim-cost-model.md`). The owner chose
-live/4, which stays inside the safety margin; live/5 saves more but may
-use up to 7 pages of it.
+(live/4), 1,030 (live/5) and 1,592 with trim at free and the upstream
+trigger (`docs/research/trim-cost-model.md`). Trim at free is on `main` in
+the flash-root kernels all the same, by the owner's ruling of 2026-12-29
+(`options TRIM_ON_FREE`). The owner chose live/4, which stays inside the
+safety margin; live/5 saves more but may use up to 7 pages of it. The
+live/4 rows measured `capacity - 64 - live/4`. The shipped trigger starts 8
+pages earlier; its board capture is 24 compiles on the in-memory-streams
+image (`docs/research/trim-survey/board/arms/A-F.txt`), and it lacks an
+8-compile figure.
 
 ## The source
 

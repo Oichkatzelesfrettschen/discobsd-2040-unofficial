@@ -48,6 +48,12 @@ is set to remain open across
 .IR execv (2)
 system calls.
 .TP 15
+F_DUPFD_CLOEXEC
+Return a new descriptor as F_DUPFD does, with the close-on-exec flag of the
+new descriptor set.  The flag of
+.I fd
+is unchanged.
+.TP 15
 F_GETFD
 Get the close-on-exec flag associated with the file descriptor
 .IR fd .
@@ -109,6 +115,7 @@ as follows:
 .nf
 .ta .25i 1.25i
 	F_DUPFD	A new file descriptor.
+	F_DUPFD_CLOEXEC	A new file descriptor.
 	F_GETFD	Value of flag (only the low-order bit is defined).
 	F_GETFL	Value of flags.
 	F_GETOWN	Value of file descriptor owner.
@@ -128,12 +135,12 @@ is not a valid open file descriptor.
 .TP 15
 [EMFILE]
 .I Cmd
-is F_DUPFD and the maximum allowed number of file descriptors are currently
+is F_DUPFD or F_DUPFD_CLOEXEC and the maximum allowed number of file descriptors are currently
 open.
 .TP 15
 [EINVAL]
 .I Cmd
-is F_DUPFD and
+is F_DUPFD or F_DUPFD_CLOEXEC and
 .I arg
 is negative or greater than the maximum allowable number
 (see

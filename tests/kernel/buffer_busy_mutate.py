@@ -22,6 +22,11 @@ MUTATIONS = {
         "        wakeup((caddr_t)bfreelist);\n",
         "",
     ),
+    # A DIAGNOSTIC kernel sets B_BUSY without recording the taker.
+    "holder-unrecorded": (
+        "    buf_holder[bp - buf] = u.u_procp - proc;\n",
+        "",
+    ),
     # The eviction releases the delayed-write buffer without writing it.
     "eviction-drops-write": (
         "        storage_note(STORAGE_EVICTION_WRITES, 1);\n        bawrite(bp);\n",

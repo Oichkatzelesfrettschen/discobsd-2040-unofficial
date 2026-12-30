@@ -39,6 +39,7 @@
 #include <unistd.h>
 
 int     build(char *);
+static int parse_mode(char *, mode_t *);
 void    usage();
 
 extern int errno;
@@ -49,11 +50,22 @@ main(argc, argv)
     char **argv;
 {
     extern int optind;
-    int ch, exitval, pflag;
+    extern char *optarg;
+    int ch, exitval, mflag, pflag, status;
+    mode_t mode;
 
-    pflag = 0;
-    while ((ch = getopt(argc, argv, "p")) != EOF)
+    mflag = pflag = 0;
+    mode = 0;
+    while ((ch = getopt(argc, argv, "m:p")) != EOF)
         switch(ch) {
+        case 'm':
+            if (!parse_mode(optarg, &mode)) {
+                (void)fprintf(stderr, "mkdir: invalid file mode: %s\n",
+                    optarg);
+                exit(1);
+            }
+            mflag = 1;
+            break;
         case 'p':
             pflag = 1;
             break;
@@ -65,15 +77,48 @@ main(argc, argv)
     if (!*(argv += optind))
         usage();
 
-    for (exitval = 0; *argv; ++argv)
+    for (exitval = 0; *argv; ++argv) {
         if (pflag)
-            exitval |= build(*argv);
+            status = build(*argv);
         else if (mkdir(*argv, 0777) < 0) {
             (void)fprintf(stderr, "mkdir: %s: %s\n",
                 *argv, strerror(errno));
-            exitval = 1;
+            status = 1;
+        } else
+            status = 0;
+        if (status == 0 && mflag && chmod(*argv, mode) < 0) {
+            (void)fprintf(stderr, "mkdir: %s: %s\n",
+                *argv, strerror(errno));
+            status = 1;
         }
+        exitval |= status;
+    }
     exit(exitval);
+}
+
+/*
+ * Accept only an octal mode of one to five digits that does not exceed
+ * 07777; a symbolic mode is refused. Returns 1 and stores the mode on
+ * success, 0 otherwise.
+ */
+static int
+parse_mode(s, modep)
+    char *s;
+    mode_t *modep;
+{
+    char *p;
+    unsigned long v;
+
+    if (*s == '\0' || strlen(s) > 5)
+        return(0);
+    for (p = s; *p; ++p)
+        if (*p < '0' || *p > '7')
+            return(0);
+    v = strtoul(s, &p, 8);
+    if (v > 07777)
+        return(0);
+    *modep = (mode_t)v;
+    return(1);
 }
 
 int
@@ -110,6 +155,6 @@ build(path)
 void
 usage()
 {
-    (void)fprintf(stderr, "usage: mkdir [-p] dirname ...\n");
+    (void)fprintf(stderr, "usage: mkdir [-p] [-m mode] dirname ...\n");
     exit(1);
 }

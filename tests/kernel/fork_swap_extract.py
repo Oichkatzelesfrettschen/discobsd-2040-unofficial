@@ -6,6 +6,15 @@ from pathlib import Path
 from swap_ioctl_extract import extract_function
 
 
+def diagnostic_block(source: str, marker: str) -> str:
+    """Return the "#ifdef DIAGNOSTIC" block that contains marker."""
+    if source.count(marker) != 1:
+        raise SystemExit(f"fork_swap_extract: {marker!r} is not unique")
+    start = source.rindex("#ifdef DIAGNOSTIC\n", 0, source.index(marker))
+    end = source.index("#endif\n", source.index(marker)) + len("#endif\n")
+    return source[start:end]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, required=True)
@@ -68,12 +77,24 @@ def main() -> None:
     # stop the boot parent, so the production scheduler loop is renamed.
     sched = extract_function(sched_source, "void\nsched(void)", "scheduler loop")
     sched = sched.replace("void\nsched(void)", "void\nkernel_sched(void)", 1)
+    # The DIAGNOSTIC holder tables, the functions that write them and the scan
+    # sched() makes, each with its own preprocessor arm.
+    holders = "\n".join(
+        diagnostic_block((args.root / path).read_text(), marker)
+        for path, marker in (
+            ("sys/kern/ufs_inode.c", "u_char inode_holder[NINODE];"),
+            ("sys/kern/ufs_bio.c", "u_char buf_holder[NBUF];"),
+            ("sys/kern/vm_sched.c", "\nholds_inode_or_buf("),
+        )
+    )
     args.output.write_text(
         ram_state
         + "\n"
         + ram_functions
         + "\n"
         + swap
+        + "\n"
+        + holders
         + "\n"
         + sched
         + "\n"

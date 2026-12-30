@@ -71,6 +71,8 @@ isnumber(s)
 {
 	register int c;
 
+	if (*s == '\0')
+		return (0);
 	while(c = *s++)
 		if (!isdigit(c))
 			return (0);
@@ -157,11 +159,13 @@ main(argc, argv)
 		argv++, argc--;
 	}
 	if (argc < 2) {
-		fprintf(stderr, "usage: chown [-fR] owner[.group] file ...\n");
+		fprintf(stderr, "usage: chown [-fR] owner[:group] file ...\n");
 		exit(-1);
 	}
 	gid = -1;
-	group = index(argv[0], '.');
+	group = index(argv[0], ':');
+	if (group == NULL)
+		group = index(argv[0], '.');
 	if (group != NULL) {
 		*group++ = '\0';
 		if (!isnumber(group)) {
@@ -169,7 +173,7 @@ main(argc, argv)
 				fatal(255, "unknown group: %s",group);
 			gid = grp -> gr_gid;
 			(void) endgrent();
-		} else if (*group != '\0')
+		} else
 			gid = atoi(group);
 	}
 	if (!isnumber(argv[0])) {

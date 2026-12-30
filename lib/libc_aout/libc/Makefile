@@ -128,7 +128,10 @@ OBJS            += fgetc.o fgets.o fputc.o fputs.o puts.o \
                    ftell.o fwrite.o getchar.o getw.o printf.o putchar.o putw.o \
                    rew.o scanf.o setbuf.o setbuffer.o setvbuf.o snprintf.o sprintf.o \
                    strout.o ungetc.o vfprintf.o vprintf.o vsprintf.o vsnprintf.o doprnt.o \
-                   remove.o feof.o ferror.o fileno.o
+                   remove.o feof.o ferror.o fileno.o flockfile.o \
+                   fseeko.o ftello.o ftrylockfile.o funlockfile.o \
+                   getc_unlocked.o getchar_unlocked.o putc_unlocked.o \
+                   putchar_unlocked.o
 
 # libc/stdlib
 OBJS            += abs.o labs.o div.o ldiv.o iso_exit.o at_quick_exit.o quick_exit.o \

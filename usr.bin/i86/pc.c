@@ -1756,34 +1756,52 @@ pit_irq(struct i86 *c, uint32_t now)
 }
 
 /*
- * The time a guest read of the 8254 sees. A host that slept past counter
- * 0's deadlines leaves their interrupts waiting (clk_owe()), raised one at
- * each poll; while one waits and the guest could take it now (interrupts
- * on, line 0 unmasked and out of service), the guest sees the time of the
- * oldest one not yet raised, as on a machine that never paused: it cannot
- * read time past an interrupt it has not had. The one already raised is
- * taken at the next instruction. The view never goes back.
+ * The guest's time, which its reads of the 8254 see: pit_lag clocks behind
+ * now. A host that slept past counter 0's deadlines leaves their interrupts
+ * waiting (clk_owe()), raised one at each poll. While one waits and the
+ * guest could take it now (interrupts on, line 0 unmasked and out of
+ * service), its time is that of the oldest one not yet raised, as on a
+ * machine that never paused: it cannot read time past an interrupt it has
+ * not had. The one already raised is taken at the next instruction. A guest
+ * that cannot take one sees time go on from there with its instructions,
+ * and a pause of the host only as far as the interrupts that no longer
+ * wait. The guest's time never goes back, and each poll carries it along,
+ * so that pit_seen stays within half the clock's range of now.
  */
-static uint32_t pit_seen;
+static uint32_t pit_seen, pit_lag;
+
+static uint32_t
+pit_guest(struct i86 *c, uint32_t now, uint32_t pause)
+{
+	uint32_t t, late;
+	unsigned held;
+
+	held = ticks_due;
+	if (held && irq_armed && (pit[0].mode == 2 || pit[0].mode == 3)) {
+		late = now - (irq_at - held * pit[0].count);
+		if ((int32_t)late < 0)
+			late = 0;
+		pit_lag += pause;
+		if (pit_lag > late ||
+		    ((c->fl & F_IF) && !(imask & 1) && !(pic_isr & 1)))
+			pit_lag = late;
+	} else if (irq_armed)
+		pit_lag = 0;
+	t = now - pit_lag;
+	if ((int32_t)(t - pit_seen) < 0)
+		t = pit_seen;
+	pit_seen = t;
+	pit_lag = now - t;
+	return (t);
+}
 
 static uint32_t
 pit_view(struct i86 *c)
 {
-	uint32_t now = pit_now(), t = now;
-	unsigned held;
+	uint32_t now = pit_now();
 
 	pit_irq(c, now);
-	held = ticks_due;
-	if (held && irq_armed && (c->fl & F_IF) && !(imask & 1) &&
-	    !(pic_isr & 1) && (pit[0].mode == 2 || pit[0].mode == 3)) {
-		t = irq_at - held * pit[0].count;
-		if ((int32_t)(t - now) > 0)
-			t = now;
-	}
-	if ((int32_t)(t - pit_seen) < 0)
-		t = pit_seen;
-	pit_seen = t;
-	return (t);
+	return (pit_guest(c, now, 0));
 }
 
 /* Steps until counter 0's next interrupt when that comes sooner than a
@@ -2103,7 +2121,8 @@ pc_poll(struct i86 *c)
 {
 	static uint32_t vt_frac, host_prev;
 	unsigned long now;
-	uint32_t clk, d, steps = pc_step;
+	uint32_t clk, d, pause, steps = pc_step;
+	uint32_t ran_to = pit_t + (steps * pit_step >> 8);
 	int waited = 0;
 	int part = pc_slice < PC_STEPS && steps >= pc_slice;
 	int ran = steps == pc_slice && !pc_idle && !c->halted;
@@ -2164,7 +2183,13 @@ pc_poll(struct i86 *c)
 				key_pump();
 			refresh();
 		}
+		/* The host's pause: clocks past those of the steps run, when
+		 * they cover a period of counter 0. */
+		pause = pit_t - ran_to;
+		if (waited || (int32_t)pause < (int32_t)pit[0].count)
+			pause = 0;
 		pit_irq(c, pit_now());
+		(void)pit_guest(c, pit_now(), pause);
 		kb_next();
 		ser_poll(now);
 		ser_edge();

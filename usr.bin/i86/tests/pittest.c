@@ -211,6 +211,74 @@ hold(void)
 	want("interrupts left", drain(), 0);
 }
 
+/* With interrupts off time goes on from where the guest last saw it, and
+ * opening them again leaves the reads in step with the interrupts. */
+static void
+closed(void)
+{
+	unsigned k, was, now;
+
+	late();
+	i86_setfl(&cpu, 0);
+	want("clocks with interrupts off", gone(), 2 * PERIOD);
+	i86_setfl(&cpu, F_IF);
+	want("clocks with interrupts on", gone(), 2 * PERIOD);
+	want("an interrupt is raised", tick(), 1);
+	idle(0);
+	want("clocks at the next interrupt", gone(), 3 * PERIOD);
+	i86_setfl(&cpu, 0);
+	was = gone();
+	for (k = 0; k < 200; k++) {
+		pc_step = 64;
+		host += 190;	/* 64 steps, and 14 us of the host's own */
+		pc_poll(&cpu);
+		pc_step = 0;
+		now = gone();
+		want("a closed poll loop moves", now > was, 1);
+		was = now;
+	}
+	/* 200 polls of 190 us are 45341 clocks. */
+	want("it moves at the rate of the host's clock",
+	    was > 3 * PERIOD + 45000 && was < 3 * PERIOD + 45700, 1);
+}
+
+/* A pause that falls while interrupts are off. */
+static void
+offpause(void)
+{
+	start();
+	i86_setfl(&cpu, 0);
+	idle(PAUSE);
+	want("clocks with interrupts off", gone(), 2 * PERIOD);
+	i86_setfl(&cpu, F_IF);
+	want("the raised interrupt", tick(), 1);
+	idle(0);
+	want("clocks at the next interrupt", gone(), 3 * PERIOD);
+	want("the interrupts left", drain(), 4);
+	want("clocks once none wait", gone(), GONE);
+}
+
+/* Half an hour, more than 2^31 clocks, between two reads. */
+static void
+half_hour(void)
+{
+	unsigned k, was;
+
+	idle(0);
+	(void)drain();
+	out(0x61, 1);
+	load(2, 2, 0);
+	(void)count(2);
+	for (k = 0; k < 1900; k++) {
+		idle(1000000UL);
+		(void)drain();
+	}
+	was = count(2);
+	idle(1000);
+	want("clocks in a millisecond", ((was - count(2)) & 0xffff) / 2,
+	    1193 / 2);
+}
+
 /* Line 0 masked: the waiting interrupts cannot be taken, and the runs
  * between polls are whole ones. */
 static void
@@ -236,6 +304,9 @@ main(int argc, char **argv)
 		void (*run)(void);
 	} cases[] = {
 		{ "hold", hold },
+		{ "interrupts off", closed },
+		{ "pause with interrupts off", offpause },
+		{ "half an hour", half_hour },
 		{ "masked line", line },
 	};
 	struct pc_config cf;

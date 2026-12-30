@@ -118,6 +118,23 @@ PIT_MUTANTS = [
     ("hold",) + HOLD_BAD,
     # Short runs go on while line 0 is masked.
     ("masked line", "pc.c", "if (ticks_due && !(imask & 1))", "if (ticks_due)"),
+    # A read with interrupts off jumps to the host's time; a pause while they
+    # are off does; every late poll counts as a pause; the last time seen
+    # stays behind when no read follows for half an hour.
+    ("interrupts off", "pc.c", "if (pit_lag > late ||", "if ((pit_lag = 0) > late ||"),
+    ("pause with interrupts off", "pc.c", "\t\tpit_lag += pause;\n", "\t\t(void)pause;\n"),
+    (
+        "interrupts off",
+        "pc.c",
+        "(int32_t)pause < (int32_t)pit[0].count)",
+        "(int32_t)pause < 0)",
+    ),
+    (
+        "half an hour",
+        "pc.c",
+        "\t\t(void)pit_guest(c, pit_now(), pause);\n",
+        "\t\tclk = pit_seen;\n\t\t(void)pit_guest(c, pit_now(), pause);\n\t\tpit_seen = clk;\n",
+    ),
 ]
 
 MUTANTS = [

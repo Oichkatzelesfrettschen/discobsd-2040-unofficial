@@ -60,6 +60,9 @@ macOS particulars, each verified on macOS 26 with Apple silicon:
 
 ## Tests and gates on each host
 
+macOS is outside CI since 2026-12-30: the retained macOS results are those of
+the dated runs cited in this guide and in sys/arch/rp2040/doc/TESTING.md.
+
 Every host test the port's guide lists was run on macOS 26 with the
 toolchain above, after the fixes this table names. "Linux only" marks a
 test whose mechanism does not exist on macOS; the test says so itself
@@ -276,7 +279,7 @@ fails.
 
 ## Release artifacts
 
-`.github/workflows/host.yml` runs the tests on Ubuntu, Windows and macOS,
+`.github/workflows/host.yml` runs the tests on Ubuntu and Windows,
 then builds and smoke-installs each artifact on its own platform:
 
 | artifact | built how | carries |
@@ -285,13 +288,6 @@ then builds and smoke-installs each artifact on its own platform:
 | `.deb` (Ubuntu 24.04) | `packaging/debian`, `dpkg-buildpackage` | the package, udev rule, systemd user units, `gizmobsd-connect`, `gizmobsd-flash` |
 | `.pkg.tar.zst` (Arch) | `packaging/arch/PKGBUILD`, `makepkg` | the same set |
 | Windows zip | `packaging/pyinstaller/gizmobsd-host.spec`, one-file executables | the four `.exe`, `gizmobsd-flash.ps1` |
-| macOS zip | the same spec on `macos-latest` (Apple silicon) | the four executables, ad-hoc signed, `gizmobsd-connect`, `gizmobsd-flash` |
-
-The macOS executables are not notarized: they run from a terminal, with
-or without the quarantine attribute a browser download adds, but
-Gatekeeper refuses a Finder launch and an Intel Mac gets "Bad CPU type".
-Both cases are the pipx install. Notarizing would need an Apple Developer
-account and a Developer ID certificate in CI.
 
 A release is a `host-v<version>` tag: `host-release.yml` runs the host
 workflow and attaches the artifacts. The version lives in four places
@@ -300,5 +296,5 @@ and moves together: `pyproject.toml`, `src/gizmobsd_host/__init__.py`,
 `packaging/debian/changelog`.
 
 `firmware.yml` builds the kernel, the world and the flash image on
-Ubuntu and on macOS, asserts the log is warning-free, runs the host
+Ubuntu, asserts the log is warning-free, runs the host
 gates, and publishes the UF2 files as an artifact.

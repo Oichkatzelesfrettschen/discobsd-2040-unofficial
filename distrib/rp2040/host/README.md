@@ -26,8 +26,8 @@ and exits" so the next session can attach.
 ## Install
 
 Every release on the GitHub Releases page carries a wheel, an sdist, an
-Arch package, an Ubuntu 24.04 `.deb`, a Windows zip of standalone `.exe`
-files, and a macOS zip. CI builds and smoke-installs each on its own
+Arch package, an Ubuntu 24.04 `.deb` and a Windows zip of standalone `.exe`
+files. CI builds and smoke-installs each on its own
 operating system.
 
 | platform | install |
@@ -36,7 +36,7 @@ operating system.
 | Ubuntu 24.04, Debian | `sudo apt install ./gizmobsd-host_*.deb` |
 | any OS with Python 3.9+ | `pipx install gizmobsd_host-*.whl` (or `pip install gizmobsd-host`) |
 | Windows | unzip `gizmobsd-host-windows.zip`; run the `.exe` files from a terminal (no Python needed); the board is a `USB Serial Device (COMn)` under the inbox usbser driver, and the `Reset` interface it also exposes stays without a driver, which only picotool needs |
-| macOS | unzip `gizmobsd-host-macos.zip`, or `pipx install` the wheel |
+| macOS | `pipx install` the wheel |
 
 The Arch and Debian packages also install the udev rule that names the
 board `/dev/gizmobsd` and the systemd user units for the web console. The

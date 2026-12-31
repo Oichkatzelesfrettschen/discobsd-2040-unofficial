@@ -370,27 +370,28 @@ CI runs the gate through `check-qemu`; the fixture does not boot the kernel or
 measure physical-board timing.
 
 `check-panic-qemu` executes the panic path's own source text as Thumb-1 code
-under qemu-user: the stack switch and guard release of `rp2040/panic.c`, the kernel-fault
-branches of `rp2040/fault.c`,
-`panic_body()`, `boot()`, `fl_panic_checkpoint()` and `fl_checkpoint()`,
-with stubs for the console, the guards, `flioctl()`, the dump and the Dhara
-map. `boot()` is built with `SD_ENABLED`, where one dump must run between
-the message and `halted`, and without it, where no dump symbol exists. It
-builds them with `FLASH_ROOT_FTL` and, for an SD kernel, without it, where no
-panic may call the checkpoint. Each panic is raised with 256 bytes of a
-painted render stack left. The fixture requires the message and `halted`, no
-sync, a checkpoint only for a first panic with a flash root, a ready map and a
-free scratch page, after the message, a report of a failed checkpoint, the three guards released before the
+under qemu-user: the stack switch and guard release of `rp2040/panic.c`, the
+kernel-fault branches of `rp2040/fault.c`, `panic_body()`, `boot()`,
+`fl_panic_checkpoint()` and `fl_checkpoint()`, with stubs for the console, the
+guards, `flioctl()`, the dump and the Dhara map. `boot()` is built with
+`SD_ENABLED`, where one dump must run between the message and `halted`, and
+without it, where no dump symbol exists. The path is built with
+`FLASH_ROOT_FTL` and, for an SD kernel, without it, where no panic may call the
+checkpoint. Each panic is raised with 256 bytes of a painted render stack left.
+The fixture requires the message and `halted`, no sync, a checkpoint only for
+a first panic with a flash root, a ready map and a free scratch page, after the
+message, a report of a failed checkpoint, the three guards released before the
 first print, an aligned stack, interrupts masked by the first instruction of
 `panic()`, the raising SP and LR saved, unwritten words below the stack, an
 intact copy of an overlapping fault frame and the restart point of a kernel
-without the panel. Mutants that restore the sync, checkpoint with the scratch
-page held or the map not ready, drop or delay the guard release, checkpoint
-on a second panic or before the message, drop the stack switch, the masking or
-the SP and LR save, and misalign the stack must each be rejected for their
-named reason. Firmware CI owns the gate
-through `check-qemu`. qemu-user does not show PRIMASK, exception entry, the
-depth of the real console print or the panel.
+without the panel. Mutants that restore the sync, drop or delay the dump,
+checkpoint with the scratch page held, the map not ready or the wrong
+`flioctl()` flag, hide a failed checkpoint, drop or delay the guard release on
+either route, checkpoint on a second panic or before the message, drop the
+stack switch, the masking or the SP and LR save, and misalign the stack must
+each be rejected for their named reason. Firmware CI owns the gate through
+`check-qemu`. qemu-user does not show PRIMASK, exception entry, the depth of
+the real console print or the panel.
 
 `check-ucall-qemu` executes the extracted RP2040 and STM32 `ucall` bodies as
 Thumb-1 code compiled by GCC and Clang at all eight optimization levels. Stub

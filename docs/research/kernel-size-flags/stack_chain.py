@@ -148,7 +148,8 @@ INDIRECT = "__indirect_call"
 # A call is masked when the nearest of these above it in its function sets
 # PRIMASK. An unmask, or the function's opening brace, ends the search.
 MASK_RE = re.compile(r"=\s*(?:spl(?:high|bio|clock|tty|net)|arm_intr_disable)\(\)")
-UNMASK_RE = re.compile(r"\b(?:splx|spl0|splsoftclock|arm_intr_enable|arm_intr_restore)\(")
+UNMASK_RE = re.compile(r"\b(?:splx|spl0|splsoftclock|arm_intr_enable|arm_intr_restore|"
+                       r"arm_set_primask)\(|\bcpsie\b")
 # IPLTOREG as machine/intr.h defines it, spaces removed.
 IPLTOREG_MACRO = ("#defineIPLTOREG(ipl)(u_char)(((ipl)>=IPL_HIGH?0U:((((IPL_HIGH-(ipl))*"
                   "(NVIC_PRIO_LEVELS-1))/IPL_HIGH)<<IPL_BITS))&0xFFUL)")
@@ -485,9 +486,10 @@ def analyze(frames, edges, sites, model, live, listing, table_targets, source_li
                 raise ModelError(f"masked {caller} -> {callee} is also called "
                                  f"outside {entry['file']}")
             for path, line in sorted(mine):
-                if not masked_at(source_line, path, line):
-                    raise ModelError(f"masked {caller} -> {callee} is not under "
-                                     f"a mask at {path}:{line}")
+                fault = mask_fault(source_line, path, line)
+                if fault:
+                    raise ModelError(f"masked {caller} -> {callee} {fault} at "
+                                     f"{path}:{line}")
             masked.add((caller, callee))
             found = True
         if not found:
@@ -652,15 +654,68 @@ def analyze(frames, edges, sites, model, live, listing, table_targets, source_li
     return results
 
 
-def masked_at(source_line, path, line):
-    """Whether the source text puts this line under a set PRIMASK."""
+def code_of(text):
+    """A source line without its comments."""
+    text = re.sub(r"/\*.*?\*/", "", text)
+    if re.match(r"\s*\*(\s|/|$)", text):
+        return ""
+    return re.sub(r"(/\*|//).*$", "", text)
+
+
+def mask_fault(source_line, path, line):
+    """Why the call on this line can run with PRIMASK clear, or None.
+
+    The mask is the nearest one above the call. The masked span runs from it
+    to the call, on to the close of any loop opened under the mask around the
+    call, and on to any later goto that jumps back into it."""
+    mask = None
     for number in range(line - 1, 0, -1):
-        text = source_line(path, number)
+        text = code_of(source_line(path, number))
         if MASK_RE.search(text):
-            return True
+            mask = number
+            break
         if UNMASK_RE.search(text) or text.startswith("{"):
             break
-    return False
+    if mask is None:
+        return "is not under a mask"
+    # Blocks opened under the mask: True marks a loop body.
+    blocks, header, outer, end, number = [], "", None, line, mask
+    while number < line or outer is not None:
+        number += 1
+        text = code_of(source_line(path, number))
+        if text.startswith("}"):
+            break
+        for char in text:
+            if char == "{":
+                blocks.append(bool(re.search(r"\b(for|while|do)\b", header)))
+                header = ""
+            elif char == "}":
+                if blocks:
+                    blocks.pop()
+                header = ""
+            else:
+                header += char
+            if outer is not None and len(blocks) <= outer:
+                outer = None
+        if number == line:
+            outer = next((index for index, loop in enumerate(blocks) if loop), None)
+        end = max(end, number)
+    labels, number = set(), mask
+    while True:
+        number += 1
+        raw = source_line(path, number)
+        text = code_of(raw)
+        label = re.match(r"\s*(\w+):", text)
+        if label and number <= end:
+            labels.add(label.group(1))
+        if any(target in labels for target in re.findall(r"\bgoto\s+(\w+)", text)):
+            end = max(end, number)
+        if raw.startswith("}") or (not raw and number > end + 400):
+            break
+    for number in range(mask + 1, end + 1):
+        if UNMASK_RE.search(code_of(source_line(path, number))):
+            return f"is under a mask that line {number} lifts"
+    return None
 
 
 def levels_of(mine):
@@ -1273,7 +1328,8 @@ def self_test():
 
     def masked_run(tail, text=("{", "s = splbio();"), edges_in=(), extra=None,
                    callee="tail"):
-        lines = {5: text[0], 6: text[1], 7: "tail();"}
+        lines = text if isinstance(text, dict) else {
+            5: text[0], 6: text[1], 7: "tail();"}
         under = {"stacks": model["stacks"], "roots": [
             {"name": "base", "entry": "top", "stack": "s", "role": "base"},
             model["roots"][1], nmi_root],
@@ -1292,6 +1348,13 @@ def self_test():
     held = [masked_run(tail) for tail in (200, 40)]
     if [(one["total"], one["masked"]) for one in held] != [(280, True), (156, False)]:
         raise ModelError(f"self-test: masked span treated as open: {held}")
+    # The call is on line 7, inside a loop the mask covers.
+    loop = {3: "{", 4: "s = splbio();", 6: "for (;;) {", 7: "tail();",
+            8: "\t/* splx(s) in a comment */", 9: "\t}", 10: "splx(s);", 11: "}"}
+    if masked_run(200, loop)["total"] != 280:
+        raise ModelError("self-test: a mask around a loop was refused")
+    jump = {3: "{", 4: "s = splbio();", 6: "again:", 7: "tail();", 8: "splx(s);",
+            9: "goto again;", 10: "}"}
     wakes = [("tail", "sleep")]
     lifts = {"sleep": {"frame": 8, "calls": set(), "flaw": None},
              "lift": {"frame": 8, "calls": set(), "flaw": None, "unmasks": True}}
@@ -1317,6 +1380,12 @@ def self_test():
         "masked call without a mask": lambda: masked_run(200, ("{", "x = 1;")),
         "masked call after an unmask": lambda: masked_run(
             200, ("s = splbio();", "splx(s);")),
+        "unmask later in the masked loop": lambda: masked_run(
+            200, {**loop, 8: "splx(s);"}),
+        "cpsie later in the masked loop": lambda: masked_run(
+            200, {**loop, 8: '__asm volatile("cpsie i");'}),
+        "unmask before a jump back to the masked call": lambda: masked_run(
+            200, jump),
         "masked callee that sleeps": lambda: masked_run(
             200, edges_in=wakes, extra=lifts),
         "masked callee with cpsie": lambda: masked_run(

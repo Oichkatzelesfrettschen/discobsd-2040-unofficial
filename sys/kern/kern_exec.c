@@ -184,12 +184,12 @@ exec_image_access(struct exec_params *epp, struct inode *ip)
  * under execve()'s frame alone. The lookup itself runs one call deeper.
  */
 static __attribute__((noinline)) struct inode *
-exec_lookup(char *fname)
+exec_lookup(struct execa *uap)
 {
     struct nameidata nd;
     register struct nameidata *ndp = &nd;
 
-    NAMEI_INIT_USER (ndp, LOOKUP, FOLLOW, fname);
+    NAMEI_INIT_USER (ndp, LOOKUP, FOLLOW, uap->fname);
     return namei (ndp);
 }
 
@@ -202,7 +202,7 @@ execve(void)
     struct exec_params eparam;
 
     DEBUG("\n\texecve(): resolve path and argument vectors\n");
-    ip = exec_lookup(uap->fname);
+    ip = exec_lookup(uap);
     if (ip == NULL) {
         DEBUG("\texecve(): path lookup failed\n");
         return;

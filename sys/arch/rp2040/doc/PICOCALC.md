@@ -485,8 +485,8 @@ priority; that is the price of keeping kernel messages synchronous.
 The first kernel fault or panic resets the terminal (parser, character
 set, attributes, scrolling region, scroll start) whether or not a drawer
 was active, so a program's colors or an unfinished escape cannot shape or
-swallow the report. A kernel fault (`arm_fault()`, before it prints)
-abandons the owner, which will never resume: `lcdabandon()` lets the byte in the PL022 shifter
+swallow the report. A kernel fault or a panic (`panic_release()`, before
+either prints) abandons the owner, which will never resume: `lcdabandon()` lets the byte in the PL022 shifter
 finish, raises chip select to end the panel's write window, resets the
 terminal parser, character set, attributes and scrolling region, rewrites
 the panel's scroll start and frees the flag, so the report draws in plain

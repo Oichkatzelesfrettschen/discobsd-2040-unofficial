@@ -2002,6 +2002,29 @@ check-xip-off-image: check-python .WAIT picocalc-sd-kernel .WAIT \
 
 .PHONY: check-xip-off-image
 
+# The Dhara symbols of every linked kernel agree with its Config's
+# FLASH_ROOT_FTL (tools/check_kernel_flash_ftl.py), the SD kernels included.
+# The control presents the PICO kernel, which holds the layer, under the
+# PICOCALC_SD Config and requires exit 1.
+check-kernel-flash-ftl: check-python .WAIT picocalc-sd-kernel .WAIT \
+		picocalc-sd-diag-kernel
+		${PYTHON} tools/check_kernel_flash_ftl.py --self-test
+		${PYTHON} tools/check_kernel_flash_ftl.py --nm ${ARM_GCC_PREFIX:U${GCCPREFIX:U${BOARDLIBC_GCCPREFIX}}:Q}-nm \
+		    ${MACHINE_KERNEL_CONFIGS:@c@sys/arch/rp2040/compile/${c}/unix.elf@} \
+		    sys/arch/rp2040/compile/PICOCALC_SD/unix.elf \
+		    sys/arch/rp2040/compile/PICOCALC_SD_DIAG/unix.elf
+		@set -eu; rc=0; \
+		${PYTHON} tools/check_kernel_flash_ftl.py --nm ${ARM_GCC_PREFIX:U${GCCPREFIX:U${BOARDLIBC_GCCPREFIX}}:Q}-nm \
+		    --config sys/arch/rp2040/compile/PICOCALC_SD/Config \
+		    sys/arch/rp2040/compile/PICO/unix.elf >/dev/null 2>&1 || rc=$$?; \
+		if [ "$$rc" -ne 1 ]; then \
+			echo "check-kernel-flash-ftl: control gave exit $$rc, expected 1" >&2; \
+			exit 1; \
+		fi; \
+		echo "PASS kernel-flash-ftl control: the layer under an SD Config is rejected"
+
+.PHONY: check-kernel-flash-ftl
+
 # Exercise MPU setup in the linked kernels with an independent register model.
 check-mpu-startup: check-python
 		${PYTHON} tools/unicorn/check_mpu_startup.py \
@@ -2670,7 +2693,7 @@ check-cross-kernel:	xip-diagnostic-kernel .WAIT check-picocalc-sd-layout .WAIT \
 		check-rp2040-fileops .WAIT check-rp2040-ioconf .WAIT check-rp2040-tty-roots .WAIT \
 		check-rp2040-callout-roots .WAIT check-rp2040-nlist .WAIT \
 		check-board-descriptor .WAIT check-core1-image .WAIT \
-		check-xip-off-image .WAIT \
+		check-xip-off-image .WAIT check-kernel-flash-ftl .WAIT \
 		check-kernel-headroom .WAIT check-hot-layout
 
 # Divider fixtures calibrate instruction windows and ELF alias extents.

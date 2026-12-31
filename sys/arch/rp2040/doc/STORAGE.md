@@ -522,6 +522,24 @@ allocates blocks, since a written block keeps its Dhara sector mapped after
 it is freed; "Trim at free" below states what the option changes.
 `check-flash-sparse` reads a flashimg region back through the map.
 
+## The flash filesystem unit
+
+`options FLASH_ROOT_FTL` builds fl unit 0: the Dhara map and journal
+(`sys/arch/rp2040/dhara`) and the callbacks, checkpoint, trim and
+partition-table paths of `dev/flash.c`. The configurations with a flash root
+carry it: PICO, PICO_DIAG, PICO_UART, PICO_UART_XIP, PICOCALC, PICOCALC_LEAN
+and PICOCALC_LEAN_DIAG. PICOCALC_SD and PICOCALC_SD_DIAG leave it out,
+because their root is on the SD card. Under those two kernels an open of fl0
+or of one of its partitions, and so a mount, fails with `ENXIO`; an ioctl on
+the unit answers `ENXIO`, `DIOCCHECKPOINT` and `DIOCTRIM` included; and the
+boot log does not print an fl0 line. The raw swap unit, fl1, works as in the other
+kernels. A card running one of them therefore leaves the flash filesystem
+region as it found it. `check-config-generated-sync` requires the option of
+exactly the Configs whose root is on fl0a, and `check-kernel-flash-ftl`
+requires the linked kernels of the default build and the two SD kernels to
+agree. PICO_UART_XIP is outside that link check; the Config rule and the
+`#error` in `dev/flash.c` hold it.
+
 ## Trim at free
 
 `options TRIM_ON_FREE` makes `free()` in `sys/kern/ufs_alloc.c` tell the
@@ -531,12 +549,8 @@ which issues `DIOCTRIM` to a driver whose `bdevsw` row sets `D_TRIM`;
 `fl_trim()` in `dev/flash.c` then drops the block's sector from the Dhara
 map. A sector that is already unmapped costs a lookup and programs nothing.
 
-The configurations with a flash root carry the option: PICO, PICO_DIAG,
-PICO_UART, PICO_UART_XIP, PICOCALC, PICOCALC_LEAN and PICOCALC_LEAN_DIAG.
-PICOCALC_SD and PICOCALC_SD_DIAG leave it out, because their root is on the
-SD card and their flash image is short of room. A flash filesystem mounted
-under one of those two kernels is therefore not trimmed: a block freed there
-keeps its sector mapped until it is written again.
+The configurations with a flash root carry the option. PICOCALC_SD and
+PICOCALC_SD_DIAG leave it out with `FLASH_ROOT_FTL`, which it requires.
 `tools/config/check_generated_sync.py` holds the nine configurations to this.
 
 The order is what makes a trim safe. Dhara restores a prefix of the request

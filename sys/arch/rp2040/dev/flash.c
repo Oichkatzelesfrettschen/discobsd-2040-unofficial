@@ -62,7 +62,11 @@
  * read. What both need is the same published library, Dhara, which is ISC
  * licensed and vendored under sys/arch/rp2040/dhara.
  *
- * The layering is:
+ * The options FLASH_ROOT_FTL line of a Config builds the filesystem unit and
+ * Dhara under it; a kernel without it has the raw swap unit alone, and
+ * opening the filesystem unit fails with ENXIO (sys/arch/rp2040/doc/STORAGE.md).
+ *
+ * With the option the layering is:
  *
  *	bdevsw			block requests in DEV_BSIZE units
  *	  dhara_map_*		logical sectors, wear leveling, garbage
@@ -100,8 +104,14 @@
 #include <rp2040/dev/flash.h>
 #include <rp2040/dev/flash_swap.h>
 #include <rp2040/dev/loader_stamp.h>
+#ifdef FLASH_ROOT_FTL
 #include <rp2040/dhara/map.h>
+#endif
 #include <rp2040/rp2040/clock_catchup.h>
+
+#if defined(TRIM_ON_FREE) && !defined(FLASH_ROOT_FTL)
+#error "TRIM_ON_FREE discards blocks of the flash unit that FLASH_ROOT_FTL builds"
+#endif
 
 #ifdef STORAGE_STATS
 #include <rp2040/dev/flash_reset_hook.h>
@@ -209,10 +219,12 @@ u_int boot2_copy[BOOT2_WORDS];	/* Global: kern.ldscript's PROVIDE yields. */
 extern u_int boot2_copy[BOOT2_WORDS];
 #endif
 
+#ifdef FLASH_ROOT_FTL
 static struct dhara_map flmap;
 /* Dhara owns this page for the map's lifetime; the linker keeps it out of bss. */
 extern u_char flpage[FLASH_UNIT_BYTES];
 static int flmap_ready;
+#endif
 
 /*
  * One physical program page shared by the raw-swap tail and Dhara's page
@@ -247,6 +259,7 @@ flscratch_take(int owner)
 		panic("R01");
 	flscratch_owner = owner;
 }
+#ifdef FLASH_ROOT_FTL
 static daddr_t flblocks;		/* Capacity in DEV_BSIZE blocks. */
 
 /* The filesystem region as Dhara sees it; see flash.h for the choice. */
@@ -255,6 +268,7 @@ const struct dhara_nand flnand = {
 	FLASH_LOG2_UPB,
 	FLASH_FS_BLOCKS,
 };
+#endif
 
 #if DEV_BSIZE % FLASH_UNIT_BYTES != 0
 #error "DEV_BSIZE must be a multiple of the Dhara page"
@@ -767,6 +781,7 @@ static const struct flash_swap_ops flswap_ops = {
  * filesystem region, so every address gains FLASH_FS_OFFSET before it reaches
  * the chip, and the kernel below that offset is unreachable from here.
  */
+#ifdef FLASH_ROOT_FTL
 
 int
 dhara_nand_is_bad(const struct dhara_nand *n __unused, dhara_block_t b __unused)
@@ -881,6 +896,7 @@ dhara_nand_copy(const struct dhara_nand *n, dhara_page_t src,
 	}
 	return 0;
 }
+#endif
 
 /*
  * Block device.
@@ -896,7 +912,7 @@ dhara_nand_copy(const struct dhara_nand *n, dhara_page_t src,
 #define	NPARTITIONS	FLASH_PARTITION_COUNT
 #define	RAWPART		0			/* Whole device. */
 
-#define	FL_UNIT_FS	0			/* Dhara region, partitioned. */
+#define	FL_UNIT_FS	0			/* Dhara region (FLASH_ROOT_FTL). */
 #define	FL_UNIT_SWAP	1			/* Raw region, whole device. */
 
 #define	flunit(dev)	(minor(dev) >> 3)
@@ -910,6 +926,7 @@ struct fldisk {
 
 static struct fldisk fldrives[NFL];
 
+#ifdef FLASH_ROOT_FTL
 /*
  * Dhara makes a write durable only at a checkpoint: the metadata page that
  * closes a checkpoint group of seven user pages, here one 8 KiB erase block.
@@ -945,6 +962,7 @@ fl_checkpoint(void)
 	    STORAGE_CHECKPOINT_SUCCESSES, 1);
 	return error;
 }
+#endif
 
 #ifdef TRIM_ON_FREE
 /*
@@ -987,6 +1005,7 @@ fl_trim(const struct diskpart *p, daddr_t blkno)
 }
 #endif
 
+#ifdef FLASH_ROOT_FTL
 /*
  * The four 16-byte partition entries and the two-byte MBR_MAGIC occupy
  * bytes 446 to 511 of the table sector.
@@ -1022,18 +1041,23 @@ fl_report_identity(int unit)
 		    "kernel lays out\n", unit, jedec[2],
 		    (u_int)(FLASH_TOTAL_BYTES / 1024));
 }
+#endif
 
 /*
- * Bring the map up and read the partition table. Returns 0 on success.
+ * Bring a unit up: the swap unit's extent, or with FLASH_ROOT_FTL the map and
+ * the partition table of the filesystem unit, which otherwise does not exist.
+ * Returns 0 on success.
  */
 static int
 fl_setup(int unit)
 {
 	struct fldisk *du = &fldrives[unit];
+#ifdef FLASH_ROOT_FTL
 	dhara_error_t err = DHARA_E_NONE;
 	u_short mbr_tail[FL_MBR_TAIL_BYTES / sizeof(u_short)];
 	dhara_page_t page;
 	u_int i;
+#endif
 
 	if (unit == FL_UNIT_SWAP) {
 		/*
@@ -1051,6 +1075,7 @@ fl_setup(int unit)
 		return 0;
 	}
 
+#ifdef FLASH_ROOT_FTL
 	if (! flmap_ready) {
 		flash_rom_init();
 		dhara_map_init(&flmap, &flnand, flpage, FLASH_GC_RATIO);
@@ -1108,6 +1133,9 @@ fl_setup(int unit)
 		}
 	}
 	return 0;
+#else
+	return ENXIO;
+#endif
 }
 
 int
@@ -1145,16 +1173,24 @@ flclose(dev_t dev, int flag __unused, int mode __unused)
 {
 	int unit = flunit(dev);
 	int part = flpart(dev);
+#ifdef FLASH_ROOT_FTL
 	u_int written;
+#endif
 
 	if (unit >= NFL || part > NPARTITIONS)
 		return ENXIO;
+#ifdef FLASH_ROOT_FTL
 	written = fldrives[unit].wrpart & (1U << part);
+#endif
 	fldrives[unit].openpart &= ~(1 << part);
 	fldrives[unit].wrpart &= ~(1U << part);
+#ifdef FLASH_ROOT_FTL
 	if (unit == FL_UNIT_SWAP || written == 0)
 		return 0;
 	return fl_checkpoint();
+#else
+	return 0;
+#endif
 }
 
 /* Size in DEV_BSIZE blocks, which is what the block layer asks for. */
@@ -1245,13 +1281,16 @@ flstrategy(struct buf *bp)
 	int unit, part;
 	struct fldisk *du;
 	struct diskpart *p;
+#ifdef FLASH_ROOT_FTL
 	dhara_error_t err = DHARA_E_NONE;
 	u_int per_blk = DEV_BSIZE / FLASH_UNIT_BYTES;
 	u_int sector, nsect, i;
 	u_char *addr;
+	int s;
+#endif
 	daddr_t part_size, offset;
 	long nblk;
-	int s, fail = 0;
+	int fail = 0;
 
 	unit = flunit(bp->b_dev);
 	part = flpart(bp->b_dev);
@@ -1315,6 +1354,7 @@ flstrategy(struct buf *bp)
 		goto done;
 	}
 
+#ifdef FLASH_ROOT_FTL
 	sector = (u_int)offset * per_blk;
 	if (bp->b_bcount % FLASH_UNIT_BYTES != 0) {
 		fail = 1;
@@ -1344,6 +1384,7 @@ flstrategy(struct buf *bp)
 	flscratch_owner = FLS_FREE;
 	clock_catchup();
 	splx(s);
+#endif
 
 done:
 	if (bp->b_dev == swapdev)
@@ -1373,6 +1414,11 @@ flioctl(dev_t dev, u_int cmd, caddr_t addr, int flag)
 	if (unit >= NFL || part > NPARTITIONS)
 		return ENXIO;
 	dp = &fldrives[unit].part[part];
+#ifndef FLASH_ROOT_FTL
+	(void)flag;		/* Only the filesystem unit reads it. */
+	if (unit == FL_UNIT_FS)
+		return ENXIO;
+#endif
 
 	switch (cmd) {
 	case DIOCGETMEDIASIZE:
@@ -1398,6 +1444,7 @@ flioctl(dev_t dev, u_int cmd, caddr_t addr, int flag)
 		fldrives[unit].part[RAWPART].dp_nsectors = 0;
 		return 0;
 
+#ifdef FLASH_ROOT_FTL
 	case DIOCCHECKPOINT:
 		/*
 		 * The swap unit writes the chip directly, without a map.
@@ -1410,6 +1457,7 @@ flioctl(dev_t dev, u_int cmd, caddr_t addr, int flag)
 			return EBADF;
 		*(int *)addr = fl_checkpoint();
 		return 0;
+#endif
 
 #ifdef TRIM_ON_FREE
 	case DIOCTRIM:

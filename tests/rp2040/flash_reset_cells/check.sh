@@ -142,7 +142,7 @@ build()
 		fail "extraction from $1"
 	${CC:-cc} -std=c17 -O1 -g -Wall -Wextra -Werror -Wpedantic \
 	    -Wstrict-prototypes -Wold-style-definition -Wcast-qual \
-	    -fsanitize=address,undefined \
+	    -fsanitize=address,undefined -DFLASH_ROOT_FTL \
 	    -DFLASH_CHECKPOINT_DRIVER="\"$4.driver.c\"" \
 	    -I"$work/shim" -iquote "$model" -iquote "$topsrc/sys/sys" \
 	    -iquote "$dhara" -I"$topsrc/sys/arch" \

@@ -182,6 +182,24 @@ class GeneratedSyncTest(unittest.TestCase):
         with self.assertRaisesRegex(sync.SyncError, "PICOCALC_LEAN: Config must equal"):
             sync.check(self.root)
 
+    def test_sd_variant_carrying_the_flash_ftl_is_rejected(self):
+        self.mutate(sync.COMPILE / "PICOCALC_SD/Config", "options         SYSTRACE\n",
+                    "options         SYSTRACE\noptions         FLASH_ROOT_FTL\n")
+        with self.assertRaisesRegex(sync.SyncError, "PICOCALC_SD: Config must equal"):
+            sync.check(self.root)
+
+    def test_flash_root_without_the_flash_ftl_is_rejected(self):
+        # PICO_DIAG is edited with its base, so the variant comparison passes
+        # and the root-device rule alone rejects the pair.
+        for board in ("PICO", "PICO_DIAG"):
+            path = self.root / sync.COMPILE / board / "Config"
+            path.write_text("".join(
+                line for line in path.read_text().splitlines(keepends=True)
+                if "FLASH_ROOT_FTL" not in line))
+        with self.assertRaisesRegex(sync.SyncError,
+                                    "PICO: Config must carry options FLASH_ROOT_FTL"):
+            sync.check(self.root)
+
     def test_sd_variant_without_systrace_is_rejected(self):
         self.mutate(sync.COMPILE / "PICOCALC_SD/Config", "options         SYSTRACE\n", "")
         with self.assertRaisesRegex(sync.SyncError, "PICOCALC_SD: Config must equal"):

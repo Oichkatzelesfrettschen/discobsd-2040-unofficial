@@ -26,9 +26,10 @@ SD_PANEL_OPTIONS = ("options SYSTRACE", "options LCD_PANELTEST")
 # PICOCALC_LEAN omits.
 OPTIONAL_DEVICE_OPTIONS = ("options DEV_ADC", "options DEV_GPIO",
                            "options DEV_LCDGFX", "options DEV_PCM")
-# Trim at free serves a flash root, so the SD-root kernels leave it out
-# (sys/arch/rp2040/doc/STORAGE.md).
-FLASH_ROOT_OPTIONS = ("options TRIM_ON_FREE",)
+# The flash filesystem unit (its Dhara layer) and trim at free serve a flash
+# root, so the SD-root kernels leave both out (sys/arch/rp2040/doc/STORAGE.md).
+FLASH_ROOT_FTL = "options FLASH_ROOT_FTL"
+FLASH_ROOT_OPTIONS = ("options TRIM_ON_FREE", FLASH_ROOT_FTL)
 # The additions of PICOCALC_LEAN: without DEV_LCDGFX the tile atlas leaves
 # SRAM5 idle, and the kernel stages the swap exchange sector there
 # (sys/kern/vm_swap.c).
@@ -191,6 +192,18 @@ def check_variant_delta(root):
                     fromfile=f"{base} plus delta", tofile=f"{variant} Config")))
 
 
+def check_flash_root_ftl(root):
+    """Hold each Config to FLASH_ROOT_FTL exactly when its root is on fl0a."""
+    for board in BOARDS:
+        lines = option_lines(root / COMPILE / board / "Config")
+        flash_root = any(line.startswith("config ") and "root on fl0a" in line
+                         for line in lines)
+        if (FLASH_ROOT_FTL in lines) != flash_root:
+            expected = "carry" if flash_root else "leave out"
+            raise SyncError(f"{board}: Config must {expected} {FLASH_ROOT_FTL} "
+                            f"for its configured root")
+
+
 def compare(root, workspace, generator):
     hashes = {}
     differences = []
@@ -225,6 +238,7 @@ def check(root, make="bmake"):
         workspace = Path(temporary)
         copy_inputs(root, workspace)
         check_variant_delta(workspace)
+        check_flash_root_ftl(workspace)
         generator = build_generator(workspace, make)
         return compare(root, workspace, generator)
 

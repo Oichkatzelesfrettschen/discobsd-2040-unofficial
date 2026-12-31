@@ -64,6 +64,7 @@ config          unix    root on fl0a
                         swap on fl1
                         dumps on none          # Never the live swap; sdprobe() arms the SD card (sys/arch/rp2040/include/dump.h).
 
+options         FLASH_ROOT_FTL              # Flash filesystem unit on Dhara (STORAGE.md).
 options         "NFL=2"                     # fl0 root, fl1 swap.
 options         "NMOUNT=3"                  # The flash root, one SD partition and the PSRAM /tmp.
 options         LINEAR_INODE_CACHE           # Scan 24 entries; omit hash links.

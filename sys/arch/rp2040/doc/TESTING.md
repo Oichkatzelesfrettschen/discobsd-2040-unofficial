@@ -3203,15 +3203,16 @@ zero properties and passes. `check-unicorn-kernel` first runs two filters
 Calibration follows each property. Every conditional branch of the
 function under test is inverted, and every other instruction except push,
 pop and the return replaced by NOP, one mutant kernel at a time; for the
-CRC properties the `crc32_nibble` copy each function's literal pool names
-is corrupted too. A property calibrates only when it kills a mutant in the
+CRC properties the one `crc32_nibble` table both functions' literal pools name
+is corrupted too, and an image with another count of tables is a setup
+failure. A property calibrates only when it kills a mutant in the
 failure class of its obligation: a wrong result for the differential, round
 trip, CRC and bstring properties, an access violation, fault or misaligned
 access for the memory property, and both a wrong result and an access or
 contract breach for `hsx_expand`. A kill by an instruction budget, a
 callee-saved register or an exception of another class does not count toward
 those, and the run prints each property's kills by class. Each CRC property
-must also be killed by its own table copy and not by the other.
+must also be killed by the corrupted table.
 With 300 examples per property and 150 per mutant, the PICO and
 PICOCALC_PSRAM kernels took about ten minutes each (run together on a host
 under load, GCC 14.2.1), almost all of it in calibration, and killed the

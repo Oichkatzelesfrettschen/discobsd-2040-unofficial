@@ -142,13 +142,14 @@ PIT_MUTANTS = [
     ),
     # A read after sti goes back to the oldest waiting interrupt.
     ("never back", "pc.c", "\tif ((int32_t)(t - pit_seen) < 0)\n\t\tt = pit_seen;\n", ""),
-    # A count, and counter 2's gate, stamped with the host's time.
+    # A count, a read-back status and counter 2's gate at the host's time.
     (
         "load",
         "pc.c",
         "struct pit *p = &pit[n];\n\tuint32_t now = pit_view(c);",
         "struct pit *p = &pit[n];\n\tuint32_t now = ((void)c, pit_now());",
     ),
+    ("status", "pc.c", "(pit_out(k, now) << 7", "(pit_out(k, pit_now()) << 7"),
     (
         "gate",
         "pc.c",

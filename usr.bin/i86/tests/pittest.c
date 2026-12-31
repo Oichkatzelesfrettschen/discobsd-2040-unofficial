@@ -225,6 +225,16 @@ loads(void)
 	    (0x10000u + 1000 + 2 * PERIOD - GONE) & 0xffff);
 }
 
+/* A read-back status shows OUT at that time too: low, both bytes, mode 0. */
+static void
+status(void)
+{
+	late();
+	load(2, 0, 1000);
+	out(0x43, 0xe8);
+	want("counter 2's status", pc_in(&cpu, 0x42, 0), 0x30);
+}
+
 static void
 gate(void)
 {
@@ -428,6 +438,7 @@ main(int argc, char **argv)
 	} cases[] = {
 		{ "hold", hold },
 		{ "load", loads },
+		{ "status", status },
 		{ "gate", gate },
 		{ "reload", reload },
 		{ "control", control },

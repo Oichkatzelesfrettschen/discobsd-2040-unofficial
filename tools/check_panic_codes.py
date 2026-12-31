@@ -30,8 +30,9 @@ A kernel panic that reports a broken internal invariant prints a code (K for
 sys/kern, D for sys/dev, R for sys/arch/rp2040, then two digits) instead of
 a sentence. PANICS.md lists every code with its condition, file and
 function, and lists the panics that keep their sentence. The check reads
-every panic("...") call in the kernel sources (comments removed, test
-directories skipped) and requires: each code to occur at one call site
+every panic("...") and panic_body("...") call in the kernel sources (comments
+removed, test directories skipped; panic_body() is what a kernel fault that
+is already on the panic stack calls) and requires: each code to occur at one call site
 whose file and function its row names; each row's code to occur in the
 sources; every other panic literal to be a verbatim row with that file and
 function; and the verbatim rows to match the sources one for one.
@@ -59,7 +60,7 @@ SOURCE_DIRS = (
 TABLE = "sys/arch/rp2040/doc/PANICS.md"
 CODE = re.compile(r"[KDR][0-9]{2}")
 AREA = {"K": "sys/kern/", "D": "sys/dev/", "R": "sys/arch/rp2040/"}
-CALL = re.compile(r'\bpanic\s*\(\s*"((?:[^"\\]|\\.)*)"\s*\)')
+CALL = re.compile(r'\bpanic(?:_body)?\s*\(\s*"((?:[^"\\]|\\.)*)"\s*\)')
 FUNCTION = re.compile(r"^([A-Za-z_]\w*)\s*\(", re.M)
 
 
@@ -213,6 +214,10 @@ MUTANTS = {
     "an uncoded sentence": ("a", GOOD_A.replace('panic("K01")', 'panic("widget lost")')),
     "a code without a row": ("a", GOOD_A.replace('panic("K01")', 'panic("K02")')),
     "a code at two sites": ("b", GOOD_B.replace('panic("R01");', 'panic("R01");\n\tpanic("R01");')),
+    "a code at a second site through panic_body": (
+        "b",
+        GOOD_B.replace('panic("R01");', 'panic("R01");\n\tpanic_body("R01");'),
+    ),
     "a code in another function": ("a", GOOD_A.replace("alpha(void)", "delta(void)")),
     "a stale verbatim row": ("a", GOOD_A.replace('panic("root: missing");', "")),
     "a verbatim sentence twice": (

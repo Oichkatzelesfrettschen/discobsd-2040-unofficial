@@ -463,7 +463,8 @@ in kernel bss before calling `lcdrender()` and switches back before the
 exception return; every exception that preempts the renderer stacks there.
 The render stack is painted at boot, and `boot()` prints how much of it no
 exception ever reached ("lcd0: render stack N of 2048 bytes never used")
-on halt or reboot. Terminal reports (cursor position, device attributes)
+on halt or reboot; after a panic the count includes the panic's own frames,
+which restart on this stack (see below). Terminal reports (cursor position, device attributes)
 queue during a draw, whole or not at all, in a 64-byte ring that holds
 eight of the longest report, and reach the tty input queue after the
 drawing flag is released, so `ttyinput()` never runs inside a draw.
@@ -492,6 +493,21 @@ the panel's scroll start and frees the flag, so the report draws in plain
 ASCII from a clean bus. Once `panicstr` is set, `panic()`'s own output
 draws with interrupts masked, so neither the renderer, which stops drawing
 tty output, nor nested output can interrupt or abandon the panic message.
+
+`panic()` (`rp2040/panic.c`) masks interrupts, moves the stack pointer to the
+top of the render stack, whichever stack it was raised on, and releases the USB
+console's re-entry guard and the panel drawer (`panic_release()`). A kernel
+fault releases the same guards and copies its exception frame there before
+`arm_fault()` prints the register report. The renderer's frames and those
+above it cannot resume, and the u areas stay as the crash dump finds them. A
+kernel without the panel restarts in its u-area stack, below the user frame of
+the interrupted system call; it has no dump device.
+
+A panic does not sync the file systems (`RB_NOSYNC`): a buffer or inode the
+interrupted system call holds stays held. The first panic forces a flash
+root's checkpoint (`fl_panic_checkpoint()`) when no flash operation holds the
+scratch page; an SD root keeps what had reached the card, and buffers not yet
+written are lost.
 
 Measured costs are owed to the board run. At 12.5 MHz a cell is 120 bytes
 of pixels plus an 11-byte window, about 84 us of wire time, which bounds

@@ -2707,6 +2707,12 @@ check-ucall-qemu: check-python
 
 .PHONY: check-ucall-qemu
 
+check-panic-qemu: check-python
+		${PYTHON} tests/kernel/panic_qemu.py \
+		    --gcc ${ARM_GCC_PREFIX:U${GCCPREFIX:U${BOARDLIBC_GCCPREFIX}}:Q}-gcc
+
+.PHONY: check-panic-qemu
+
 check-packed-exec-control-qemu: check-python
 		${PYTHON} tests/kernel/packed_exec_control.py \
 		    --gcc ${ARM_GCC_PREFIX:U${GCCPREFIX:U${BOARDLIBC_GCCPREFIX}}:Q}-gcc \
@@ -2751,6 +2757,7 @@ check-qemu:	check-python .WAIT symlinks
 		REQUIRE_QEMU=1 ${MAKE} -C tests/qemu_cpu_model check
 		${MAKE} check-aeabi-copy-qemu
 		${MAKE} check-ucall-qemu
+		${MAKE} check-panic-qemu
 		${MAKE} check-packed-exec-control-qemu
 		${MAKE} check-exec-dispatch-qemu
 		${MAKE} check-libc-xip-object-abi

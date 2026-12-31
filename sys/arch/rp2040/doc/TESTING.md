@@ -369,6 +369,20 @@ mutants for both entries must exit with the fixture's mismatch status. Firmware
 CI runs the gate through `check-qemu`; the fixture does not boot the kernel or
 measure physical-board timing.
 
+`check-panic-qemu` executes the panic path's own source text as Thumb-1 code
+under qemu-user: the stack switch and guard release of `rp2040/panic.c`,
+`panic_body()`, `boot()` and `fl_panic_checkpoint()`, with stubs for the
+console, the guards and the flash. Each panic is raised with 256 bytes of a
+painted render stack left. The fixture requires the message and `halted`, no
+sync, a checkpoint only for a first panic with a flash root and a free
+scratch page, the three guards released, unwritten words below the stack, an
+intact copy of an overlapping fault frame and the restart point of a kernel
+without the panel. Mutants that restore the sync, checkpoint with the scratch
+page held, drop the guard release, checkpoint on a second panic and drop the
+stack switch must each return their own status. Firmware CI owns the gate
+through `check-qemu`. qemu-user does not show PRIMASK, exception entry, the
+depth of the real console print or the panel.
+
 `check-ucall-qemu` executes the extracted RP2040 and STM32 `ucall` bodies as
 Thumb-1 code compiled by GCC and Clang at all eight optimization levels. Stub
 privilege and priority functions expose authorization, the securelevel refusal,

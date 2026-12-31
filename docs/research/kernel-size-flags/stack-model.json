@@ -45,9 +45,29 @@
   },
   {
    "name": "panic",
-   "entry": "panic",
+   "entry": "panic_body",
+   "pushed": 8,
+   "stack": "render",
+   "role": "separate",
+   "configs": [
+    "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG",
+    "PICOCALC_LEAN",
+    "PICOCALC_LEAN_DIAG"
+   ]
+  },
+  {
+   "name": "panic",
+   "entry": "panic_body",
+   "pushed": 264,
    "stack": "uarea",
-   "role": "separate"
+   "role": "separate",
+   "configs": [
+    "PICO",
+    "PICO_UART",
+    "PICO_DIAG"
+   ]
   },
   {
    "name": "clock",
@@ -1488,21 +1508,7 @@
    "overlay": "swap"
   }
  ],
- "excluded": [
-  {
-   "callee": "panic",
-   "reason": "left out of each root's own chain; the overlay named panic counts it where it is called",
-   "on_top": {
-    "depth": 2,
-    "cut": true,
-    "then_without": [
-     "rp2040_shutdown_sync"
-    ],
-    "reason": "panicstr is set on the first entry, so the second asks boot for RB_NOSYNC and the sync is not entered again; a third entry needs wakeup to find its queue broken once more while the second panic prints, and is left out"
-   },
-   "overlay": "panic"
-  }
- ],
+ "excluded": [],
  "reentry": [
   {
    "function": "ttypend",
@@ -2339,6 +2345,15 @@
     "PICOCALC_SD",
     "PICOCALC_SD_DIAG"
    ]
+  },
+  {
+   "caller": "panic_body",
+   "callee": "boot",
+   "without": [
+    "rp2040_shutdown_sync"
+   ],
+   "require": "\\bRB_NOSYNC\\b",
+   "reason": "boot() skips the sync when howto holds RB_NOSYNC"
   }
  ],
  "exempt": [
@@ -2391,17 +2406,26 @@
    "configs": [
     "PICOCALC_SD_DIAG"
    ]
+  },
+  {
+   "function": "fl_panic_checkpoint",
+   "reason": "panic_body tests its address, weak, before the direct call"
   }
  ],
  "overlays": [
   {
    "name": "swap",
    "label": "with buffers of the swap pseudo-device"
+  }
+ ],
+ "leaves": [
+  {
+   "function": "panic",
+   "reason": "masks interrupts and restarts on the panic stack (rp2040/panic.c); the root named panic counts what runs there"
   },
   {
-   "name": "panic",
-   "label": "with a panic",
-   "once": true
+   "function": "fault_restart",
+   "reason": "copies a kernel fault frame to the panic stack and runs there"
   }
  ]
 }

@@ -732,6 +732,11 @@ def run(model_path, build_dir, objdump, extra=(), tables=(), config=None):
     frames, edges, sites, places = load_graph(texts)
     image = Image(build / "unix.elf", objdump)
     check_layout(model, image)
+    for leaf in model.get("leaves", ()):
+        # It leaves this stack before it pushes or calls anything on it.
+        if leaf["function"] not in image.listing:
+            raise ModelError(f"leaves: {leaf['function']} is not linked")
+        image.listing[leaf["function"]] = {"frame": 0, "calls": set(), "flaw": None}
     extra = list(extra)
     for table in tables:
         extra += sorted(image.table_targets({"table": table}))

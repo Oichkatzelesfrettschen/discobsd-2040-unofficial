@@ -1,0 +1,382 @@
+# Copyright (c) 2026 GizmoBSD
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions are met:
+# 1. Redistributions of source code must retain the above copyright notice,
+#    this list of conditions and the following disclaimer.
+# 2. Redistributions in binary form must reproduce the above copyright notice,
+#    this list of conditions and the following disclaimer in the documentation
+#    and/or other materials provided with the distribution.
+# 3. Neither the name of the copyright holder nor the names of its contributors
+#    may be used to endorse or promote products derived from this software
+#    without specific prior written permission.
+#
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+# AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+# IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+# ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+# LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+# CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+# SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+# INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+# CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+# ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+# POSSIBILITY OF SUCH DAMAGE.
+"""Execute the rp2040 panic path as ARMv6-M code under qemu-user.
+
+The fixture compiles the sources' own text: the stack switch and guard
+release of rp2040/panic.c, panic_body() of kern/subr_prf.c, boot() of
+rp2040/machdep.c and fl_panic_checkpoint() of dev/flash.c, around stubs for
+the console, the guards and the flash. Each panic is raised with 256 bytes of
+the render stack left, and printf() takes more than that. PRIMASK, exception
+entry and the real print depth are outside what qemu-user shows.
+"""
+
+import argparse
+import subprocess
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+# -Wno-address: the fixture links the checkpoint, so panic_body()'s weak-symbol
+# test is always true here.
+FLAGS = ("-std=gnu17", "-Wall", "-Wextra", "-Werror", "-Wno-address", "-ffreestanding",
+         "-fno-builtin", "-fno-strict-aliasing", "-mcpu=cortex-m0plus", "-mthumb", "-mfloat-abi=soft", "-Os")
+
+# Exit status of the fixture, by the assertion that failed.
+REASONS = {0: "pass", 10: "panic message not printed", 11: "halted not printed",
+           12: "sync called", 13: "checkpoint count", 14: "guards not released",
+           15: "words below the stack overwritten", 16: "frame copy",
+           17: "restart point of a kernel without the panel"}
+
+SCENARIOS = ("flash root, scratch free", "scratch owned", "root not flash",
+             "second panic", "kernel fault")
+
+PREFIX = r"""
+typedef unsigned int u_int;
+typedef unsigned short dev_t;
+#define NULL ((void *)0)
+#define __unused __attribute__((unused))
+#define __dead __attribute__((noreturn))
+#define RB_HALT 0x08
+#define RB_NOSYNC 0x04
+#define RB_DUMP 0x100
+#define RB_BOOTLOADER 0x800
+#define NODEV ((dev_t)-1)
+#define major(d) ((d) >> 8)
+#define minor(d) ((d) & 0xff)
+#define flunit(d) (minor(d) >> 3)
+#define FL_UNIT_FS 0
+#define FLS_FREE 0
+#define FLS_MAP 2
+#define ROM_CODE(a, b) 0
+#define SCB_AIRCR 0
+#define AIRCR_VECTKEY 0u
+#define AIRCR_SYSRESETREQ 0u
+#define SCB_REG32(r) (*(volatile u_int *)0)
+#define arm_dsb() ((void)0)
+#define arm_isb() ((void)0)
+#define splhigh() 0
+
+struct faultframe { u_int word[8]; };
+struct buf;
+static struct { void (*d_strategy)(struct buf *); } bdevsw[2];
+static dev_t rootdev, dumpdev = NODEV;
+static int (*dump)(dev_t);
+static int waittime = -1;
+static struct { void *av_forw; } bfreelist[1] = { { (void *)1 } };
+static char *panicstr;
+static int flscratch_owner;
+
+#define GUARD 128
+#define WORDS 512
+#define LOW 16                  /* The stack's lowest words, still painted. */
+#define PAINT 0x5aa55aa5u
+static struct { u_int guard[GUARD]; u_int stack[WORDS]; } area
+    __attribute__((aligned(8)));
+void *const lcd_render_sp = &area.stack[WORDS];
+
+static char console[512];
+static u_int console_len;
+static int synced, checkpoints, released_usb, released_core1, released_lcd;
+
+static __dead void
+leave(int code)
+{
+    register int r0 __asm__("r0") = code;
+    register int r7 __asm__("r7") = 1;
+
+    __asm__ volatile ("svc #0" : : "r" (r0), "r" (r7));
+    __builtin_unreachable();
+}
+
+/* The console: keeps the format strings, and runs deep like prf(). */
+static __attribute__((noinline)) void
+printf(const char *format, ...)
+{
+    volatile char depth[1200];
+    u_int i;
+
+    for (i = 0; i < sizeof(depth); i++)
+        depth[i] = 0;
+    while (*format != '\0' && console_len < sizeof(console) - 1)
+        console[console_len++] = *format++;
+}
+
+static int
+printed(const char *want)
+{
+    u_int i, j;
+
+    for (i = 0; i < console_len; i++) {
+        for (j = 0; want[j] != '\0' && console[i + j] == want[j]; j++)
+            continue;
+        if (want[j] == '\0')
+            return 1;
+    }
+    return 0;
+}
+
+static void flstrategy(struct buf *bp __unused) {}
+static void other(struct buf *bp __unused) {}
+static int fl_checkpoint(void) { checkpoints++; return 0; }
+static void rp2040_shutdown_sync(int howto __unused) { synced++; }
+void usbabandon(void) { released_usb = 1; }
+void core1_park(void) { released_core1 = 1; }
+void lcdabandon(void) { released_lcd = 1; }
+static u_int lcdcons_render_stack_free(void) { return 0; }
+static void (*rom_func_lookup(int code __unused))(u_int, u_int) { return NULL; }
+
+/* The key wait after "halted": the end of every panic, and the verdict. */
+static int
+cngetc(void)
+{
+    u_int i;
+
+    for (i = 0; i < GUARD; i++)
+        if (area.guard[i] != PAINT)
+            leave(15);
+    for (i = 0; i < LOW; i++)
+        if (area.stack[i] != PAINT)
+            leave(15);
+    if (!printed("panic: %s\n"))
+        leave(10);
+    if (!printed("halted\n"))
+        leave(11);
+    if (synced != 0)
+        leave(12);
+    if (checkpoints != (SCENARIO == 0 || SCENARIO == 4))
+        leave(13);
+    if (!released_usb || !released_core1 || !released_lcd)
+        leave(14);
+    leave(0);
+}
+
+__dead void panic(char *s);
+__dead void boot(dev_t dev, int howto);
+__dead void panic_body(char *s);
+__dead void fault_restart(struct faultframe *frame, u_int fault_lr);
+void arm_fault(struct faultframe *frame, u_int fault_lr);
+"""
+
+SUFFIX = r"""
+#define FRAME_WORD(i) (0x11110000u + (i))
+
+__dead void
+arm_fault(struct faultframe *frame, u_int fault_lr)
+{
+    u_int i;
+
+    for (i = 0; i < 8; i++)
+        if (frame->word[i] != FRAME_WORD(i))
+            leave(16);
+    if ((u_int *)frame != &area.stack[WORDS - 8] || fault_lr != 0xfffffff1u)
+        leave(16);
+    panic_release();
+    panic_body("R03");
+}
+
+/* Run fn(a, b) with the stack pointer at sp. */
+static __attribute__((naked)) void
+call_on(void *sp __unused, void (*fn)(void) __unused, u_int a __unused,
+    u_int b __unused)
+{
+    __asm__ volatile (
+        ".syntax unified\n"
+        "mov sp, r0\n"
+        "mov r4, r1\n"
+        "mov r0, r2\n"
+        "mov r1, r3\n"
+        "blx r4\n");
+}
+
+int
+main(void)
+{
+    u_int i;
+    u_int *frame;
+
+    for (i = 0; i < GUARD; i++)
+        area.guard[i] = PAINT;
+    for (i = 0; i < WORDS; i++)
+        area.stack[i] = PAINT;
+    bdevsw[1].d_strategy = SCENARIO == 2 ? other : flstrategy;
+    bdevsw[0].d_strategy = other;
+    rootdev = 1 << 8;
+    flscratch_owner = SCENARIO == 1 ? FLS_MAP : FLS_FREE;
+    if (SCENARIO == 3)
+        panicstr = "first";
+    if (SCENARIO == 4) {
+        /* A frame that overlaps the place its copy goes to. */
+        frame = &area.stack[WORDS - 10];
+        for (i = 0; i < 8; i++)
+            frame[i] = FRAME_WORD(i);
+        call_on(&area.stack[64], (void (*)(void))fault_restart,
+            (u_int)frame, 0xfffffff1u);
+    }
+    call_on(&area.stack[64], (void (*)(void))panic, (u_int)"boom", 0);
+    return 1;
+}
+"""
+
+# A kernel without the panel restarts below the user frame u.u_frame names.
+PICO = r"""
+typedef unsigned int u_int;
+#define __unused __attribute__((unused))
+#define __dead __attribute__((noreturn))
+struct faultframe { u_int word[8]; };
+struct frame;
+struct { struct frame *u_frame; } u;
+extern char _estack[];
+__asm__(".globl _estack\n.set _estack, 0x20002000");
+#define FRAME_SPAN 256
+void arm_fault(struct faultframe *frame, u_int fault_lr);
+void panic_body(char *s);
+"""
+
+PICO_MAIN = r"""
+void arm_fault(struct faultframe *frame __unused, u_int fault_lr __unused) {}
+void panic_body(char *s __unused) {}
+
+static int
+at(u_int frame, u_int want)
+{
+    u.u_frame = (struct frame *)frame;
+    return panic_stack_top() == want;
+}
+
+int
+main(void)
+{
+    u_int top = (u_int)_estack;
+
+    if (!at(top - 84, top - 88) || !at(top - 256, top - 256) ||
+        !at(top - 260, top) || !at(0, top) || !at(top + 8, top))
+        return 17;
+    return 0;
+}
+"""
+
+START = """\
+.syntax unified
+.thumb
+.text
+.globl _start
+.thumb_func
+_start:
+    bl main
+    movs r7, #1
+    svc #0
+"""
+
+
+def cut(source, first, after, label):
+    """The text from the anchor first up to the anchor after (None: the end)."""
+    if source.count(first) != 1:
+        raise SystemExit(f"FAIL panic-qemu: {label}: anchor {first!r}")
+    start = source.index(first)
+    if after is None:
+        return source[start:]
+    return source[start:source.index(after, start)]
+
+
+def sources():
+    def read(name):
+        return (ROOT / name).read_text(encoding="utf-8")
+
+    prf = read("sys/kern/subr_prf.c")
+    boot = cut(read("sys/arch/rp2040/rp2040/machdep.c"),
+               "void\nboot(dev_t dev __unused", "\n}\n", "boot") + "\n}\n"
+    flash = cut(read("sys/arch/rp2040/dev/flash.c"), "void\nfl_panic_checkpoint(void)",
+                "\n}\n", "checkpoint") + "\n}\n"
+    body = cut(prf, "/* dev/flash.c provides this", "#else\nvoid\npanic(", "panic_body")
+    body = body.replace("__attribute__((__weak__))", "")
+    switch = cut(read("sys/arch/rp2040/rp2040/panic.c"),
+                 "__attribute__((used)) static u_int", None, "switch")
+    return {"switch": switch, "body": body, "boot": boot, "flash": flash}
+
+
+# name, source, old, new, scenario, the status the mutant must give
+MUTANTS = (
+    ("sync restored", "body", "RB_HALT | RB_DUMP | RB_NOSYNC", "RB_HALT | RB_DUMP", 0, 12),
+    ("checkpoint with the scratch owned", "flash", " || flscratch_owner != FLS_FREE",
+     "", 1, 13),
+    ("guard release dropped", "switch", '"\tbl\tpanic_release\t\\n\\t"\n', "", 0, 14),
+    ("second panic checkpoints", "body", "first && fl_panic_checkpoint",
+     "fl_panic_checkpoint", 3, 13),
+    ("restart dropped", "switch", '"\tmov\tsp, r0\t\t\\n\\t"\n"\tpush',
+     '"\tpush', 0, 15),
+)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--gcc", required=True)
+    parser.add_argument("--qemu", default="qemu-arm")
+    args = parser.parse_args()
+    good = sources()
+    with tempfile.TemporaryDirectory(prefix="gizmobsd-panic-qemu-") as temporary:
+        directory = Path(temporary)
+        (directory / "start.S").write_text(START, encoding="utf-8")
+
+        def run(text, scenario):
+            (directory / "panic.c").write_text(text, encoding="utf-8")
+            binary = directory / "panic"
+            subprocess.run([args.gcc, *FLAGS, f"-DSCENARIO={scenario}", "-nostdlib",
+                            "-static", "-Wl,--build-id=none", "-Wl,-z,noexecstack",
+                            "-Wl,--fatal-warnings", "-Wl,-Ttext=0x20000",
+                            str(directory / "start.S"), str(directory / "panic.c"),
+                            "-lgcc", "-o", str(binary)], check=True)
+            return subprocess.run([args.qemu, "-cpu", "cortex-m0", str(binary)],
+                                  check=False, timeout=30).returncode
+
+        def panel(parts):
+            defines = ("#define PICOCALC_ENABLED\n#define UARTUSB_ENABLED\n"
+                       "#define CORE1\n")
+            # boot() is compiled without the USB console and with the key wait.
+            return (PREFIX + "#define HALTREBOOT\n#define PICOCALC_ENABLED\n" +
+                    parts["boot"] + defines + "#define PANIC_ENTRY\n" +
+                    parts["flash"] + parts["body"] + parts["switch"] + SUFFIX)
+
+        def check(label, got, want):
+            if got != want:
+                raise SystemExit(f"FAIL panic-qemu: {label}: exit {got} "
+                                 f"({REASONS.get(got, 'crash')}), expected {want} "
+                                 f"({REASONS[want]})")
+
+        for scenario, label in enumerate(SCENARIOS):
+            check(label, run(panel(good), scenario), 0)
+        check("restart point", run(PICO + good["switch"] + PICO_MAIN, 0), 0)
+        for name, part, old, new, scenario, want in MUTANTS:
+            if good[part].count(old) != 1:
+                raise SystemExit(f"FAIL panic-qemu: mutant {name}: boundary")
+            mutant = dict(good, **{part: good[part].replace(old, new, 1)})
+            check(f"mutant {name}", run(panel(mutant), scenario), want)
+            print(f"rejected: {name}: {REASONS[want]}")
+    print("PASS panic-qemu: scenarios and mutants")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

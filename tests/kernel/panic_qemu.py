@@ -55,10 +55,12 @@ REASONS = {0: "pass", 10: "panic message not printed", 11: "halted not printed",
            18: "stack misaligned at a print", 19: "interrupts not masked at panic entry",
            20: "checkpoint before the panic message",
            21: "raising SP and LR not saved for the dump",
-           22: "dump not taken once, between the message and the halt"}
+           22: "dump not taken once, between the message and the halt",
+           23: "checkpoint failure report"}
 
 SCENARIOS = ("flash root, scratch free", "scratch owned", "root not flash",
-             "second panic", "kernel fault", "flash map not ready")
+             "second panic", "kernel fault", "flash map not ready",
+             "checkpoint fails")
 # A kernel without FLASH_ROOT_FTL, its root on the card.
 SD_SCENARIOS = ((0, "SD root"), (3, "SD root, second panic"),
                 (4, "SD root, kernel fault"))
@@ -193,7 +195,7 @@ dhara_map_sync(int *map __unused, dhara_error_t *err __unused)
     if (!printed("panic: %s\n"))
         leave(20);
     checkpoints++;
-    return 0;
+    return SCENARIO == 6 ? -1 : 0;
 }
 static __unused int
 flioctl(dev_t dev, u_int cmd, caddr_t addr, int flag)
@@ -240,11 +242,13 @@ cngetc(void)
 #endif
         leave(22);
 #ifdef FLASH_ROOT_FTL
-    if (checkpoints != (SCENARIO == 0 || SCENARIO == 4))
+    if (checkpoints != (SCENARIO == 0 || SCENARIO == 4 || SCENARIO == 6))
 #else
     if (checkpoints != 0)
 #endif
         leave(13);
+    if (printed("panic: flash checkpoint failed\n") != (SCENARIO == 6))
+        leave(23);
     /* panic() was entered at area.stack[64], from the 32 bytes of call_on(). */
     if (SCENARIO != 4 && (area.stack[WORDS - 2] != (u_int)&area.stack[64] ||
         area.stack[WORDS - 1] - (u_int)call_on >= 32))
@@ -437,6 +441,10 @@ MUTANTS = (
       ("body", MESSAGE, MESSAGE + "    panic_release();\n")), 0, 14),
     ("fault release dropped",
      (("release", "panic_release();", "(void)0;"),), 4, 14),
+    ("checkpoint failure unreported",
+     (("flash", "if (flioctl(", "(void)(flioctl("),
+      ("flash", '== 0 &&\n\t    error != 0)\n\t\tprintf("panic: flash checkpoint failed\\n");',
+       "== 0 && error != 0);")), 6, 23),
     ("second panic checkpoints",
      (("body", CHECKPOINT, GUARD + "    fl_panic_checkpoint();\n#endif\n"),), 3, 13),
     ("checkpoint before the message",

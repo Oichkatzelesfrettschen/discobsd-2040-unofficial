@@ -380,7 +380,7 @@ builds them with `FLASH_ROOT_FTL` and, for an SD kernel, without it, where no
 panic may call the checkpoint. Each panic is raised with 256 bytes of a
 painted render stack left. The fixture requires the message and `halted`, no
 sync, a checkpoint only for a first panic with a flash root, a ready map and a
-free scratch page, after the message, the three guards released before the
+free scratch page, after the message, a report of a failed checkpoint, the three guards released before the
 first print, an aligned stack, interrupts masked by the first instruction of
 `panic()`, the raising SP and LR saved, unwritten words below the stack, an
 intact copy of an overlapping fault frame and the restart point of a kernel

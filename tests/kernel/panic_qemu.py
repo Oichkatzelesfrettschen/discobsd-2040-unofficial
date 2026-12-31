@@ -27,7 +27,8 @@
 The fixture compiles the sources' own text: the stack switch and guard
 release of rp2040/panic.c, panic_body() of kern/subr_prf.c, boot() of
 rp2040/machdep.c and fl_panic_checkpoint() of dev/flash.c, around stubs for
-the console, the guards and the flash. Each panic is raised with 256 bytes of
+the console, the guards, the flash and the dump. boot() is built with and
+without SD_ENABLED, which alone declares a dump routine. Each panic is raised with 256 bytes of
 the render stack left, and printf() takes more than that. PRIMASK is read from
 the built object; its effect, exception entry and the real print depth are
 outside what qemu-user shows.
@@ -52,7 +53,8 @@ REASONS = {0: "pass", 10: "panic message not printed", 11: "halted not printed",
            17: "restart point of a kernel without the panel",
            18: "stack misaligned at a print", 19: "interrupts not masked at panic entry",
            20: "checkpoint before the panic message",
-           21: "raising SP and LR not saved for the dump"}
+           21: "raising SP and LR not saved for the dump",
+           22: "dump not taken once, between the message and the halt"}
 
 SCENARIOS = ("flash root, scratch free", "scratch owned", "root not flash",
              "second panic", "kernel fault", "flash map not ready")
@@ -89,8 +91,7 @@ typedef char *caddr_t;
 struct faultframe { u_int word[8]; };
 struct buf;
 static struct { void (*d_strategy)(struct buf *); } bdevsw[2];
-static dev_t rootdev, dumpdev = NODEV;
-static int (*dump)(dev_t);
+static dev_t rootdev;
 static int waittime = -1;
 static struct { void *av_forw; } bfreelist[1] = { { (void *)1 } };
 static char *panicstr;
@@ -163,6 +164,20 @@ printed(const char *want)
     return 0;
 }
 
+static int dumps;
+#ifdef SD_ENABLED
+static int
+dumpsys(dev_t dev __unused)
+{
+    if (!printed("panic: %s\n") || printed("halted\n"))
+        leave(22);
+    dumps++;
+    return 0;
+}
+static dev_t dumpdev = 1;
+static int (*dump)(dev_t) __unused = dumpsys;
+#endif
+
 static int fl_checkpoint(void);
 static __unused void flstrategy(struct buf *bp __unused) {}
 static void other(struct buf *bp __unused) {}
@@ -215,6 +230,12 @@ cngetc(void)
         leave(11);
     if (synced != 0)
         leave(12);
+#ifdef SD_ENABLED
+    if (dumps != 1)
+#else
+    if (dumps != 0)
+#endif
+        leave(22);
 #ifdef FLASH_ROOT_FTL
     if (checkpoints != (SCENARIO == 0 || SCENARIO == 4))
 #else
@@ -390,6 +411,10 @@ RELEASE = '"\tbl\tpanic_release\t\\n\\t"\n'
 
 # name, ((source, old, new), ...), scenario, the status the mutant must give
 MUTANTS = (
+    ("dump dropped", (("boot", "(*dump)(dumpdev);", ";"),), 0, 22),
+    ("dump after the halt message",
+     (("boot", "(*dump)(dumpdev);", ";"),
+      ("boot", 'printf("halted\\n");', 'printf("halted\\n");\n    (*dump)(dumpdev);')), 0, 22),
     ("sync restored",
      (("body", "RB_HALT | RB_DUMP | RB_NOSYNC", "RB_HALT | RB_DUMP"),), 0, 12),
     ("checkpoint with the scratch owned",
@@ -446,11 +471,12 @@ def main():
             lines = listing.split("<panic>:\n", 1)[1].splitlines()
             return lines[0].split(":", 1)[1].split() == ["cpsid", "i"]
 
-        def panel(parts, ftl=True):
+        def panel(parts, ftl=True, sd=True):
             defines = ("#define PICOCALC_ENABLED\n#define UARTUSB_ENABLED\n"
                        "#define CORE1\n")
             # boot() is compiled without the USB console and with the key wait.
-            option = "#define FLASH_ROOT_FTL\n" if ftl else ""
+            option = (("#define FLASH_ROOT_FTL\n" if ftl else "") +
+                      ("#define SD_ENABLED\n" if sd else ""))
             return (option + PREFIX + "#define HALTREBOOT\n#define PICOCALC_ENABLED\n" +
                     parts["boot"] + defines + "#define PANIC_ENTRY\n" +
                     parts["ready"] + parts["flash"] + parts["body"] + parts["switch"] + SUFFIX)
@@ -463,6 +489,7 @@ def main():
 
         for scenario, label in enumerate(SCENARIOS):
             check(label, run(panel(good), scenario), 0)
+            check(f"{label}, no SD driver", run(panel(good, sd=False), scenario), 0)
         for scenario, label in SD_SCENARIOS:
             check(label, run(panel(good, ftl=False), scenario), 0)
         check("restart point", run(PICO + good["switch"] + PICO_MAIN, 0), 0)

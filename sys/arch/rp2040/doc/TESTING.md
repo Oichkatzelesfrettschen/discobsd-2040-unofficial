@@ -372,7 +372,9 @@ measure physical-board timing.
 `check-panic-qemu` executes the panic path's own source text as Thumb-1 code
 under qemu-user: the stack switch and guard release of `rp2040/panic.c`,
 `panic_body()`, `boot()`, `fl_panic_checkpoint()` and `fl_checkpoint()`,
-with stubs for the console, the guards, `flioctl()` and the Dhara map. It
+with stubs for the console, the guards, `flioctl()`, the dump and the Dhara
+map. `boot()` is built with `SD_ENABLED`, where one dump must run between
+the message and `halted`, and without it, where no dump symbol exists. It
 builds them with `FLASH_ROOT_FTL` and, for an SD kernel, without it, where no
 panic may call the checkpoint. Each panic is raised with 256 bytes of a
 painted render stack left. The fixture requires the message and `halted`, no

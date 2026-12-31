@@ -4026,7 +4026,8 @@ check-exec-clear-mutants: \
 EXEC_SCRIPT_LOCK_MUTANTS=	lookup-locked release-unrecorded finish-unlocks \
     release-error-kept caller-reset-dropped noexec-ignored nosuid-ignored \
     script-bits-kept script-bit-beside-interpreter-bit \
-    interpreter-bits-dropped-after-script-bits script-mount-binds-interpreter
+    interpreter-bits-dropped-after-script-bits script-mount-binds-interpreter \
+    lookup-nofollow
 EXEC_SCRIPT_SRC=	${TOPSRC}/sys/kern/exec_script.c
 
 exec_script_lock_functions.c: exec_script_lock_extract.py \
@@ -4076,6 +4077,7 @@ check-exec-script-lock-mutants: \
 		script-bit-beside-interpreter-bit) expected="a set-group-ID interpreter leaves the user the caller's" ;; \
 		interpreter-bits-dropped-after-script-bits) expected="a set-group-ID interpreter leaves the user the caller's" ;; \
 		script-mount-binds-interpreter) expected="the script's nosuid mount does not bind its interpreter" ;; \
+		lookup-nofollow) expected='execve looks up a user path and follows its links' ;; \
 		esac; \
 		first=$$(grep -m 1 '^FAIL ' $$output || true); \
 		if [ "$$status" -ne 1 ] || [ "$$first" != "FAIL $$expected" ]; then \

@@ -121,7 +121,12 @@ PIT_MUTANTS = [
     # A read with interrupts off jumps to the host's time; a pause while they
     # are off does; every late poll counts as a pause; the last time seen
     # stays behind when no read follows for half an hour.
-    ("interrupts off", "pc.c", "if (pit_lag > late ||", "if ((pit_lag = 0) > late ||"),
+    (
+        "interrupts off",
+        "pc.c",
+        "\t\tif (pit_lag > late ? poll :",
+        "\t\tif (!(c->fl & F_IF))\n\t\t\tpit_lag = 0;\n\t\tif (pit_lag > late ? poll :",
+    ),
     ("pause with interrupts off", "pc.c", "\t\tpit_lag += pause;\n", "\t\t(void)pause;\n"),
     (
         "interrupts off",
@@ -132,8 +137,8 @@ PIT_MUTANTS = [
     (
         "half an hour",
         "pc.c",
-        "\t\t(void)pit_guest(c, pit_now(), pause);\n",
-        "\t\tclk = pit_seen;\n\t\t(void)pit_guest(c, pit_now(), pause);\n\t\tpit_seen = clk;\n",
+        "\t\t(void)pit_guest(c, pit_now(), pause, 1);\n",
+        "\t\tclk = pit_seen;\n\t\t(void)pit_guest(c, pit_now(), pause, 1);\n\t\tpit_seen = clk;\n",
     ),
     # A count, and counter 2's gate, stamped with the host's time.
     (
@@ -153,6 +158,22 @@ PIT_MUTANTS = [
     ("reload", "pc.c", "\t\tticks_due = 0;\n\t\tirq_at = now", "\t\tirq_at = now"),
     ("control", "pc.c", "irq_armed = ticks_due = 0;", "irq_armed = 0;"),
     ("reload", "pc.c", "irq_at = now + p->count;", "irq_at = pit_now() + p->count;"),
+    # A count for counter 0 moves counter 2: the lag ends with the old
+    # period's interrupts, or shrinks to the new period's at an access; the
+    # lag outlives the last waiting interrupt.
+    (
+        "reload: clocks of counter 2 at the reload",
+        "pc.c",
+        "\t\tticks_due = 0;\n\t\tirq_at = now",
+        "\t\tticks_due = pit_lag = 0;\n\t\tirq_at = now",
+    ),
+    (
+        "faster: clocks of counter 2 at the reload",
+        "pc.c",
+        "if (pit_lag > late ? poll :",
+        "if (pit_lag > late ? poll + 1 :",
+    ),
+    ("hold", "pc.c", "if (--ticks_due == 0)\n\t\t\tpit_lag = 0;", "ticks_due--;"),
     # A read raises an interrupt that waits, before a new count in the
     # handler and after it; a read leaves a long run whole.
     ("handler", "pc.c", "\tif (!ticks_due)\n\t\tpit_irq(c, now);", "\tpit_irq(c, now);"),

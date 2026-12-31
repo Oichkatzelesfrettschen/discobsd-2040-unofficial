@@ -247,13 +247,17 @@ reload(void)
 	late();
 	out(0x40, 0);
 	out(0x40, 0);
+	want("clocks of counter 2 at the reload", gone(), 2 * PERIOD);
+	want("the new count", count(0), 0);
 	want("interrupts after a reload", drain(), 1);
-	want("clocks after the reload", gone(), GONE);
+	want("clocks of counter 2 once it is taken", gone(), 2 * PERIOD);
 	/* 65536 clocks from 2386 end 61360 from here: 51425.4 us. */
 	idle(51400);
 	want("interrupts before the new period ends", drain(), 0);
 	idle(50);
 	want("interrupts at the end of the new period", drain(), 1);
+	/* 56950 us in all are 67951 clocks. */
+	want("clocks with that interrupt taken", gone(), 67951 - 0x10000);
 }
 
 /* The same for a control word, which stops the counter. */
@@ -289,7 +293,8 @@ faster(void)
 	want("the first interrupt", tick(), 1);
 	out(0x40, 2000 & 0xff);
 	out(0x40, 2000 >> 8);
-	(void)count(0);
+	want("clocks of counter 2 at the reload", gone(), 2 * PERIOD);
+	want("the new count", count(0), 2000);
 	want("a request raised in the handler", cpu.irq, 0);
 	want("interrupts at the new rate", drain(), 2);
 }

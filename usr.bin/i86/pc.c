@@ -202,6 +202,7 @@ struct pit {
 static struct pit pit[3];
 static uint32_t pit_t;		/* the clock at the last poll */
 static uint32_t pit_last;	/* the latest clock a read has seen */
+static uint32_t pit_lag;	/* clocks the guest's time is behind it */
 static uint32_t pit_step = PIT_TSTEP;
 static uint32_t irq_at;		/* counter 0's next interrupt */
 static uint8_t irq_armed, port61;
@@ -1750,13 +1751,15 @@ pit_owe(uint32_t now)
 	}
 }
 
-/* The same, and one of them raised on line 0 when it is free. */
+/* The same, and one of them raised on line 0 when it is free. With the last
+ * one raised the guest's time is the host's again. */
 static void
 pit_irq(struct i86 *c, uint32_t now)
 {
 	pit_owe(now);
 	if (ticks_due && !(pic_irr & 1)) {
-		ticks_due--;
+		if (--ticks_due == 0)
+			pit_lag = 0;
 		pic_irr |= 1;
 		pic_update(c);
 	}
@@ -1772,13 +1775,16 @@ pit_irq(struct i86 *c, uint32_t now)
  * not had. The one already raised is taken at the next instruction. A guest
  * that cannot take one sees time go on from there with its instructions,
  * and a pause of the host only as far as the interrupts that no longer
- * wait. The guest's time never goes back, and each poll carries it along,
- * so that pit_seen stays within half the clock's range of now.
+ * wait. The lag shrinks at a poll or as an interrupt is raised, never at
+ * an access: a count written to counter 0 leaves counter 2 where it was,
+ * and a lag it finds lasts until the new period's interrupt. The guest's
+ * time never goes back, and each poll carries it along, so that pit_seen
+ * stays within half the clock's range of now.
  */
-static uint32_t pit_seen, pit_lag;
+static uint32_t pit_seen;
 
 static uint32_t
-pit_guest(struct i86 *c, uint32_t now, uint32_t pause)
+pit_guest(struct i86 *c, uint32_t now, uint32_t pause, int poll)
 {
 	uint32_t t, late;
 	unsigned held;
@@ -1789,11 +1795,10 @@ pit_guest(struct i86 *c, uint32_t now, uint32_t pause)
 		if ((int32_t)late < 0)
 			late = 0;
 		pit_lag += pause;
-		if (pit_lag > late ||
-		    ((c->fl & F_IF) && !(imask & 1) && !(pic_isr & 1)))
+		if (pit_lag > late ? poll :
+		    (c->fl & F_IF) && !(imask & 1) && !(pic_isr & 1))
 			pit_lag = late;
-	} else if (irq_armed)
-		pit_lag = 0;
+	}
 	t = now - pit_lag;
 	if ((int32_t)(t - pit_seen) < 0)
 		t = pit_seen;
@@ -1849,7 +1854,7 @@ pit_view(struct i86 *c)
 		pit_irq(c, now);
 	if (ticks_due)
 		slice_cut();
-	return (pit_guest(c, now, 0));
+	return (pit_guest(c, now, 0, 0));
 }
 
 /* A count for counter 0 ends the period it finds, at the guest's time: the
@@ -2216,7 +2221,7 @@ pc_poll(struct i86 *c)
 		if (waited || (int32_t)pause < (int32_t)pit[0].count)
 			pause = 0;
 		pit_irq(c, pit_now());
-		(void)pit_guest(c, pit_now(), pause);
+		(void)pit_guest(c, pit_now(), pause, 1);
 		kb_next();
 		ser_poll(now);
 		ser_edge();

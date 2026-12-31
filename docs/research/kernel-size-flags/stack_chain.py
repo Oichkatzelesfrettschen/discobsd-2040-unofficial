@@ -680,6 +680,29 @@ def mask_fault(source_line, path, line):
             break
     if mask is None:
         return "is not under a mask"
+    # The function's text above the mask, and the statement the mask is in.
+    first = mask
+    while first > 1 and not source_line(path, first - 1).startswith("{"):
+        first -= 1
+    above = [code_of(source_line(path, number)) for number in range(first, mask)]
+    statement, parens = "", 0
+    for text in [*above, MASK_RE.split(code_of(source_line(path, mask)))[0]]:
+        if text.lstrip().startswith("#"):
+            continue
+        for char in text:
+            parens += (char == "(") - (char == ")")
+            statement = "" if char in ";{}" and not parens else statement + char
+        statement += " "
+    depth = 0
+    for number in range(mask + 1, line + 1):
+        for char in code_of(source_line(path, number)):
+            depth += (char == "{") - (char == "}")
+            if depth < 0:
+                break
+        if depth < 0:
+            break
+    if depth < 0 or re.search(r"\b(if|else|for|while|switch)\b", statement):
+        return f"follows a mask on line {mask} that not every path takes"
     # Blocks opened under the mask: True marks a loop body.
     blocks, header, outer, end, number = [], "", None, line, mask
     while number < line or outer is not None:
@@ -714,6 +737,11 @@ def mask_fault(source_line, path, line):
             end = max(end, number)
         if raw.startswith("}") or (not raw and number > end + 400):
             break
+    entries = {match.group(1) for number in range(mask + 1, end + 1) if (
+        match := re.match(r"\s*(\w+):", code_of(source_line(path, number))))}
+    for text in above:
+        if entries.intersection(re.findall(r"\bgoto\s+(\w+)", text)):
+            return f"can be reached by a goto past the mask on line {mask}"
     for number in range(mask + 1, end + 1):
         if UNMASK_RE.search(code_of(source_line(path, number))):
             return f"is under a mask that line {number} lifts"
@@ -1370,6 +1398,11 @@ def self_test():
                   (), places)[0]
     if (one["bytes"], one["open"]) != (240, 216):
         raise ModelError(f"self-test: a caller's mask gave {one}")
+    # A goto from above the mask to a label past the unmask skips both.
+    past = {3: "{", 4: "goto done;", 5: "s = splbio();", 8: "splx(s);",
+            9: "done:", 10: "}"}
+    if masked_run(200, past)["total"] != 280:
+        raise ModelError("self-test: a goto around the masked span was refused")
     wakes = [("tail", "sleep")]
     lifts = {"sleep": {"frame": 8, "calls": set(), "flaw": None},
              "lift": {"frame": 8, "calls": set(), "flaw": None, "unmasks": True}}
@@ -1401,6 +1434,12 @@ def self_test():
             200, {**loop, 8: '__asm volatile("cpsie i");'}),
         "unmask before a jump back to the masked call": lambda: masked_run(
             200, jump),
+        "mask under a condition": lambda: masked_run(
+            200, {3: "{", 6: "\tif (unit == 0) s = splbio();"}),
+        "mask in a block closed before the call": lambda: masked_run(
+            200, {3: "{", 4: "if (unit == 0) {", 5: "\ts = splbio();", 6: "}"}),
+        "goto from above the mask into the masked span": lambda: masked_run(
+            200, {3: "{", 4: "goto in;", 5: "s = splbio();", 6: "in:"}),
         "masked callee that sleeps": lambda: masked_run(
             200, edges_in=wakes, extra=lifts),
         "masked callee with cpsie": lambda: masked_run(

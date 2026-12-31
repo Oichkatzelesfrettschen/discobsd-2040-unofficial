@@ -314,7 +314,7 @@ configuration or overlay the model does not name, and a linked function
 whose address an object file stores while no rule, root or exemption
 names it. That last check is what catches a callback registered in a file
 the model's author never read. `stack_chain.py --self-test` runs the
-analysis over synthetic graphs with hand-computed depths and requires 42
+analysis over synthetic graphs with hand-computed depths and requires 45
 malformed inputs to be refused; `bootrom_frames.py --self-test` does the
 same for the ROM walk with six. Run with the model of commit 1c087591,
 which has none of the entries added since, the tool reproduces that
@@ -369,7 +369,9 @@ deepest chain. The current model differs in three rules.
 The model holds each rule to the build: the IPL name each file passes, which
 the tool turns into a priority byte through `machine/intr.h`; the Config and
 the vector's handler for NMI; and for a masked call the source around it and
-the disassembly under it.
+the disassembly under it. The source check is lexical: it does not see a
+`switch` case that jumps past the mask, or a macro or helper that unmasks in
+the calling function under another name.
 
 The u area of main at 5f09fedfa, built with arm-none-eabi-gcc 16.2.0, in
 bytes of 2,048. "Every handler added" is the sum under the earlier rules.

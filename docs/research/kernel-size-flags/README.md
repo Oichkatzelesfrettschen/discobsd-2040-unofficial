@@ -314,7 +314,7 @@ configuration or overlay the model does not name, and a linked function
 whose address an object file stores while no rule, root or exemption
 names it. That last check is what catches a callback registered in a file
 the model's author never read. `stack_chain.py --self-test` runs the
-analysis over synthetic graphs with hand-computed depths and requires 34
+analysis over synthetic graphs with hand-computed depths and requires 42
 malformed inputs to be refused; `bootrom_frames.py --self-test` does the
 same for the ROM walk with six. Run with the model of commit 1c087591,
 which has none of the entries added since, the tool reproduces that

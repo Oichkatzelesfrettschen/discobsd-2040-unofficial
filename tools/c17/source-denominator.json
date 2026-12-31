@@ -76975,9 +76975,7 @@
           "integer": [
             "shift-expression"
           ],
-          "object_lifetime": [
-            "compound-literal"
-          ],
+          "object_lifetime": [],
           "pointer": [],
           "prototype": [],
           "variadic": []

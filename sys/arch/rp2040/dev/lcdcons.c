@@ -173,8 +173,14 @@ lcdcons_init(void)
 
 	if (lcd_ready)
 		return;
-	for (i = 0; i < LCD_RSTACK_WORDS; i++)
-		lcd_render_stack[i] = LCD_RSTACK_PAINT;
+	/*
+	 * A panic or kernel fault ahead of the first console byte already
+	 * runs on this stack (rp2040/panic.c), which must not be painted.
+	 */
+	if ((uintptr_t)&i - (uintptr_t)lcd_render_stack >=
+	    sizeof(lcd_render_stack))
+		for (i = 0; i < LCD_RSTACK_WORDS; i++)
+			lcd_render_stack[i] = LCD_RSTACK_PAINT;
 	st7365p_init();
 	lcdterm_init();
 	st7365p_display_on();

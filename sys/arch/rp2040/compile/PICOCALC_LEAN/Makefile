@@ -204,7 +204,7 @@ OBJS = exec_aout.o exec_conf.o exec_elf.o exec_script.o exec_subr.o \
 	ufs_namei.o ufs_subr.o ufs_syscalls.o ufs_syscalls2.o \
 	vfs_vnops.o vm_sched.o vm_swap.o vm_swp.o cons.o mem.o swap.o \
 	clock.o board.o conf.o fault.o machdep.o shutdown_sync.o mpu.o \
-	sig_machdep.o syscall.o sysctl.o systick.o uart.o usb.o \
+	panic.o sig_machdep.o syscall.o sysctl.o systick.o uart.o usb.o \
 	lcdcons.o lcdrender.o lcdterm.o lcdfont.o st7365p.o picokbd.o \
 	picokbd_map.o picokbd_evq.o picokbd_req.o picoaudio.o sd.o \
 	sdspi.o dump.o subr_crc32.o psram.o psram_xfer.o flash.o \
@@ -232,7 +232,8 @@ CFILES = $S/kern/exec_aout.c $S/kern/exec_conf.c $S/kern/exec_elf.c \
 	$S/arch/rp2040/rp2040/board.c $S/arch/rp2040/rp2040/conf.c \
 	$S/arch/rp2040/rp2040/fault.c $S/arch/rp2040/rp2040/machdep.c \
 	$S/arch/rp2040/rp2040/shutdown_sync.c \
-	$S/arch/rp2040/rp2040/mpu.c $S/arch/rp2040/rp2040/sig_machdep.c \
+	$S/arch/rp2040/rp2040/mpu.c $S/arch/rp2040/rp2040/panic.c \
+	$S/arch/rp2040/rp2040/sig_machdep.c \
 	$S/arch/rp2040/rp2040/syscall.c $S/arch/rp2040/rp2040/sysctl.c \
 	$S/arch/rp2040/rp2040/systick.c $S/arch/rp2040/dev/uart.c \
 	$S/arch/rp2040/dev/usb.c $S/arch/rp2040/dev/lcdcons.c \
@@ -572,6 +573,9 @@ shutdown_sync.o: $S/arch/rp2040/rp2040/shutdown_sync.c
 	${COMPILE_C}
 
 mpu.o: $S/arch/rp2040/rp2040/mpu.c
+	${COMPILE_C}
+
+panic.o: $S/arch/rp2040/rp2040/panic.c
 	${COMPILE_C}
 
 sig_machdep.o: $S/arch/rp2040/rp2040/sig_machdep.c

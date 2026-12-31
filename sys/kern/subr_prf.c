@@ -591,6 +591,23 @@ log (int level, char *fmt, ...)
  * If we are called twice, then we avoid trying to
  * sync the disks as this often leads to recursive panics.
  */
+#ifdef PANIC_ENTRY
+__dead void panic_body(char *s);
+
+/*
+ * The machine's panic() picks the stack, masks interrupts and enters here.
+ * The file systems are not synced: a buffer or inode the interrupted system
+ * call holds stays held, and the sync would wait for it without end.
+ */
+void
+panic_body(char *s)
+{
+    if (panicstr == NULL)
+        panicstr = s;
+    printf ("panic: %s\n", s);
+    boot (rootdev, RB_HALT | RB_DUMP | RB_NOSYNC);
+}
+#else
 void
 panic(char *s)
 {
@@ -604,3 +621,4 @@ panic(char *s)
     printf ("panic: %s\n", s);
     boot (rootdev, bootopt);
 }
+#endif

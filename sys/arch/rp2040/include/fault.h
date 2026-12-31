@@ -44,4 +44,13 @@
 
 #define	EXC_HARDFAULT		3	/* The only fault ARMv6-M raises. */
 
+struct faultframe;
+
+void arm_fault(struct faultframe *frame, unsigned int fault_lr);
+/* rp2040/panic.c. */
+__attribute__((noreturn)) void fault_restart(struct faultframe *frame,
+    unsigned int fault_lr);
+__attribute__((noreturn)) void panic_body(char *msg);	/* kern/subr_prf.c */
+void panic_release(void);
+
 #endif	/* !_MACHINE_FAULT_H_ */

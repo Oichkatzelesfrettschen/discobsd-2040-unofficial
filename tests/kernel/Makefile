@@ -256,7 +256,8 @@ UFS_DISK_DIAG_MUTANTS=	holder-unrecorded ufs_inode ilock_macro_tags \
 	holder-iget-hit-untagged ufs_inode iget_hit_tags \
 	holder-irele-untagged ufs_inode irele_tags \
 	holder-iget-miss-untagged ufs_inode iget_miss_tags \
-	holder-syncinodes-untagged ufs_syscalls2 syncinodes_tags
+	holder-syncinodes-untagged ufs_syscalls2 syncinodes_tags \
+	iget-error-slot-unlinked ufs_inode failed_iget_kept_free_inodes
 UFS_DISK_CONF_SRC=	${TOPSRC}/sys/arch/rp2040/rp2040/conf.c
 UFS_DISK_FLASH_SRC=	${TOPSRC}/sys/arch/rp2040/dev/flash.c
 UFS_DISK_FLASH_HDR=	${TOPSRC}/sys/arch/rp2040/dev/flash.h

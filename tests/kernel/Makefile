@@ -1917,6 +1917,79 @@ check-file-status-mutants: \
 hostkern32.o: hostkern.c hostkern.h
 	${HOST_CC} ${HARNESS_CFLAGS} ${ILP32} -c -o $@ hostkern.c
 
+# The reported hang and scheduling claims: sleep(), wakeup(), swtch(),
+# sched(), the script exec, the text restore and release of swap and the audio
+# write, extracted together and run against a modeled context switch and
+# block device. Each mutant fails first at the check named here.
+HANG_CLAIMS_MUTANTS=	script-locked interpreted-ignored band-guard \
+    band-guard-moved moved-priorities restore-clears-error nice-weight \
+    release-unlocked
+HANG_CLAIMS_SRC=	${TOPSRC}/sys/kern/kern_synch.c \
+    ${TOPSRC}/sys/kern/vm_sched.c ${TOPSRC}/sys/kern/ufs_bio.c \
+    ${TOPSRC}/sys/kern/sys_inode.c ${TOPSRC}/sys/kern/exec_aout.c \
+    ${TOPSRC}/sys/kern/kern_exec.c ${TOPSRC}/sys/kern/exec_script.c \
+    ${TOPSRC}/sys/kern/exec_conf.c ${TOPSRC}/sys/kern/kern_sysctl.c \
+    ${TOPSRC}/sys/arch/rp2040/dev/picopcm.c \
+    ${TOPSRC}/sys/arch/rp2040/dev/picokbd.c
+HANG_CLAIMS_CFLAGS=	${KERN_CFLAGS} -Wno-unused-parameter \
+    -Wno-int-to-pointer-cast -Wno-pointer-to-int-cast
+HANG_CLAIMS_DEPS=	hang_claims_test.c hang_claims_types.h hostkern.h \
+    hostkern_kern.c hostkern32.o ${MACHINE_STAMP} \
+    ${TOPSRC}/sys/arch/rp2040/dev/picopcm.h
+
+hang_claims_functions.c: hang_claims_extract.py swap_ioctl_extract.py \
+    ${HANG_CLAIMS_SRC}
+	${PYTHON} hang_claims_extract.py --root ${TOPSRC} --output $@
+
+hang_claims_test32: hang_claims_functions.c ${HANG_CLAIMS_DEPS}
+	${HOST_CC} ${HANG_CLAIMS_CFLAGS} ${ILP32} -DHK_ILP32 \
+	    -DHANG_CLAIMS_FUNCTIONS='"hang_claims_functions.c"' \
+	    -o $@ hang_claims_test.c hostkern_kern.c hostkern32.o
+
+.for mutation in ${HANG_CLAIMS_MUTANTS}
+hang_claims_${mutation}.mutant.c: hang_claims_extract.py swap_ioctl_extract.py \
+    ${HANG_CLAIMS_SRC}
+	${PYTHON} hang_claims_extract.py --root ${TOPSRC} --output $@ \
+	    --mutation ${mutation}
+
+# The variable nice-weight or release-unlocked leaves unused stays declared.
+hang_claims_${mutation}.mutant.test: hang_claims_${mutation}.mutant.c \
+    ${HANG_CLAIMS_DEPS}
+	${HOST_CC} ${HANG_CLAIMS_CFLAGS} -Wno-unused-variable ${ILP32} -DHK_ILP32 \
+	    -DHANG_CLAIMS_FUNCTIONS='"hang_claims_${mutation}.mutant.c"' \
+	    -o $@ hang_claims_test.c hostkern_kern.c hostkern32.o
+.endfor
+
+check-hang-claims-mutants: \
+    ${HANG_CLAIMS_MUTANTS:@mutation@hang_claims_${mutation}.mutant.test@}
+	@set -eu; for mutation in ${HANG_CLAIMS_MUTANTS}; do \
+		output=hang_claims_$mutation.mutant.out; \
+		if ./hang_claims_$mutation.mutant.test >$output 2>&1; then \
+			status=0; else status=$?; fi; \
+		case $mutation in \
+		script-locked) expected='a self-naming script sleeps on nothing' ;; \
+		interpreted-ignored) expected='a script gets one interpreter level' ;; \
+		band-guard|band-guard-moved) expected='sched swaps a napping audio writer out' ;; \
+		moved-priorities) expected='the audio writer is dispatched before a buffer free-list waiter' ;; \
+		restore-clears-error) expected='a failed restore fails the next restore with no sleep between (current behavior)' ;; \
+		nice-weight) expected='a p_nice 16 process is not swapped in (current behavior)' ;; \
+		release-unlocked) expected='two cross execs that both hold the new image sleep on each other' ;; \
+		esac; \
+		first=$(grep -m 1 'FAIL ' $output || true); \
+		case $first in \
+		*": $expected") matched=1 ;; \
+		*) matched=0 ;; \
+		esac; \
+		if [ "$status" -eq 0 ] || [ "$matched" -ne 1 ]; then \
+			cat $output >&2; \
+			echo "FAIL hang claims $mutation mutation rejection" >&2; \
+			exit 1; \
+		fi; \
+		echo "PASS hang claims $mutation mutation rejected"; \
+	done
+
+.PHONY: check-hang-claims-mutants
+
 # prf_test.c includes ttycheckoutq() as sys/kern/tty.c defines it.
 prf_ttycheckoutq.c: ${TTY_SRC}
 	{ sed -n '/^enum .*TTMAXHIWAT/p' ${TTY_SRC}; echo int; \

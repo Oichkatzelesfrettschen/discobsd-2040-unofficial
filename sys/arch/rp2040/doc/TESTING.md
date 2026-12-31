@@ -1821,8 +1821,7 @@ a failed text read fails the next restore when proc 0 does not sleep between;
 two cross execs that hold their new images sleep on each other, a schedule that
 needs a sleep before `exec_text_release()`. A repair of one of these changes its
 case. `check-hang-claims-mutants` rejects eight mutants at named checks. The
-fixture establishes no latency and no audible behavior; the board stays outside
-it.
+fixture leaves latency and audible behavior to the board.
 
 The tier also extracts the exact `exec_elf_check`, `exec_estab`,
 `exec_setupstack`, `exec_text_release`, `swaptext` and `exec_finish` functions.

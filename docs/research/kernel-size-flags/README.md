@@ -282,7 +282,7 @@ report and its chains beside the plain ones.
 9c19b46f..bc2efd81). It finds each routine through the function table the
 kernel itself walks and follows every path of its disassembly with the
 bytes pushed so far. `stack/bootrom.txt` holds the result, and
-`--check` holds the model's 15 ROM site rules to it:
+`--check` holds the model's 18 ROM site rules to it:
 
 | Routine | Code | Bytes |
 |---|---|---|
@@ -320,10 +320,10 @@ same for the ROM walk with six. Run with the model of commit 1c087591,
 which has none of the entries added since, the tool reproduces that
 commit's `mi` report byte for byte.
 
-- **Configurations.** The model lists the six configurations. An entry
-  with its own list applies to those alone (24 site rules, three guards,
-  three roots, one exemption and the render stack), and such an entry is held to the
-  same rule as any other in the kernels it names.
+- **Configurations.** The model lists eight configurations: the six of the
+  tables above, PICOCALC_SD and PICOCALC_SD_DIAG. An entry with its own list
+  applies to those alone, and such an entry is held to the same rule as any
+  other in the kernels it names.
 - **Roots.** `PendSV_Handler` (system calls), `main`, `HardFault_Handler`
   (a user fault that posts a signal) and `SVC_Handler` are the base
   chains; `systick` at the clock level, the USB and UART handlers at the
@@ -433,9 +433,8 @@ moved off that stack, not the sync removed.
   there is counted, and #840 tracks it.
 - **PICOCALC_PSRAM.** The configuration left the tree with the split into
   PICOCALC, PICOCALC_LEAN and PICOCALC_LEAN_DIAG (6f522c3ec).
-- **PICOCALC_SD and PICOCALC_SD_DIAG.** The board-session and card-image
-  kernel and its diagnostic build have tracked compile directories outside
-  the six configurations `stack-chain.sh` builds, so this record lacks a
-  bound for them. Adding them takes their names in the script and the
-  model and site rules for their SD services (`sdrootattach`,
-  `sdswapattach`) and the SD-root and swap paths.
+- **PICOCALC_SD and PICOCALC_SD_DIAG.** The model and `stack-chain.sh` cover
+  the board-session kernel and its diagnostic build; the retained tables
+  predate that and hold no row for them. PICOCALC_SD_DIAG compiles at `-Og`,
+  which keeps small functions out of line and gives them site rules of their
+  own.

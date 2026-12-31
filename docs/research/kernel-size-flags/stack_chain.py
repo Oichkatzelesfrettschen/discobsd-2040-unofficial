@@ -309,23 +309,34 @@ class Image:
         return targets
 
 
-def address_taken(build, functions, objdump):
+def address_taken(build, functions):
     """Linked functions whose address an object file stores in a word."""
-    readelf = str(Path(objdump).with_name(Path(objdump).name.replace("objdump",
-                                                                    "readelf")))
+    from elftools.elf.elffile import ELFFile
+
     names = set()
     for path in sorted(build.glob("*.o")):
-        text = subprocess.run([readelf, "-rW", str(path)], check=True,
-                              capture_output=True, text=True).stdout
-        skip = False
-        for line in text.splitlines():
-            if line.startswith("Relocation section"):
+        with path.open("rb") as stream:
+            elf = ELFFile(stream)
+            symbols = elf.get_section_by_name(".symtab")
+            for section in elf.iter_sections():
                 # Debug and unwind sections name every function they describe.
-                skip = ".rel.debug" in line or ".rel.ARM" in line
-            fields = line.split()
-            if not skip and len(fields) >= 5 and fields[2] == "R_ARM_ABS32":
-                # A static function is named through its section's symbol.
-                names.add(fields[4].removeprefix(".text."))
+                if (section["sh_type"] != "SHT_REL" or
+                        section.name.startswith((".rel.debug", ".rel.ARM"))):
+                    continue
+                words = elf.get_section(section["sh_info"]).data()
+                for entry in section.iter_relocations():
+                    if entry["r_info_type"] != 2:   # R_ARM_ABS32
+                        continue
+                    symbol = symbols.get_symbol(entry["r_info_sym"])
+                    if symbol["st_info"]["type"] != "STT_SECTION":
+                        names.add(symbol.name)
+                        continue
+                    # A static function may be named through its section's
+                    # symbol. A switch table stores labels past the entry.
+                    start = entry["r_offset"]
+                    if int.from_bytes(words[start:start + 4], "little") <= 1:
+                        names.add(elf.get_section(symbol["st_shndx"])
+                                  .name.removeprefix(".text."))
     return names & functions
 
 
@@ -737,7 +748,7 @@ def run(model_path, build_dir, objdump, extra=(), tables=(), config=None):
         return cache[path][line - 1] if line <= len(cache[path]) else ""
 
     taken = {name: image.same_address(name)
-             for name in address_taken(build, image.code, objdump)}
+             for name in address_taken(build, image.code)}
     def chains(name=None, later=False):
         return analyze(frames, edges, sites, overlay_model(model, name, later),
                        image.functions, image.listing, image.table_targets,

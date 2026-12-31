@@ -592,19 +592,27 @@ log (int level, char *fmt, ...)
  * sync the disks as this often leads to recursive panics.
  */
 #ifdef PANIC_ENTRY
+/* dev/flash.c provides this with the flash root; absent, the call is skipped. */
+void fl_panic_checkpoint(void) __attribute__((__weak__));
 __dead void panic_body(char *s);
 
 /*
  * The machine's panic() picks the stack, masks interrupts and enters here.
  * The file systems are not synced: a buffer or inode the interrupted system
- * call holds stays held, and the sync would wait for it without end.
+ * call holds stays held, and the sync would wait for it without end. The
+ * first panic forces a flash root's checkpoint, so that completed writes
+ * survive the reset; a second one does not touch the flash again.
  */
 void
 panic_body(char *s)
 {
-    if (panicstr == NULL)
+    int first = panicstr == NULL;
+
+    if (first)
         panicstr = s;
     printf ("panic: %s\n", s);
+    if (first && fl_panic_checkpoint != NULL)
+        fl_panic_checkpoint();
     boot (rootdev, RB_HALT | RB_DUMP | RB_NOSYNC);
 }
 #else

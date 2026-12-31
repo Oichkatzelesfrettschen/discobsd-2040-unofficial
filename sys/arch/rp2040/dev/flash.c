@@ -1218,6 +1218,22 @@ fl_raw(struct buf *bp, u_int off, u_int len)
 	return 0;
 }
 
+/*
+ * The checkpoint panic() forces in place of a sync. It neither sleeps nor
+ * unmasks interrupts. A panic raised while flscratch is held interrupted a
+ * map update or a swap tail, which cannot be re-entered (R01) and whose map
+ * state is incomplete, so the root then keeps its last checkpoint.
+ */
+void
+fl_panic_checkpoint(void)
+{
+	if (bdevsw[major(rootdev)].d_strategy != flstrategy ||
+	    flunit(rootdev) != FL_UNIT_FS || flscratch_owner != FLS_FREE)
+		return;
+	if (fl_checkpoint() != 0)
+		printf("panic: flash checkpoint failed\n");
+}
+
 void
 flstrategy(struct buf *bp)
 {

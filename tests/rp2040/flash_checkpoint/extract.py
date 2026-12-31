@@ -21,7 +21,8 @@ from pathlib import Path
 
 # (label, first line of the range, first line after it); None ends at EOF.
 RANGES = (
-    ("map", "static struct dhara_map flmap;\n", "/*\n * The two reads below"),
+    ("map", "#ifdef FLASH_ROOT_FTL\nstatic struct dhara_map flmap;\n",
+     "/*\n * The two reads below"),
     ("nand", "/*\n * Dhara's driver interface.", "/*\n * Block device.\n"),
     ("disk", "#define\tNPARTITIONS\tFLASH_PARTITION_COUNT\n", "/*\n * The raw swap region"),
     ("strat", "void\nflstrategy(struct buf *bp)\n", None),

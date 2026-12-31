@@ -80,8 +80,9 @@ arch/rp2040/rp2040/sysctl.c		standard
 arch/rp2040/rp2040/systick.c		standard
 
 #
-# Root filesystem on the onboard QSPI flash. Dhara is vendored third-party
-# code under an ISC license; see arch/rp2040/dhara/LICENSE.
+# Devices and the onboard QSPI flash. Dhara, the translation layer under the
+# flash filesystem unit, is vendored third-party code under an ISC license;
+# see arch/rp2040/dhara/LICENSE. "options FLASH_ROOT_FTL" selects it.
 #
 arch/rp2040/dev/adc.c			optional dev_adc
 arch/rp2040/dev/gpio.c			optional dev_gpio
@@ -109,9 +110,9 @@ arch/rp2040/dev/psram.c			optional psram
 arch/rp2040/dev/psram_xfer.c		optional psram compile-with "${COMPILE_CYCLE_C}"
 arch/rp2040/dev/flash.c			standard
 arch/rp2040/dev/flash_swap.c		standard
-arch/rp2040/dhara/error.c		standard
-arch/rp2040/dhara/journal.c		standard
-arch/rp2040/dhara/map.c			standard
+arch/rp2040/dhara/error.c		optional flash_root_ftl
+arch/rp2040/dhara/journal.c		optional flash_root_ftl
+arch/rp2040/dhara/map.c			optional flash_root_ftl
 
 #
 # Compressed RAM tier in front of the flash swap unit, selected by

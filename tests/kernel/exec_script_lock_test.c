@@ -80,7 +80,12 @@ typedef unsigned int u_int;
 #define EXEC_SCRIPT_UNLOCKED 0x08
 #endif
 #define LOOKUP 0
-#define FOLLOW 0
+#define FOLLOW 0x40
+#define NI_USERPATH 0x80
+#define NAMEI_INIT_USER(lookup, operation, flags, name) do { \
+	(lookup)->ni_nameiop = (operation) | (flags) | NI_USERPATH; \
+	(lookup)->ni_path = (name); \
+} while (0)
 #define NAMEI_INIT_KERNEL(lookup, operation, flags, name) \
 	((lookup)->ni_path = (name))
 
@@ -100,6 +105,7 @@ struct inode {
 };
 
 struct nameidata {
+	int ni_nameiop;
 	const char *ni_path;
 	struct {
 		char d_name[32];
@@ -135,6 +141,7 @@ static struct user u;
 static struct inode script, interpreter;
 static struct fs script_fs, interpreter_fs;
 static int nested_uid;
+static int lookup_nameiop;
 static int nested_gid;
 static int failures;
 static int checks;
@@ -230,6 +237,7 @@ namei(struct nameidata *lookup)
 	const char *name;
 
 	lookups++;
+	lookup_nameiop = lookup->ni_nameiop;
 	if (strcmp(lookup->ni_path, "/bin/self") == 0)
 		found = &script;
 	else if (strcmp(lookup->ni_path, "/bin/sh") == 0 ||
@@ -631,9 +639,25 @@ check_script_credentials(void)
 	exec_finish(&parameters, &script);
 }
 
+/* execve()'s own lookup: it follows links and reads a user path. */
+static void
+check_execve_lookup(void)
+{
+	struct exec_params parameters;
+	static char path[] = "/bin/sh";
+	struct inode *found;
+
+	reset_fixture(&parameters, "\177ELF\n");
+	found = exec_lookup(path);
+	CHECK("execve looks up a user path and follows its links",
+	    found == &interpreter && lookups == 1 &&
+	    lookup_nameiop == (LOOKUP | FOLLOW | NI_USERPATH));
+}
+
 int
 main(void)
 {
+	check_execve_lookup();
 	check_script_names_itself();
 	check_ordinary_script();
 	check_foreign_lock_survives();

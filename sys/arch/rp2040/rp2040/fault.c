@@ -193,6 +193,62 @@ fault_frame_out(const struct userframe *uf)
 	__asm volatile ("msr psp, %0" : : "r" (out) : "memory");
 }
 
+static int infault;
+
+/*
+ * The part of arm_fault() that returns to the process: signal it, deliver the
+ * signal through userret() and write the trapframe back. u.u_frame points at
+ * the userframe here until the handler returns. The function is kept out of
+ * line so that a kernel fault, which reports and panics, carries no struct
+ * userframe.
+ */
+static __attribute__((noinline)) void
+arm_user_fault(struct faultframe *frame, time_t syst)
+{
+	int psig = SIGSEGV;
+	struct userframe uf;
+
+	infault = 0;
+	arm_intr_enable();
+
+	/*
+	 * A fault is synchronous: returning to the instruction repeats it,
+	 * so the signal must be delivered now or the process must die. A
+	 * process that has blocked or ignored SIGSEGV loses that, and one
+	 * whose stack is outside its memory, which no signal frame could be
+	 * built on, is killed outright. Without this a wild stack pointer
+	 * faulted forever and flooded the console.
+	 */
+	if ((u_int)frame < (u_int)__user_data_start ||
+	    (u_int)frame >= (u_int)USER_TOP(u.u_procp))
+		psig = SIGKILL;
+	/*
+	 * A stack that fell into the break guard (mpu.c) between two kernel
+	 * entries faults on its own exception frame: the hardware lowered
+	 * PSP but abandoned the frame writes the guard refused, so the frame
+	 * read here, its 32 bytes and the alignment word, lacks a return
+	 * state, and no handler could run on that stack.
+	 */
+	if (rp2040_break_guard_hit(mpu_guard_floor, (u_int)frame,
+	    sizeof(struct faultframe) + sizeof(u_int))) {
+		printf("fault: stack frame in break guard\n");
+		psig = SIGKILL;
+	}
+	u.u_procp->p_sigmask &= ~sigmask(psig);
+	u.u_procp->p_sigignore &= ~sigmask(psig);
+	if (u.u_signal[psig] == SIG_IGN)
+		u.u_signal[psig] = SIG_DFL;
+
+	fault_trapframe(&uf, frame);
+	u.u_frame = &uf.uf_tf;
+	psignal(u.u_procp, psig);
+	userret(uf.uf_tf.tf_pc, syst);
+	mpu_guard_update(uf.uf_tf.tf_sp);
+	fault_frame_out(&uf);
+
+	led_control(LED_KERNEL, 0);
+}
+
 /*
  * arm_fault(frame, fault_lr)
  *
@@ -200,8 +256,6 @@ fault_frame_out(const struct userframe *uf)
  * userret. The hardware records neither a fault cause nor a faulting address: see the
  * comment at the head of this file.
  */
-static int infault;
-
 #ifdef DIAG_STATS
 /*
  * Record the fault in the diag_stats ring. The record sits in this
@@ -230,8 +284,6 @@ diag_note_fault(const struct faultframe *frame, u_int fault_lr, u_int icsr)
 void
 arm_fault(struct faultframe *frame, u_int fault_lr)
 {
-	struct userframe uf;
-	int psig = SIGSEGV;
 	time_t syst;
 	u_int icsr;
 
@@ -323,43 +375,5 @@ arm_fault(struct faultframe *frame, u_int fault_lr)
 	if (fault_lr != 0xfffffffdUL)
 		panic("R03");
 
-	infault = 0;
-	arm_intr_enable();
-
-	/*
-	 * A fault is synchronous: returning to the instruction repeats it,
-	 * so the signal must be delivered now or the process must die. A
-	 * process that has blocked or ignored SIGSEGV loses that, and one
-	 * whose stack is outside its memory, which no signal frame could be
-	 * built on, is killed outright. Without this a wild stack pointer
-	 * faulted forever and flooded the console.
-	 */
-	if ((u_int)frame < (u_int)__user_data_start ||
-	    (u_int)frame >= (u_int)USER_TOP(u.u_procp))
-		psig = SIGKILL;
-	/*
-	 * A stack that fell into the break guard (mpu.c) between two kernel
-	 * entries faults on its own exception frame: the hardware lowered
-	 * PSP but abandoned the frame writes the guard refused, so the frame
-	 * read here, its 32 bytes and the alignment word, lacks a return
-	 * state, and no handler could run on that stack.
-	 */
-	if (rp2040_break_guard_hit(mpu_guard_floor, (u_int)frame,
-	    sizeof(struct faultframe) + sizeof(u_int))) {
-		printf("fault: stack frame in break guard\n");
-		psig = SIGKILL;
-	}
-	u.u_procp->p_sigmask &= ~sigmask(psig);
-	u.u_procp->p_sigignore &= ~sigmask(psig);
-	if (u.u_signal[psig] == SIG_IGN)
-		u.u_signal[psig] = SIG_DFL;
-
-	fault_trapframe(&uf, frame);
-	u.u_frame = &uf.uf_tf;
-	psignal(u.u_procp, psig);
-	userret(uf.uf_tf.tf_pc, syst);
-	mpu_guard_update(uf.uf_tf.tf_sp);
-	fault_frame_out(&uf);
-
-	led_control(LED_KERNEL, 0);
+	arm_user_fault(frame, syst);
 }

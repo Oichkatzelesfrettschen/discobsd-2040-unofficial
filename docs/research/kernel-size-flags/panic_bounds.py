@@ -27,11 +27,13 @@
 BUILD_DIR is a kernel compile directory built as stack-chain.sh builds it.
 Each line gives the bytes on the panic stack of panic(), of a kernel fault
 with its register report (arm_fault() below the 32-byte frame copy) and of
-the forced flash checkpoint without its failure message. A kernel without the
+the forced flash checkpoint without its failure message, or "none" for a
+kernel without FLASH_ROOT_FTL. A kernel without the
 panel starts up to FRAME_SPAN (256) bytes below the top of its u-area stack.
 """
 
 import json
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -39,6 +41,7 @@ from pathlib import Path
 import stack_chain as sc
 
 MODEL = Path(__file__).with_name("stack-model.json")
+FTL = re.compile(r"^options\s+FLASH_ROOT_FTL\b", re.MULTILINE)
 
 
 def chain(build, name, entry, pushed, cuts):
@@ -64,8 +67,10 @@ def main():
         report = chain(build, "report", "arm_fault", 32,
                        (("arm_fault", "psignal"), ("arm_fault", "userret")))
         panic = chain(build, "plain", "panic_body", 8, ())
-        checkpoint = chain(build, "checkpoint", "fl_panic_checkpoint", 16,
-                           (("fl_panic_checkpoint", "printf"),))
+        checkpoint = "none"
+        if FTL.search((build / "Config").read_text(encoding="utf-8")):
+            checkpoint = chain(build, "checkpoint", "fl_panic_checkpoint", 16,
+                               (("fl_panic_checkpoint", "printf"),))
         print(f"{build.name} panic={panic} fault_report={report} "
               f"checkpoint={checkpoint} of 2048")
 

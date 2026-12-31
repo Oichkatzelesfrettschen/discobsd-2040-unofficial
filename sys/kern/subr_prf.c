@@ -592,8 +592,10 @@ log (int level, char *fmt, ...)
  * sync the disks as this often leads to recursive panics.
  */
 #ifdef PANIC_ENTRY
-/* dev/flash.c, which every rp2040 kernel links. */
+#ifdef FLASH_ROOT_FTL
+/* dev/flash.c builds this with the flash filesystem unit. */
 void fl_panic_checkpoint(void);
+#endif
 __dead void panic_body(char *s);
 
 /*
@@ -601,7 +603,8 @@ __dead void panic_body(char *s);
  * The file systems are not synced: a buffer or inode the interrupted system
  * call holds stays held, and the sync would wait for it without end. The
  * first panic forces a flash root's checkpoint, so that completed writes
- * survive the reset; a second one does not touch the flash again.
+ * survive the reset; a second one does not touch the flash again. A kernel
+ * without FLASH_ROOT_FTL compiles the checkpoint out.
  */
 void
 panic_body(char *s)
@@ -611,8 +614,10 @@ panic_body(char *s)
     if (first)
         panicstr = s;
     printf ("panic: %s\n", s);
+#ifdef FLASH_ROOT_FTL
     if (first)
         fl_panic_checkpoint();
+#endif
     boot (rootdev, RB_HALT | RB_DUMP | RB_NOSYNC);
 }
 #else

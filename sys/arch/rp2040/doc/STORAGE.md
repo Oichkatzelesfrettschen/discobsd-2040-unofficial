@@ -423,7 +423,8 @@ the flash filesystem unit and no flash operation holds `flscratch`; with the
 page held, the root returns to its last checkpoint. A panic that interrupted
 a map update leaves the map incomplete. A swap tail holds the page while the
 map is complete, so skipping the checkpoint there is conservative. A second
-panic does not call it. Writes
+panic does not call it. A kernel without `FLASH_ROOT_FTL` compiles the call
+out. Writes
 still in the buffer cache are lost on every root.
 
 A checkpoint failure reaches fsync(2), synchronous writes and unmount as

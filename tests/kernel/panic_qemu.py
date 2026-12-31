@@ -56,6 +56,9 @@ REASONS = {0: "pass", 10: "panic message not printed", 11: "halted not printed",
 
 SCENARIOS = ("flash root, scratch free", "scratch owned", "root not flash",
              "second panic", "kernel fault", "flash map not ready")
+# A kernel without FLASH_ROOT_FTL, its root on the card.
+SD_SCENARIOS = ((0, "SD root"), (3, "SD root, second panic"),
+                (4, "SD root, kernel fault"))
 
 PREFIX = r"""
 typedef unsigned int u_int;
@@ -161,7 +164,7 @@ printed(const char *want)
 }
 
 static int fl_checkpoint(void);
-static void flstrategy(struct buf *bp __unused) {}
+static __unused void flstrategy(struct buf *bp __unused) {}
 static void other(struct buf *bp __unused) {}
 static int splbio(void) { return 0; }
 static void splx(int s __unused) {}
@@ -176,13 +179,17 @@ dhara_map_sync(int *map __unused, dhara_error_t *err __unused)
     checkpoints++;
     return 0;
 }
-static int
+static __unused int
 flioctl(dev_t dev __unused, u_int cmd __unused, caddr_t addr,
     int flag __unused)
 {
     *(int *)addr = fl_checkpoint();
     return 0;
 }
+#ifndef FLASH_ROOT_FTL
+/* A kernel without the FTL defines none: a call that survives is counted. */
+static __unused void fl_panic_checkpoint(void) { checkpoints++; }
+#endif
 static void rp2040_shutdown_sync(int howto __unused) { synced++; }
 void usbabandon(void) { released_usb = 1; }
 void core1_park(void) { released_core1 = 1; }
@@ -208,7 +215,11 @@ cngetc(void)
         leave(11);
     if (synced != 0)
         leave(12);
+#ifdef FLASH_ROOT_FTL
     if (checkpoints != (SCENARIO == 0 || SCENARIO == 4))
+#else
+    if (checkpoints != 0)
+#endif
         leave(13);
     /* panic() was entered at area.stack[64], from the 32 bytes of call_on(). */
     if (SCENARIO != 4 && (area.stack[WORDS - 2] != (u_int)&area.stack[64] ||
@@ -266,7 +277,11 @@ main(void)
         area.guard[i] = PAINT;
     for (i = 0; i < WORDS; i++)
         area.stack[i] = PAINT;
+#ifdef FLASH_ROOT_FTL
     bdevsw[1].d_strategy = SCENARIO == 2 ? other : flstrategy;
+#else
+    bdevsw[1].d_strategy = other;
+#endif
     bdevsw[0].d_strategy = other;
     rootdev = 1 << 8;
     flscratch_owner = SCENARIO == 1 ? FLS_MAP : FLS_FREE;
@@ -356,15 +371,18 @@ def sources():
                "void\nboot(dev_t dev __unused", "\n}\n", "boot") + "\n}\n"
     disk = read("sys/arch/rp2040/dev/flash.c")
     ready = cut(disk, "static int\nfl_checkpoint(void)\n{", "\n}\n", "map sync") + "\n}\n"
-    flash = cut(disk, "void\nfl_panic_checkpoint(void)", "\n}\n", "checkpoint") + "\n}\n"
-    body = cut(prf, "/* dev/flash.c, which every", "#else\nvoid\npanic(", "panic_body")
+    flash = cut(disk, "#ifdef FLASH_ROOT_FTL\n/*\n * The checkpoint panic() forces",
+                "\n}\n#endif\n", "checkpoint") + "\n}\n#endif\n"
+    body = cut(prf, "#ifdef PANIC_ENTRY\n", "#else\nvoid\npanic(", "panic_body")
+    body = body.removeprefix("#ifdef PANIC_ENTRY\n")
     switch = cut(read("sys/arch/rp2040/rp2040/panic.c"),
                  "__attribute__((used)) static u_int", None, "switch")
     return {"switch": switch, "body": body, "boot": boot, "ready": ready,
             "flash": flash}
 
 
-CHECKPOINT = "    if (first)\n        fl_panic_checkpoint();\n"
+GUARD = "#ifdef FLASH_ROOT_FTL\n"
+CHECKPOINT = GUARD + "    if (first)\n        fl_panic_checkpoint();\n#endif\n"
 MESSAGE = '    printf ("panic: %s\\n", s);\n'
 CPSID = '"\tcpsid\ti\t\t\\n\\t"\n'
 PUSH = '"\tpush\t{r5, r6}\t\\n\\t"\n'
@@ -383,7 +401,7 @@ MUTANTS = (
      (("switch", RELEASE, ""),
       ("body", MESSAGE, MESSAGE + "    panic_release();\n")), 0, 14),
     ("second panic checkpoints",
-     (("body", CHECKPOINT, "    fl_panic_checkpoint();\n"),), 3, 13),
+     (("body", CHECKPOINT, GUARD + "    fl_panic_checkpoint();\n#endif\n"),), 3, 13),
     ("checkpoint before the message",
      (("body", MESSAGE + CHECKPOINT, CHECKPOINT + MESSAGE),), 0, 20),
     ("restart dropped",
@@ -428,11 +446,12 @@ def main():
             lines = listing.split("<panic>:\n", 1)[1].splitlines()
             return lines[0].split(":", 1)[1].split() == ["cpsid", "i"]
 
-        def panel(parts):
+        def panel(parts, ftl=True):
             defines = ("#define PICOCALC_ENABLED\n#define UARTUSB_ENABLED\n"
                        "#define CORE1\n")
             # boot() is compiled without the USB console and with the key wait.
-            return (PREFIX + "#define HALTREBOOT\n#define PICOCALC_ENABLED\n" +
+            option = "#define FLASH_ROOT_FTL\n" if ftl else ""
+            return (option + PREFIX + "#define HALTREBOOT\n#define PICOCALC_ENABLED\n" +
                     parts["boot"] + defines + "#define PANIC_ENTRY\n" +
                     parts["ready"] + parts["flash"] + parts["body"] + parts["switch"] + SUFFIX)
 
@@ -444,7 +463,15 @@ def main():
 
         for scenario, label in enumerate(SCENARIOS):
             check(label, run(panel(good), scenario), 0)
+        for scenario, label in SD_SCENARIOS:
+            check(label, run(panel(good, ftl=False), scenario), 0)
         check("restart point", run(PICO + good["switch"] + PICO_MAIN, 0), 0)
+        unguarded = dict(good, body=good["body"].replace(
+            CHECKPOINT, "    if (first)\n        fl_panic_checkpoint();\n", 1))
+        if unguarded["body"] == good["body"]:
+            raise SystemExit("FAIL panic-qemu: mutant SD root checkpoints: boundary")
+        check("mutant SD root checkpoints", run(panel(unguarded, ftl=False), 0), 13)
+        print(f"rejected: SD root checkpoints: {REASONS[13]}")
         for name, edits, scenario, want in MUTANTS:
             mutant = dict(good)
             for part, old, new in edits:

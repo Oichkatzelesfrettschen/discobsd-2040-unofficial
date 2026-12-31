@@ -506,7 +506,8 @@ the interrupted system call; it does not have a dump device.
 A panic does not sync the file systems (`RB_NOSYNC`): a buffer or inode the
 interrupted system call holds stays held. The first panic forces a flash
 root's checkpoint (`fl_panic_checkpoint()`) when no flash operation holds the
-scratch page; an SD root keeps what had reached the card, and buffers not yet
+scratch page. A kernel without `FLASH_ROOT_FTL`, the SD kernels among them,
+compiles that call out; an SD root keeps what had reached the card, and buffers not yet
 written are lost.
 
 Measured costs are owed to the board run. At 12.5 MHz a cell is 120 bytes

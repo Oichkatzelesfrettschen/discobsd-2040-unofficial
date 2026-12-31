@@ -158,6 +158,11 @@ MUTATIONS = {
         "        error = securelevel >= 2 && (mode & FWRITE) && isdisk(dev, IFCHR) ? EPERM : 0;",
         "        error = 0;",
     ),
+    "iget-error-slot-unlinked": (
+        "ufs_inode.c",
+        "    ip->i_nlink = 1;\n",
+        "",
+    ),
     "device-reuse-state-kept": (
         "ufs_inode.c",
         "            if (ip->i_count == 0) {     /* ino on free list */\n"

@@ -521,7 +521,7 @@ and PICOCALC_LEAN_DIAG. PICOCALC_SD and PICOCALC_SD_DIAG leave it out,
 because their root is on the SD card. Under those two kernels an open of fl0
 or of one of its partitions, and so a mount, fails with `ENXIO`; an ioctl on
 the unit answers `ENXIO`, `DIOCCHECKPOINT` and `DIOCTRIM` included; and the
-boot log has no fl0 line. The raw swap unit, fl1, works as in the other
+boot log does not print an fl0 line. The raw swap unit, fl1, works as in the other
 kernels. A card running one of them therefore leaves the flash filesystem
 region as it found it. `check-config-generated-sync` requires the option of
 exactly the Configs whose root is on fl0a, and `check-kernel-flash-ftl`

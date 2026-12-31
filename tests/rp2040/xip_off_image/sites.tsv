@@ -433,7 +433,6 @@ gcc16	PICOCALC_SD	unjudged	psram_frame	ldr r6, [r6, r7]
 gcc16	PICOCALC_SD	unjudged	psram_frame	str r7, [r1, r6]
 gcc16	PICOCALC_SD	xip-control	flash_enter_xip	ldr r3, [r2]
 gcc16	PICOCALC_SD	xip-control	flash_enter_xip	str r3, [r2]
-gcc16	PICOCALC_SD	xip-on	__arm_intr_disable_veneer	bx ip
 gcc16	PICOCALC_SD	xip-on	__clock_catchup_veneer	bx ip
 gcc16	PICOCALC_SD	xip-on	__watchdog_site_veneer	bx ip
 gcc16	PICOCALC_SD	xip-ssi	flash_cmd	ldr r0, [r0]

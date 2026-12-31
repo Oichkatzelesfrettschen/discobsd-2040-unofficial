@@ -1060,7 +1060,7 @@ entry whose extent overlaps a mounted one, and every open of a mounted block nod
 a partition that only touches the mounted one opens. Every other pair of block
 devices keeps the exact comparison of device numbers. The same rule covers the
 flash root: `fl0`, the whole filesystem region, cannot be opened while `fl0a` is
-mounted. PICOCALC_SD and PICOCALC_SD_DIAG have no fl0 at all (STORAGE.md,
+mounted. PICOCALC_SD and PICOCALC_SD_DIAG do not build fl0 (STORAGE.md,
 "The flash filesystem unit"). `isdisk(dev, IFCHR)` classifies major 11 as a disk, so
 securelevel 2 refuses every write open of `rsd0`. The card is
 initialized at the first open and forgotten at the last close, which is how

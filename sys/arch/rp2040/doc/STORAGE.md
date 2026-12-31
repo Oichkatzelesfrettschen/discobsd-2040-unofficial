@@ -525,7 +525,9 @@ boot log does not print an fl0 line. The raw swap unit, fl1, works as in the oth
 kernels. A card running one of them therefore leaves the flash filesystem
 region as it found it. `check-config-generated-sync` requires the option of
 exactly the Configs whose root is on fl0a, and `check-kernel-flash-ftl`
-requires the linked kernels to agree.
+requires the linked kernels of the default build and the two SD kernels to
+agree. PICO_UART_XIP is outside that link check; the Config rule and the
+`#error` in `dev/flash.c` hold it.
 
 ## Trim at free
 

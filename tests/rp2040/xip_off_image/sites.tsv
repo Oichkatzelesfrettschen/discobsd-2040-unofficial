@@ -1,0 +1,584 @@
+gcc13	PICO	boot2-copy	flash_enter_xip	blx r3
+gcc13	PICO	flrom	flash_cmd	blx r3
+gcc13	PICO	flrom	flash_cmd	blx r3
+gcc13	PICO	flrom	flash_cmd	blx r3
+gcc13	PICO	flrom	flash_erase	blx r3
+gcc13	PICO	flrom	flash_erase	blx r3
+gcc13	PICO	flrom	flash_erase	blx r3
+gcc13	PICO	flrom	flash_erase	blx r4
+gcc13	PICO	flrom	flash_program	blx r3
+gcc13	PICO	flrom	flash_program	blx r3
+gcc13	PICO	flrom	flash_program	blx r3
+gcc13	PICO	flrom	flash_program	blx r3
+gcc13	PICO	ring-handler	cring_service.isra.0	blx r6
+gcc13	PICO	unjudged	core1_main	ldr r2, [r3]
+gcc13	PICO	unjudged	core1_op	ldr r3, [r1, #4]
+gcc13	PICO	unjudged	core1_op	ldrh r3, [r1, #2]
+gcc13	PICO	unjudged	core1_op	ldrh r3, [r1]
+gcc13	PICO	unjudged	cring_put	ldm r1!, {r5, r6}
+gcc13	PICO	unjudged	cring_put	stm r3!, {r5, r6}
+gcc13	PICO	unjudged	flash_cmd	ldrb r1, [r5]
+gcc13	PICO	unjudged	flash_cmd	strb r1, [r2]
+gcc13	PICO	xip-control	flash_enter_xip	ldr r3, [r2]
+gcc13	PICO	xip-control	flash_enter_xip	str r3, [r2]
+gcc13	PICO	xip-on	__arm_intr_disable_veneer	bx ip
+gcc13	PICO	xip-on	__clock_catchup_veneer	bx ip
+gcc13	PICO	xip-on	__watchdog_site_veneer	bx ip
+gcc13	PICO	xip-ssi	flash_cmd	ldr r0, [r0]
+gcc13	PICO	xip-ssi	flash_cmd	ldr r1, [r1]
+gcc13	PICO	xip-ssi	flash_cmd	str r1, [r3]
+gcc13	PICO	xip-ssi	flash_ssi_restore	ldr r2, [r0]
+gcc13	PICO	xip-ssi	flash_ssi_restore	str r0, [r1]
+gcc13	PICO	xip-ssi	flash_ssi_restore	str r1, [r2]
+gcc13	PICO	xip-ssi	flash_ssi_restore	str r3, [r1]
+gcc13	PICO	xip-ssi	flash_ssi_restore	str r3, [r2]
+gcc13	PICOCALC	boot2-copy	flash_enter_xip	blx r3
+gcc13	PICOCALC	flrom	flash_cmd	blx r3
+gcc13	PICOCALC	flrom	flash_cmd	blx r3
+gcc13	PICOCALC	flrom	flash_cmd	blx r3
+gcc13	PICOCALC	flrom	flash_erase	blx r3
+gcc13	PICOCALC	flrom	flash_erase	blx r3
+gcc13	PICOCALC	flrom	flash_erase	blx r3
+gcc13	PICOCALC	flrom	flash_erase	blx r4
+gcc13	PICOCALC	flrom	flash_program	blx r3
+gcc13	PICOCALC	flrom	flash_program	blx r3
+gcc13	PICOCALC	flrom	flash_program	blx r3
+gcc13	PICOCALC	flrom	flash_program	blx r3
+gcc13	PICOCALC	unjudged	flash_cmd	ldrb r1, [r5]
+gcc13	PICOCALC	unjudged	flash_cmd	strb r1, [r2]
+gcc13	PICOCALC	unjudged	psram_frame	ldr r0, [r7, r0]
+gcc13	PICOCALC	unjudged	psram_frame	ldr r2, [r6, r2]
+gcc13	PICOCALC	unjudged	psram_frame	str r7, [r5, r0]
+gcc13	PICOCALC	xip-control	flash_enter_xip	ldr r3, [r2]
+gcc13	PICOCALC	xip-control	flash_enter_xip	str r3, [r2]
+gcc13	PICOCALC	xip-on	__arm_intr_disable_veneer	bx ip
+gcc13	PICOCALC	xip-on	__clock_catchup_veneer	bx ip
+gcc13	PICOCALC	xip-on	__watchdog_site_veneer	bx ip
+gcc13	PICOCALC	xip-ssi	flash_cmd	ldr r0, [r0]
+gcc13	PICOCALC	xip-ssi	flash_cmd	ldr r1, [r1]
+gcc13	PICOCALC	xip-ssi	flash_cmd	str r1, [r3]
+gcc13	PICOCALC	xip-ssi	flash_ssi_restore	ldr r2, [r0]
+gcc13	PICOCALC	xip-ssi	flash_ssi_restore	str r0, [r1]
+gcc13	PICOCALC	xip-ssi	flash_ssi_restore	str r1, [r2]
+gcc13	PICOCALC	xip-ssi	flash_ssi_restore	str r3, [r1]
+gcc13	PICOCALC	xip-ssi	flash_ssi_restore	str r3, [r2]
+gcc13	PICOCALC_LEAN	boot2-copy	flash_enter_xip	blx r3
+gcc13	PICOCALC_LEAN	flrom	flash_cmd	blx r3
+gcc13	PICOCALC_LEAN	flrom	flash_cmd	blx r3
+gcc13	PICOCALC_LEAN	flrom	flash_cmd	blx r3
+gcc13	PICOCALC_LEAN	flrom	flash_erase	blx r3
+gcc13	PICOCALC_LEAN	flrom	flash_erase	blx r3
+gcc13	PICOCALC_LEAN	flrom	flash_erase	blx r3
+gcc13	PICOCALC_LEAN	flrom	flash_erase	blx r4
+gcc13	PICOCALC_LEAN	flrom	flash_program	blx r3
+gcc13	PICOCALC_LEAN	flrom	flash_program	blx r3
+gcc13	PICOCALC_LEAN	flrom	flash_program	blx r3
+gcc13	PICOCALC_LEAN	flrom	flash_program	blx r3
+gcc13	PICOCALC_LEAN	unjudged	flash_cmd	ldrb r1, [r5]
+gcc13	PICOCALC_LEAN	unjudged	flash_cmd	strb r1, [r2]
+gcc13	PICOCALC_LEAN	unjudged	psram_frame	ldr r0, [r7, r0]
+gcc13	PICOCALC_LEAN	unjudged	psram_frame	ldr r2, [r6, r2]
+gcc13	PICOCALC_LEAN	unjudged	psram_frame	str r7, [r5, r0]
+gcc13	PICOCALC_LEAN	xip-control	flash_enter_xip	ldr r3, [r2]
+gcc13	PICOCALC_LEAN	xip-control	flash_enter_xip	str r3, [r2]
+gcc13	PICOCALC_LEAN	xip-on	__arm_intr_disable_veneer	bx ip
+gcc13	PICOCALC_LEAN	xip-on	__clock_catchup_veneer	bx ip
+gcc13	PICOCALC_LEAN	xip-on	__watchdog_site_veneer	bx ip
+gcc13	PICOCALC_LEAN	xip-ssi	flash_cmd	ldr r0, [r0]
+gcc13	PICOCALC_LEAN	xip-ssi	flash_cmd	ldr r1, [r1]
+gcc13	PICOCALC_LEAN	xip-ssi	flash_cmd	str r1, [r3]
+gcc13	PICOCALC_LEAN	xip-ssi	flash_ssi_restore	ldr r2, [r0]
+gcc13	PICOCALC_LEAN	xip-ssi	flash_ssi_restore	str r0, [r1]
+gcc13	PICOCALC_LEAN	xip-ssi	flash_ssi_restore	str r1, [r2]
+gcc13	PICOCALC_LEAN	xip-ssi	flash_ssi_restore	str r3, [r1]
+gcc13	PICOCALC_LEAN	xip-ssi	flash_ssi_restore	str r3, [r2]
+gcc13	PICOCALC_LEAN_DIAG	boot2-copy	flash_enter_xip	blx r3
+gcc13	PICOCALC_LEAN_DIAG	flrom	flash_cmd	blx r3
+gcc13	PICOCALC_LEAN_DIAG	flrom	flash_cmd	blx r3
+gcc13	PICOCALC_LEAN_DIAG	flrom	flash_cmd	blx r3
+gcc13	PICOCALC_LEAN_DIAG	flrom	flash_erase	blx r3
+gcc13	PICOCALC_LEAN_DIAG	flrom	flash_erase	blx r3
+gcc13	PICOCALC_LEAN_DIAG	flrom	flash_erase	blx r3
+gcc13	PICOCALC_LEAN_DIAG	flrom	flash_erase	blx r4
+gcc13	PICOCALC_LEAN_DIAG	flrom	flash_program	blx r3
+gcc13	PICOCALC_LEAN_DIAG	flrom	flash_program	blx r3
+gcc13	PICOCALC_LEAN_DIAG	flrom	flash_program	blx r3
+gcc13	PICOCALC_LEAN_DIAG	flrom	flash_program	blx r3
+gcc13	PICOCALC_LEAN_DIAG	unjudged	flash_cmd	ldrb r1, [r5]
+gcc13	PICOCALC_LEAN_DIAG	unjudged	flash_cmd	strb r1, [r2]
+gcc13	PICOCALC_LEAN_DIAG	unjudged	psram_frame	ldr r0, [r7, r0]
+gcc13	PICOCALC_LEAN_DIAG	unjudged	psram_frame	ldr r2, [r6, r2]
+gcc13	PICOCALC_LEAN_DIAG	unjudged	psram_frame	str r7, [r5, r0]
+gcc13	PICOCALC_LEAN_DIAG	xip-control	flash_enter_xip	ldr r3, [r2]
+gcc13	PICOCALC_LEAN_DIAG	xip-control	flash_enter_xip	str r3, [r2]
+gcc13	PICOCALC_LEAN_DIAG	xip-on	__arm_intr_disable_veneer	bx ip
+gcc13	PICOCALC_LEAN_DIAG	xip-on	__clock_catchup_veneer	bx ip
+gcc13	PICOCALC_LEAN_DIAG	xip-on	__watchdog_site_veneer	bx ip
+gcc13	PICOCALC_LEAN_DIAG	xip-ssi	flash_cmd	ldr r0, [r0]
+gcc13	PICOCALC_LEAN_DIAG	xip-ssi	flash_cmd	ldr r1, [r1]
+gcc13	PICOCALC_LEAN_DIAG	xip-ssi	flash_cmd	str r1, [r3]
+gcc13	PICOCALC_LEAN_DIAG	xip-ssi	flash_ssi_restore	ldr r2, [r0]
+gcc13	PICOCALC_LEAN_DIAG	xip-ssi	flash_ssi_restore	str r0, [r1]
+gcc13	PICOCALC_LEAN_DIAG	xip-ssi	flash_ssi_restore	str r1, [r2]
+gcc13	PICOCALC_LEAN_DIAG	xip-ssi	flash_ssi_restore	str r3, [r1]
+gcc13	PICOCALC_LEAN_DIAG	xip-ssi	flash_ssi_restore	str r3, [r2]
+gcc13	PICOCALC_SD	boot2-copy	flash_enter_xip	blx r3
+gcc13	PICOCALC_SD	flrom	flash_cmd	blx r3
+gcc13	PICOCALC_SD	flrom	flash_cmd	blx r3
+gcc13	PICOCALC_SD	flrom	flash_cmd	blx r3
+gcc13	PICOCALC_SD	flrom	flash_erase	blx r3
+gcc13	PICOCALC_SD	flrom	flash_erase	blx r3
+gcc13	PICOCALC_SD	flrom	flash_erase	blx r3
+gcc13	PICOCALC_SD	flrom	flash_erase	blx r4
+gcc13	PICOCALC_SD	flrom	flash_program	blx r3
+gcc13	PICOCALC_SD	flrom	flash_program	blx r3
+gcc13	PICOCALC_SD	flrom	flash_program	blx r3
+gcc13	PICOCALC_SD	flrom	flash_program	blx r3
+gcc13	PICOCALC_SD	unjudged	flash_cmd	ldrb r1, [r5]
+gcc13	PICOCALC_SD	unjudged	flash_cmd	strb r1, [r2]
+gcc13	PICOCALC_SD	unjudged	psram_frame	ldr r0, [r7, r0]
+gcc13	PICOCALC_SD	unjudged	psram_frame	ldr r2, [r6, r2]
+gcc13	PICOCALC_SD	unjudged	psram_frame	str r7, [r5, r0]
+gcc13	PICOCALC_SD	xip-control	flash_enter_xip	ldr r3, [r2]
+gcc13	PICOCALC_SD	xip-control	flash_enter_xip	str r3, [r2]
+gcc13	PICOCALC_SD	xip-on	__arm_intr_disable_veneer	bx ip
+gcc13	PICOCALC_SD	xip-on	__clock_catchup_veneer	bx ip
+gcc13	PICOCALC_SD	xip-on	__watchdog_site_veneer	bx ip
+gcc13	PICOCALC_SD	xip-ssi	flash_cmd	ldr r0, [r0]
+gcc13	PICOCALC_SD	xip-ssi	flash_cmd	ldr r1, [r1]
+gcc13	PICOCALC_SD	xip-ssi	flash_cmd	str r1, [r3]
+gcc13	PICOCALC_SD	xip-ssi	flash_ssi_restore	ldr r2, [r0]
+gcc13	PICOCALC_SD	xip-ssi	flash_ssi_restore	str r0, [r1]
+gcc13	PICOCALC_SD	xip-ssi	flash_ssi_restore	str r1, [r2]
+gcc13	PICOCALC_SD	xip-ssi	flash_ssi_restore	str r3, [r1]
+gcc13	PICOCALC_SD	xip-ssi	flash_ssi_restore	str r3, [r2]
+gcc13	PICOCALC_SD_DIAG	boot2-copy	flash_enter_xip	blx r3
+gcc13	PICOCALC_SD_DIAG	flrom	flash_cmd	blx r3
+gcc13	PICOCALC_SD_DIAG	flrom	flash_cmd	blx r3
+gcc13	PICOCALC_SD_DIAG	flrom	flash_cmd	blx r3
+gcc13	PICOCALC_SD_DIAG	flrom	flash_erase	blx r3
+gcc13	PICOCALC_SD_DIAG	flrom	flash_erase	blx r3
+gcc13	PICOCALC_SD_DIAG	flrom	flash_erase	blx r3
+gcc13	PICOCALC_SD_DIAG	flrom	flash_hook_erase	blx sl
+gcc13	PICOCALC_SD_DIAG	flrom	flash_hook_erase	blx sl
+gcc13	PICOCALC_SD_DIAG	flrom	flash_hook_program	blx fp
+gcc13	PICOCALC_SD_DIAG	flrom	flash_hook_program	blx fp
+gcc13	PICOCALC_SD_DIAG	flrom	flash_hook_reset	blx r3
+gcc13	PICOCALC_SD_DIAG	flrom	flash_program	blx r3
+gcc13	PICOCALC_SD_DIAG	flrom	flash_program	blx r3
+gcc13	PICOCALC_SD_DIAG	flrom	flash_program	blx r3
+gcc13	PICOCALC_SD_DIAG	hook-fire	flash_hook_erase	blx r3
+gcc13	PICOCALC_SD_DIAG	hook-fire	flash_hook_program	blx r3
+gcc13	PICOCALC_SD_DIAG	unjudged	flash_cmd	ldrb r0, [r6]
+gcc13	PICOCALC_SD_DIAG	unjudged	flash_cmd	strb r3, [r1]
+gcc13	PICOCALC_SD_DIAG	unjudged	psram_frame	ldr r0, [r7, r0]
+gcc13	PICOCALC_SD_DIAG	unjudged	psram_frame	ldr r2, [r6, r2]
+gcc13	PICOCALC_SD_DIAG	unjudged	psram_frame	str r7, [r5, r0]
+gcc13	PICOCALC_SD_DIAG	xip-control	flash_enter_xip	ldr r3, [r2]
+gcc13	PICOCALC_SD_DIAG	xip-control	flash_enter_xip	str r3, [r2]
+gcc13	PICOCALC_SD_DIAG	xip-on	__clock_catchup_veneer	bx ip
+gcc13	PICOCALC_SD_DIAG	xip-on	__flash_wear_note_veneer	bx ip
+gcc13	PICOCALC_SD_DIAG	xip-on	__storage_note_veneer	bx ip
+gcc13	PICOCALC_SD_DIAG	xip-on	__watchdog_site_veneer	bx ip
+gcc13	PICOCALC_SD_DIAG	xip-ssi	flash_cmd	ldr r3, [r3]
+gcc13	PICOCALC_SD_DIAG	xip-ssi	flash_cmd	ldr r3, [r3]
+gcc13	PICOCALC_SD_DIAG	xip-ssi	flash_cmd	str r7, [r0]
+gcc13	PICOCALC_SD_DIAG	xip-ssi	flash_ssi_restore	ldr r3, [r3]
+gcc13	PICOCALC_SD_DIAG	xip-ssi	flash_ssi_restore	str r1, [r2]
+gcc13	PICOCALC_SD_DIAG	xip-ssi	flash_ssi_restore	str r2, [r1]
+gcc13	PICOCALC_SD_DIAG	xip-ssi	flash_ssi_restore	str r2, [r3]
+gcc13	PICOCALC_SD_DIAG	xip-ssi	flash_ssi_restore	str r2, [r3]
+gcc13	PICO_DIAG	boot2-copy	flash_enter_xip	blx r3
+gcc13	PICO_DIAG	flrom	flash_cmd	blx r3
+gcc13	PICO_DIAG	flrom	flash_cmd	blx r3
+gcc13	PICO_DIAG	flrom	flash_cmd	blx r3
+gcc13	PICO_DIAG	flrom	flash_erase	blx r3
+gcc13	PICO_DIAG	flrom	flash_erase	blx r3
+gcc13	PICO_DIAG	flrom	flash_erase	blx r3
+gcc13	PICO_DIAG	flrom	flash_erase	blx r4
+gcc13	PICO_DIAG	flrom	flash_program	blx r3
+gcc13	PICO_DIAG	flrom	flash_program	blx r3
+gcc13	PICO_DIAG	flrom	flash_program	blx r3
+gcc13	PICO_DIAG	flrom	flash_program	blx r3
+gcc13	PICO_DIAG	ring-handler	cring_service.isra.0	blx r6
+gcc13	PICO_DIAG	unjudged	core1_main	ldr r2, [r3]
+gcc13	PICO_DIAG	unjudged	core1_op	ldr r3, [r1, #4]
+gcc13	PICO_DIAG	unjudged	core1_op	ldrh r3, [r1, #2]
+gcc13	PICO_DIAG	unjudged	core1_op	ldrh r3, [r1]
+gcc13	PICO_DIAG	unjudged	cring_put	ldm r1!, {r5, r6}
+gcc13	PICO_DIAG	unjudged	cring_put	stm r3!, {r5, r6}
+gcc13	PICO_DIAG	unjudged	flash_cmd	ldrb r1, [r5]
+gcc13	PICO_DIAG	unjudged	flash_cmd	strb r1, [r2]
+gcc13	PICO_DIAG	xip-control	flash_enter_xip	ldr r3, [r2]
+gcc13	PICO_DIAG	xip-control	flash_enter_xip	str r3, [r2]
+gcc13	PICO_DIAG	xip-on	__arm_intr_disable_veneer	bx ip
+gcc13	PICO_DIAG	xip-on	__clock_catchup_veneer	bx ip
+gcc13	PICO_DIAG	xip-on	__watchdog_site_veneer	bx ip
+gcc13	PICO_DIAG	xip-ssi	flash_cmd	ldr r0, [r0]
+gcc13	PICO_DIAG	xip-ssi	flash_cmd	ldr r1, [r1]
+gcc13	PICO_DIAG	xip-ssi	flash_cmd	str r1, [r3]
+gcc13	PICO_DIAG	xip-ssi	flash_ssi_restore	ldr r2, [r0]
+gcc13	PICO_DIAG	xip-ssi	flash_ssi_restore	str r0, [r1]
+gcc13	PICO_DIAG	xip-ssi	flash_ssi_restore	str r1, [r2]
+gcc13	PICO_DIAG	xip-ssi	flash_ssi_restore	str r3, [r1]
+gcc13	PICO_DIAG	xip-ssi	flash_ssi_restore	str r3, [r2]
+gcc13	PICO_UART	boot2-copy	flash_enter_xip	blx r3
+gcc13	PICO_UART	flrom	flash_cmd	blx r3
+gcc13	PICO_UART	flrom	flash_cmd	blx r3
+gcc13	PICO_UART	flrom	flash_cmd	blx r3
+gcc13	PICO_UART	flrom	flash_erase	blx r3
+gcc13	PICO_UART	flrom	flash_erase	blx r3
+gcc13	PICO_UART	flrom	flash_erase	blx r3
+gcc13	PICO_UART	flrom	flash_erase	blx r4
+gcc13	PICO_UART	flrom	flash_program	blx r3
+gcc13	PICO_UART	flrom	flash_program	blx r3
+gcc13	PICO_UART	flrom	flash_program	blx r3
+gcc13	PICO_UART	flrom	flash_program	blx r3
+gcc13	PICO_UART	ring-handler	cring_service.isra.0	blx r6
+gcc13	PICO_UART	unjudged	core1_main	ldr r2, [r3]
+gcc13	PICO_UART	unjudged	core1_op	ldr r3, [r1, #4]
+gcc13	PICO_UART	unjudged	core1_op	ldrh r3, [r1, #2]
+gcc13	PICO_UART	unjudged	core1_op	ldrh r3, [r1]
+gcc13	PICO_UART	unjudged	cring_put	ldm r1!, {r5, r6}
+gcc13	PICO_UART	unjudged	cring_put	stm r3!, {r5, r6}
+gcc13	PICO_UART	unjudged	flash_cmd	ldrb r1, [r5]
+gcc13	PICO_UART	unjudged	flash_cmd	strb r1, [r2]
+gcc13	PICO_UART	xip-control	flash_enter_xip	ldr r3, [r2]
+gcc13	PICO_UART	xip-control	flash_enter_xip	str r3, [r2]
+gcc13	PICO_UART	xip-on	__arm_intr_disable_veneer	bx ip
+gcc13	PICO_UART	xip-on	__clock_catchup_veneer	bx ip
+gcc13	PICO_UART	xip-on	__watchdog_site_veneer	bx ip
+gcc13	PICO_UART	xip-ssi	flash_cmd	ldr r0, [r0]
+gcc13	PICO_UART	xip-ssi	flash_cmd	ldr r1, [r1]
+gcc13	PICO_UART	xip-ssi	flash_cmd	str r1, [r3]
+gcc13	PICO_UART	xip-ssi	flash_ssi_restore	ldr r2, [r0]
+gcc13	PICO_UART	xip-ssi	flash_ssi_restore	str r0, [r1]
+gcc13	PICO_UART	xip-ssi	flash_ssi_restore	str r1, [r2]
+gcc13	PICO_UART	xip-ssi	flash_ssi_restore	str r3, [r1]
+gcc13	PICO_UART	xip-ssi	flash_ssi_restore	str r3, [r2]
+gcc13	PICO_UART_XIP	boot2-copy	flash_enter_xip	blx r3
+gcc13	PICO_UART_XIP	flrom	flash_cmd	blx r3
+gcc13	PICO_UART_XIP	flrom	flash_cmd	blx r3
+gcc13	PICO_UART_XIP	flrom	flash_cmd	blx r3
+gcc13	PICO_UART_XIP	flrom	flash_erase	blx r3
+gcc13	PICO_UART_XIP	flrom	flash_erase	blx r3
+gcc13	PICO_UART_XIP	flrom	flash_erase	blx r3
+gcc13	PICO_UART_XIP	flrom	flash_erase	blx r4
+gcc13	PICO_UART_XIP	flrom	flash_program	blx r3
+gcc13	PICO_UART_XIP	flrom	flash_program	blx r3
+gcc13	PICO_UART_XIP	flrom	flash_program	blx r3
+gcc13	PICO_UART_XIP	flrom	flash_program	blx r3
+gcc13	PICO_UART_XIP	ring-handler	cring_service.isra.0	blx r6
+gcc13	PICO_UART_XIP	unjudged	core1_main	ldr r2, [r3]
+gcc13	PICO_UART_XIP	unjudged	core1_op	ldr r3, [r1, #4]
+gcc13	PICO_UART_XIP	unjudged	core1_op	ldrh r3, [r1, #2]
+gcc13	PICO_UART_XIP	unjudged	core1_op	ldrh r3, [r1]
+gcc13	PICO_UART_XIP	unjudged	cring_put	ldm r1!, {r5, r6}
+gcc13	PICO_UART_XIP	unjudged	cring_put	stm r3!, {r5, r6}
+gcc13	PICO_UART_XIP	unjudged	flash_cmd	ldrb r1, [r5]
+gcc13	PICO_UART_XIP	unjudged	flash_cmd	strb r1, [r2]
+gcc13	PICO_UART_XIP	xip-control	flash_enter_xip	ldr r3, [r2]
+gcc13	PICO_UART_XIP	xip-control	flash_enter_xip	str r3, [r2]
+gcc13	PICO_UART_XIP	xip-on	__arm_intr_disable_veneer	bx ip
+gcc13	PICO_UART_XIP	xip-on	__clock_catchup_veneer	bx ip
+gcc13	PICO_UART_XIP	xip-on	__watchdog_site_veneer	bx ip
+gcc13	PICO_UART_XIP	xip-ssi	flash_cmd	ldr r0, [r0]
+gcc13	PICO_UART_XIP	xip-ssi	flash_cmd	ldr r1, [r1]
+gcc13	PICO_UART_XIP	xip-ssi	flash_cmd	str r1, [r3]
+gcc13	PICO_UART_XIP	xip-ssi	flash_ssi_restore	ldr r2, [r0]
+gcc13	PICO_UART_XIP	xip-ssi	flash_ssi_restore	str r0, [r1]
+gcc13	PICO_UART_XIP	xip-ssi	flash_ssi_restore	str r1, [r2]
+gcc13	PICO_UART_XIP	xip-ssi	flash_ssi_restore	str r3, [r1]
+gcc13	PICO_UART_XIP	xip-ssi	flash_ssi_restore	str r3, [r2]
+gcc16	PICO	boot2-copy	flash_enter_xip	blx r3
+gcc16	PICO	flrom	flash_cmd	blx r3
+gcc16	PICO	flrom	flash_cmd	blx r3
+gcc16	PICO	flrom	flash_cmd	blx r3
+gcc16	PICO	flrom	flash_erase	blx ip
+gcc16	PICO	flrom	flash_erase	blx r3
+gcc16	PICO	flrom	flash_erase	blx r3
+gcc16	PICO	flrom	flash_erase	blx r3
+gcc16	PICO	flrom	flash_program	blx r3
+gcc16	PICO	flrom	flash_program	blx r3
+gcc16	PICO	flrom	flash_program	blx r3
+gcc16	PICO	flrom	flash_program	blx r3
+gcc16	PICO	ring-handler	cring_service.isra.0	blx r3
+gcc16	PICO	unjudged	core1_main	ldr r0, [r3]
+gcc16	PICO	unjudged	core1_op	ldr r3, [r1, #4]
+gcc16	PICO	unjudged	core1_op	ldrh r3, [r1, #2]
+gcc16	PICO	unjudged	core1_op	ldrh r3, [r1]
+gcc16	PICO	unjudged	cring_put	ldm r1!, {r5, r6}
+gcc16	PICO	unjudged	cring_put	stm r3!, {r5, r6}
+gcc16	PICO	unjudged	flash_cmd	ldrb r1, [r5]
+gcc16	PICO	unjudged	flash_cmd	strb r0, [r2]
+gcc16	PICO	xip-control	flash_enter_xip	ldr r3, [r2]
+gcc16	PICO	xip-control	flash_enter_xip	str r3, [r2]
+gcc16	PICO	xip-on	__arm_intr_disable_veneer	bx ip
+gcc16	PICO	xip-on	__clock_catchup_veneer	bx ip
+gcc16	PICO	xip-on	__watchdog_site_veneer	bx ip
+gcc16	PICO	xip-ssi	flash_cmd	ldr r0, [r0]
+gcc16	PICO	xip-ssi	flash_cmd	ldr r0, [r1]
+gcc16	PICO	xip-ssi	flash_cmd	str r1, [r3]
+gcc16	PICO	xip-ssi	flash_ssi_restore	ldr r2, [r0]
+gcc16	PICO	xip-ssi	flash_ssi_restore	str r0, [r1]
+gcc16	PICO	xip-ssi	flash_ssi_restore	str r1, [r2]
+gcc16	PICO	xip-ssi	flash_ssi_restore	str r3, [r1]
+gcc16	PICO	xip-ssi	flash_ssi_restore	str r3, [r2]
+gcc16	PICOCALC	boot2-copy	flash_enter_xip	blx r3
+gcc16	PICOCALC	flrom	flash_cmd	blx r3
+gcc16	PICOCALC	flrom	flash_cmd	blx r3
+gcc16	PICOCALC	flrom	flash_cmd	blx r3
+gcc16	PICOCALC	flrom	flash_erase	blx ip
+gcc16	PICOCALC	flrom	flash_erase	blx r3
+gcc16	PICOCALC	flrom	flash_erase	blx r3
+gcc16	PICOCALC	flrom	flash_erase	blx r3
+gcc16	PICOCALC	flrom	flash_program	blx r3
+gcc16	PICOCALC	flrom	flash_program	blx r3
+gcc16	PICOCALC	flrom	flash_program	blx r3
+gcc16	PICOCALC	flrom	flash_program	blx r3
+gcc16	PICOCALC	unjudged	flash_cmd	ldrb r1, [r5]
+gcc16	PICOCALC	unjudged	flash_cmd	strb r0, [r2]
+gcc16	PICOCALC	unjudged	psram_frame	ldr r2, [r0, r2]
+gcc16	PICOCALC	unjudged	psram_frame	ldr r6, [r6, r7]
+gcc16	PICOCALC	unjudged	psram_frame	str r7, [r1, r6]
+gcc16	PICOCALC	xip-control	flash_enter_xip	ldr r3, [r2]
+gcc16	PICOCALC	xip-control	flash_enter_xip	str r3, [r2]
+gcc16	PICOCALC	xip-on	__arm_intr_disable_veneer	bx ip
+gcc16	PICOCALC	xip-on	__clock_catchup_veneer	bx ip
+gcc16	PICOCALC	xip-on	__watchdog_site_veneer	bx ip
+gcc16	PICOCALC	xip-ssi	flash_cmd	ldr r0, [r0]
+gcc16	PICOCALC	xip-ssi	flash_cmd	ldr r0, [r1]
+gcc16	PICOCALC	xip-ssi	flash_cmd	str r1, [r3]
+gcc16	PICOCALC	xip-ssi	flash_ssi_restore	ldr r2, [r0]
+gcc16	PICOCALC	xip-ssi	flash_ssi_restore	str r0, [r1]
+gcc16	PICOCALC	xip-ssi	flash_ssi_restore	str r1, [r2]
+gcc16	PICOCALC	xip-ssi	flash_ssi_restore	str r3, [r1]
+gcc16	PICOCALC	xip-ssi	flash_ssi_restore	str r3, [r2]
+gcc16	PICOCALC_LEAN	boot2-copy	flash_enter_xip	blx r3
+gcc16	PICOCALC_LEAN	flrom	flash_cmd	blx r3
+gcc16	PICOCALC_LEAN	flrom	flash_cmd	blx r3
+gcc16	PICOCALC_LEAN	flrom	flash_cmd	blx r3
+gcc16	PICOCALC_LEAN	flrom	flash_erase	blx ip
+gcc16	PICOCALC_LEAN	flrom	flash_erase	blx r3
+gcc16	PICOCALC_LEAN	flrom	flash_erase	blx r3
+gcc16	PICOCALC_LEAN	flrom	flash_erase	blx r3
+gcc16	PICOCALC_LEAN	flrom	flash_program	blx r3
+gcc16	PICOCALC_LEAN	flrom	flash_program	blx r3
+gcc16	PICOCALC_LEAN	flrom	flash_program	blx r3
+gcc16	PICOCALC_LEAN	flrom	flash_program	blx r3
+gcc16	PICOCALC_LEAN	unjudged	flash_cmd	ldrb r1, [r5]
+gcc16	PICOCALC_LEAN	unjudged	flash_cmd	strb r0, [r2]
+gcc16	PICOCALC_LEAN	unjudged	psram_frame	ldr r2, [r0, r2]
+gcc16	PICOCALC_LEAN	unjudged	psram_frame	ldr r6, [r6, r7]
+gcc16	PICOCALC_LEAN	unjudged	psram_frame	str r7, [r1, r6]
+gcc16	PICOCALC_LEAN	xip-control	flash_enter_xip	ldr r3, [r2]
+gcc16	PICOCALC_LEAN	xip-control	flash_enter_xip	str r3, [r2]
+gcc16	PICOCALC_LEAN	xip-on	__arm_intr_disable_veneer	bx ip
+gcc16	PICOCALC_LEAN	xip-on	__clock_catchup_veneer	bx ip
+gcc16	PICOCALC_LEAN	xip-on	__watchdog_site_veneer	bx ip
+gcc16	PICOCALC_LEAN	xip-ssi	flash_cmd	ldr r0, [r0]
+gcc16	PICOCALC_LEAN	xip-ssi	flash_cmd	ldr r0, [r1]
+gcc16	PICOCALC_LEAN	xip-ssi	flash_cmd	str r1, [r3]
+gcc16	PICOCALC_LEAN	xip-ssi	flash_ssi_restore	ldr r2, [r0]
+gcc16	PICOCALC_LEAN	xip-ssi	flash_ssi_restore	str r0, [r1]
+gcc16	PICOCALC_LEAN	xip-ssi	flash_ssi_restore	str r1, [r2]
+gcc16	PICOCALC_LEAN	xip-ssi	flash_ssi_restore	str r3, [r1]
+gcc16	PICOCALC_LEAN	xip-ssi	flash_ssi_restore	str r3, [r2]
+gcc16	PICOCALC_LEAN_DIAG	boot2-copy	flash_enter_xip	blx r3
+gcc16	PICOCALC_LEAN_DIAG	flrom	flash_cmd	blx r3
+gcc16	PICOCALC_LEAN_DIAG	flrom	flash_cmd	blx r3
+gcc16	PICOCALC_LEAN_DIAG	flrom	flash_cmd	blx r3
+gcc16	PICOCALC_LEAN_DIAG	flrom	flash_erase	blx ip
+gcc16	PICOCALC_LEAN_DIAG	flrom	flash_erase	blx r3
+gcc16	PICOCALC_LEAN_DIAG	flrom	flash_erase	blx r3
+gcc16	PICOCALC_LEAN_DIAG	flrom	flash_erase	blx r3
+gcc16	PICOCALC_LEAN_DIAG	flrom	flash_program	blx r3
+gcc16	PICOCALC_LEAN_DIAG	flrom	flash_program	blx r3
+gcc16	PICOCALC_LEAN_DIAG	flrom	flash_program	blx r3
+gcc16	PICOCALC_LEAN_DIAG	flrom	flash_program	blx r3
+gcc16	PICOCALC_LEAN_DIAG	unjudged	flash_cmd	ldrb r1, [r5]
+gcc16	PICOCALC_LEAN_DIAG	unjudged	flash_cmd	strb r0, [r2]
+gcc16	PICOCALC_LEAN_DIAG	unjudged	psram_frame	ldr r2, [r0, r2]
+gcc16	PICOCALC_LEAN_DIAG	unjudged	psram_frame	ldr r6, [r6, r7]
+gcc16	PICOCALC_LEAN_DIAG	unjudged	psram_frame	str r7, [r1, r6]
+gcc16	PICOCALC_LEAN_DIAG	xip-control	flash_enter_xip	ldr r3, [r2]
+gcc16	PICOCALC_LEAN_DIAG	xip-control	flash_enter_xip	str r3, [r2]
+gcc16	PICOCALC_LEAN_DIAG	xip-on	__arm_intr_disable_veneer	bx ip
+gcc16	PICOCALC_LEAN_DIAG	xip-on	__clock_catchup_veneer	bx ip
+gcc16	PICOCALC_LEAN_DIAG	xip-on	__watchdog_site_veneer	bx ip
+gcc16	PICOCALC_LEAN_DIAG	xip-ssi	flash_cmd	ldr r0, [r0]
+gcc16	PICOCALC_LEAN_DIAG	xip-ssi	flash_cmd	ldr r0, [r1]
+gcc16	PICOCALC_LEAN_DIAG	xip-ssi	flash_cmd	str r1, [r3]
+gcc16	PICOCALC_LEAN_DIAG	xip-ssi	flash_ssi_restore	ldr r2, [r0]
+gcc16	PICOCALC_LEAN_DIAG	xip-ssi	flash_ssi_restore	str r0, [r1]
+gcc16	PICOCALC_LEAN_DIAG	xip-ssi	flash_ssi_restore	str r1, [r2]
+gcc16	PICOCALC_LEAN_DIAG	xip-ssi	flash_ssi_restore	str r3, [r1]
+gcc16	PICOCALC_LEAN_DIAG	xip-ssi	flash_ssi_restore	str r3, [r2]
+gcc16	PICOCALC_SD	boot2-copy	flash_enter_xip	blx r3
+gcc16	PICOCALC_SD	flrom	flash_cmd	blx r3
+gcc16	PICOCALC_SD	flrom	flash_cmd	blx r3
+gcc16	PICOCALC_SD	flrom	flash_cmd	blx r3
+gcc16	PICOCALC_SD	flrom	flash_erase	blx ip
+gcc16	PICOCALC_SD	flrom	flash_erase	blx r3
+gcc16	PICOCALC_SD	flrom	flash_erase	blx r3
+gcc16	PICOCALC_SD	flrom	flash_erase	blx r3
+gcc16	PICOCALC_SD	flrom	flash_program	blx r3
+gcc16	PICOCALC_SD	flrom	flash_program	blx r3
+gcc16	PICOCALC_SD	flrom	flash_program	blx r3
+gcc16	PICOCALC_SD	flrom	flash_program	blx r3
+gcc16	PICOCALC_SD	unjudged	flash_cmd	ldrb r1, [r5]
+gcc16	PICOCALC_SD	unjudged	flash_cmd	strb r0, [r2]
+gcc16	PICOCALC_SD	unjudged	psram_frame	ldr r2, [r0, r2]
+gcc16	PICOCALC_SD	unjudged	psram_frame	ldr r6, [r6, r7]
+gcc16	PICOCALC_SD	unjudged	psram_frame	str r7, [r1, r6]
+gcc16	PICOCALC_SD	xip-control	flash_enter_xip	ldr r3, [r2]
+gcc16	PICOCALC_SD	xip-control	flash_enter_xip	str r3, [r2]
+gcc16	PICOCALC_SD	xip-on	__arm_intr_disable_veneer	bx ip
+gcc16	PICOCALC_SD	xip-on	__clock_catchup_veneer	bx ip
+gcc16	PICOCALC_SD	xip-on	__watchdog_site_veneer	bx ip
+gcc16	PICOCALC_SD	xip-ssi	flash_cmd	ldr r0, [r0]
+gcc16	PICOCALC_SD	xip-ssi	flash_cmd	ldr r0, [r1]
+gcc16	PICOCALC_SD	xip-ssi	flash_cmd	str r1, [r3]
+gcc16	PICOCALC_SD	xip-ssi	flash_ssi_restore	ldr r2, [r0]
+gcc16	PICOCALC_SD	xip-ssi	flash_ssi_restore	str r0, [r1]
+gcc16	PICOCALC_SD	xip-ssi	flash_ssi_restore	str r1, [r2]
+gcc16	PICOCALC_SD	xip-ssi	flash_ssi_restore	str r3, [r1]
+gcc16	PICOCALC_SD	xip-ssi	flash_ssi_restore	str r3, [r2]
+gcc16	PICOCALC_SD_DIAG	boot2-copy	flash_enter_xip	blx r3
+gcc16	PICOCALC_SD_DIAG	flrom	flash_cmd	blx r3
+gcc16	PICOCALC_SD_DIAG	flrom	flash_cmd	blx r3
+gcc16	PICOCALC_SD_DIAG	flrom	flash_cmd	blx r3
+gcc16	PICOCALC_SD_DIAG	flrom	flash_erase	blx r3
+gcc16	PICOCALC_SD_DIAG	flrom	flash_erase	blx r3
+gcc16	PICOCALC_SD_DIAG	flrom	flash_erase	blx r3
+gcc16	PICOCALC_SD_DIAG	flrom	flash_hook_erase	blx r6
+gcc16	PICOCALC_SD_DIAG	flrom	flash_hook_erase	blx r6
+gcc16	PICOCALC_SD_DIAG	flrom	flash_hook_program	blx sb
+gcc16	PICOCALC_SD_DIAG	flrom	flash_hook_program	blx sb
+gcc16	PICOCALC_SD_DIAG	flrom	flash_hook_reset	blx r3
+gcc16	PICOCALC_SD_DIAG	flrom	flash_program	blx r3
+gcc16	PICOCALC_SD_DIAG	flrom	flash_program	blx r3
+gcc16	PICOCALC_SD_DIAG	flrom	flash_program	blx r3
+gcc16	PICOCALC_SD_DIAG	hook-fire	flash_hook_erase	blx r3
+gcc16	PICOCALC_SD_DIAG	hook-fire	flash_hook_program	blx r3
+gcc16	PICOCALC_SD_DIAG	unjudged	flash_cmd	ldrb r0, [r6]
+gcc16	PICOCALC_SD_DIAG	unjudged	flash_cmd	strb r3, [r1]
+gcc16	PICOCALC_SD_DIAG	unjudged	psram_frame	ldr r2, [r0, r2]
+gcc16	PICOCALC_SD_DIAG	unjudged	psram_frame	ldr r6, [r6, r7]
+gcc16	PICOCALC_SD_DIAG	unjudged	psram_frame	str r7, [r1, r6]
+gcc16	PICOCALC_SD_DIAG	xip-control	flash_enter_xip	ldr r3, [r2]
+gcc16	PICOCALC_SD_DIAG	xip-control	flash_enter_xip	str r3, [r2]
+gcc16	PICOCALC_SD_DIAG	xip-on	__clock_catchup_veneer	bx ip
+gcc16	PICOCALC_SD_DIAG	xip-on	__flash_wear_note_veneer	bx ip
+gcc16	PICOCALC_SD_DIAG	xip-on	__storage_note_veneer	bx ip
+gcc16	PICOCALC_SD_DIAG	xip-on	__watchdog_site_veneer	bx ip
+gcc16	PICOCALC_SD_DIAG	xip-ssi	flash_cmd	ldr r3, [r3]
+gcc16	PICOCALC_SD_DIAG	xip-ssi	flash_cmd	ldr r3, [r3]
+gcc16	PICOCALC_SD_DIAG	xip-ssi	flash_cmd	str r7, [r0]
+gcc16	PICOCALC_SD_DIAG	xip-ssi	flash_ssi_restore	ldr r3, [r3]
+gcc16	PICOCALC_SD_DIAG	xip-ssi	flash_ssi_restore	str r1, [r2]
+gcc16	PICOCALC_SD_DIAG	xip-ssi	flash_ssi_restore	str r2, [r1]
+gcc16	PICOCALC_SD_DIAG	xip-ssi	flash_ssi_restore	str r2, [r3]
+gcc16	PICOCALC_SD_DIAG	xip-ssi	flash_ssi_restore	str r2, [r3]
+gcc16	PICO_DIAG	boot2-copy	flash_enter_xip	blx r3
+gcc16	PICO_DIAG	flrom	flash_cmd	blx r3
+gcc16	PICO_DIAG	flrom	flash_cmd	blx r3
+gcc16	PICO_DIAG	flrom	flash_cmd	blx r3
+gcc16	PICO_DIAG	flrom	flash_erase	blx ip
+gcc16	PICO_DIAG	flrom	flash_erase	blx r3
+gcc16	PICO_DIAG	flrom	flash_erase	blx r3
+gcc16	PICO_DIAG	flrom	flash_erase	blx r3
+gcc16	PICO_DIAG	flrom	flash_program	blx r3
+gcc16	PICO_DIAG	flrom	flash_program	blx r3
+gcc16	PICO_DIAG	flrom	flash_program	blx r3
+gcc16	PICO_DIAG	flrom	flash_program	blx r3
+gcc16	PICO_DIAG	ring-handler	cring_service.isra.0	blx r3
+gcc16	PICO_DIAG	unjudged	core1_main	ldr r0, [r3]
+gcc16	PICO_DIAG	unjudged	core1_op	ldr r3, [r1, #4]
+gcc16	PICO_DIAG	unjudged	core1_op	ldrh r3, [r1, #2]
+gcc16	PICO_DIAG	unjudged	core1_op	ldrh r3, [r1]
+gcc16	PICO_DIAG	unjudged	cring_put	ldm r1!, {r5, r6}
+gcc16	PICO_DIAG	unjudged	cring_put	stm r3!, {r5, r6}
+gcc16	PICO_DIAG	unjudged	flash_cmd	ldrb r1, [r5]
+gcc16	PICO_DIAG	unjudged	flash_cmd	strb r0, [r2]
+gcc16	PICO_DIAG	xip-control	flash_enter_xip	ldr r3, [r2]
+gcc16	PICO_DIAG	xip-control	flash_enter_xip	str r3, [r2]
+gcc16	PICO_DIAG	xip-on	__arm_intr_disable_veneer	bx ip
+gcc16	PICO_DIAG	xip-on	__clock_catchup_veneer	bx ip
+gcc16	PICO_DIAG	xip-on	__watchdog_site_veneer	bx ip
+gcc16	PICO_DIAG	xip-ssi	flash_cmd	ldr r0, [r0]
+gcc16	PICO_DIAG	xip-ssi	flash_cmd	ldr r0, [r1]
+gcc16	PICO_DIAG	xip-ssi	flash_cmd	str r1, [r3]
+gcc16	PICO_DIAG	xip-ssi	flash_ssi_restore	ldr r2, [r0]
+gcc16	PICO_DIAG	xip-ssi	flash_ssi_restore	str r0, [r1]
+gcc16	PICO_DIAG	xip-ssi	flash_ssi_restore	str r1, [r2]
+gcc16	PICO_DIAG	xip-ssi	flash_ssi_restore	str r3, [r1]
+gcc16	PICO_DIAG	xip-ssi	flash_ssi_restore	str r3, [r2]
+gcc16	PICO_UART	boot2-copy	flash_enter_xip	blx r3
+gcc16	PICO_UART	flrom	flash_cmd	blx r3
+gcc16	PICO_UART	flrom	flash_cmd	blx r3
+gcc16	PICO_UART	flrom	flash_cmd	blx r3
+gcc16	PICO_UART	flrom	flash_erase	blx ip
+gcc16	PICO_UART	flrom	flash_erase	blx r3
+gcc16	PICO_UART	flrom	flash_erase	blx r3
+gcc16	PICO_UART	flrom	flash_erase	blx r3
+gcc16	PICO_UART	flrom	flash_program	blx r3
+gcc16	PICO_UART	flrom	flash_program	blx r3
+gcc16	PICO_UART	flrom	flash_program	blx r3
+gcc16	PICO_UART	flrom	flash_program	blx r3
+gcc16	PICO_UART	ring-handler	cring_service.isra.0	blx r3
+gcc16	PICO_UART	unjudged	core1_main	ldr r0, [r3]
+gcc16	PICO_UART	unjudged	core1_op	ldr r3, [r1, #4]
+gcc16	PICO_UART	unjudged	core1_op	ldrh r3, [r1, #2]
+gcc16	PICO_UART	unjudged	core1_op	ldrh r3, [r1]
+gcc16	PICO_UART	unjudged	cring_put	ldm r1!, {r5, r6}
+gcc16	PICO_UART	unjudged	cring_put	stm r3!, {r5, r6}
+gcc16	PICO_UART	unjudged	flash_cmd	ldrb r1, [r5]
+gcc16	PICO_UART	unjudged	flash_cmd	strb r0, [r2]
+gcc16	PICO_UART	xip-control	flash_enter_xip	ldr r3, [r2]
+gcc16	PICO_UART	xip-control	flash_enter_xip	str r3, [r2]
+gcc16	PICO_UART	xip-on	__arm_intr_disable_veneer	bx ip
+gcc16	PICO_UART	xip-on	__clock_catchup_veneer	bx ip
+gcc16	PICO_UART	xip-on	__watchdog_site_veneer	bx ip
+gcc16	PICO_UART	xip-ssi	flash_cmd	ldr r0, [r0]
+gcc16	PICO_UART	xip-ssi	flash_cmd	ldr r0, [r1]
+gcc16	PICO_UART	xip-ssi	flash_cmd	str r1, [r3]
+gcc16	PICO_UART	xip-ssi	flash_ssi_restore	ldr r2, [r0]
+gcc16	PICO_UART	xip-ssi	flash_ssi_restore	str r0, [r1]
+gcc16	PICO_UART	xip-ssi	flash_ssi_restore	str r1, [r2]
+gcc16	PICO_UART	xip-ssi	flash_ssi_restore	str r3, [r1]
+gcc16	PICO_UART	xip-ssi	flash_ssi_restore	str r3, [r2]
+gcc16	PICO_UART_XIP	boot2-copy	flash_enter_xip	blx r3
+gcc16	PICO_UART_XIP	flrom	flash_cmd	blx r3
+gcc16	PICO_UART_XIP	flrom	flash_cmd	blx r3
+gcc16	PICO_UART_XIP	flrom	flash_cmd	blx r3
+gcc16	PICO_UART_XIP	flrom	flash_erase	blx ip
+gcc16	PICO_UART_XIP	flrom	flash_erase	blx r3
+gcc16	PICO_UART_XIP	flrom	flash_erase	blx r3
+gcc16	PICO_UART_XIP	flrom	flash_erase	blx r3
+gcc16	PICO_UART_XIP	flrom	flash_program	blx r3
+gcc16	PICO_UART_XIP	flrom	flash_program	blx r3
+gcc16	PICO_UART_XIP	flrom	flash_program	blx r3
+gcc16	PICO_UART_XIP	flrom	flash_program	blx r3
+gcc16	PICO_UART_XIP	ring-handler	cring_service.isra.0	blx r3
+gcc16	PICO_UART_XIP	unjudged	core1_main	ldr r0, [r3]
+gcc16	PICO_UART_XIP	unjudged	core1_op	ldr r3, [r1, #4]
+gcc16	PICO_UART_XIP	unjudged	core1_op	ldrh r3, [r1, #2]
+gcc16	PICO_UART_XIP	unjudged	core1_op	ldrh r3, [r1]
+gcc16	PICO_UART_XIP	unjudged	cring_put	ldm r1!, {r5, r6}
+gcc16	PICO_UART_XIP	unjudged	cring_put	stm r3!, {r5, r6}
+gcc16	PICO_UART_XIP	unjudged	flash_cmd	ldrb r1, [r5]
+gcc16	PICO_UART_XIP	unjudged	flash_cmd	strb r0, [r2]
+gcc16	PICO_UART_XIP	xip-control	flash_enter_xip	ldr r3, [r2]
+gcc16	PICO_UART_XIP	xip-control	flash_enter_xip	str r3, [r2]
+gcc16	PICO_UART_XIP	xip-on	__arm_intr_disable_veneer	bx ip
+gcc16	PICO_UART_XIP	xip-on	__clock_catchup_veneer	bx ip
+gcc16	PICO_UART_XIP	xip-on	__watchdog_site_veneer	bx ip
+gcc16	PICO_UART_XIP	xip-ssi	flash_cmd	ldr r0, [r0]
+gcc16	PICO_UART_XIP	xip-ssi	flash_cmd	ldr r0, [r1]
+gcc16	PICO_UART_XIP	xip-ssi	flash_cmd	str r1, [r3]
+gcc16	PICO_UART_XIP	xip-ssi	flash_ssi_restore	ldr r2, [r0]
+gcc16	PICO_UART_XIP	xip-ssi	flash_ssi_restore	str r0, [r1]
+gcc16	PICO_UART_XIP	xip-ssi	flash_ssi_restore	str r1, [r2]
+gcc16	PICO_UART_XIP	xip-ssi	flash_ssi_restore	str r3, [r1]
+gcc16	PICO_UART_XIP	xip-ssi	flash_ssi_restore	str r3, [r2]

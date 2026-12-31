@@ -383,8 +383,8 @@ bytes of 2,048. "Every handler added" is the sum under the earlier rules.
 | PICOCALC_LEAN_DIAG | 3,224 | 2,232 | 2,152 | 3,108 | 1,060 |
 
 Every kernel is over its u area by this bound, six of them on the deepest
-chain before any interrupt. The deepest open point of a kernel with a flash
-root is `fl_setup` printing from under `flstrategy`, 80 bytes short of the
+chain before any interrupt. On the six kernels with a flash root the deepest
+open point is in `fl_setup`'s report through `printf`, 80 bytes short of the
 flash tail, so masking removes little. The render stack holds its bound:
 1,296 bytes on PICOCALC and the two Lean kernels, 1,320 on PICOCALC_SD and
 1,032 on PICOCALC_SD_DIAG.

@@ -41,10 +41,19 @@ hk_intr_enable(void)
 	return previous;
 }
 
+/*
+ * What a pending interrupt does when the level drops to zero. A gate points
+ * it at a handler to run kernel code inside the window a routine opens; it
+ * is a null pointer otherwise.
+ */
+extern void (*hk_intr_window)(void);
+
 static inline void
 hk_intr_restore(int previous)
 {
 	hk_ipl = previous;
+	if (previous == 0 && hk_intr_window != 0)
+		hk_intr_window();
 }
 
 #undef splhigh

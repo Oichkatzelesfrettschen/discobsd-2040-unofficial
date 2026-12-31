@@ -452,6 +452,54 @@ concatenate_lengths(void)
  * With the free list empty, each pass of catq() releases a source block before
  * the destination asks for one, so the move drops zero bytes.
  */
+/* One nested catq() on the pair under test, once the outer one holds bytes. */
+static int nested_armed, nested_source_start;
+
+static void
+nested_catq(void)
+{
+	if (!nested_armed || other.c_cc == 0 ||
+	    other.c_cc == nested_source_start)
+		return;
+	nested_armed = 0;
+	catq(&other, &queue);
+}
+
+/*
+ * ttyinput() runs catq() on a tty's raw and canonical queues from the
+ * interrupt as well as from a process. A second catq() that arrives while
+ * the first has bytes out of the source and not yet in the destination must
+ * not put the rest of the source ahead of them.
+ */
+static void
+concatenate_interrupted(void)
+{
+	int i, n;
+
+	setup();
+	n = 3 * (int)CBSIZE + 5;
+	HK_CHECK(fill(&queue, 3, 60) == 3);
+	HK_CHECK(fill(&other, n, 10) == n);
+	nested_source_start = n;
+	nested_armed = 1;
+	hk_intr_window = nested_catq;
+	catq(&other, &queue);
+	hk_intr_window = NULL;
+	nested_armed = 0;
+
+	HK_CHECK(queue.c_cc == 3 + n);
+	HK_CHECK(other.c_cc == 0);
+	for (i = 0; i < 3; i++)
+		HK_CHECK(getc(&queue) == ((60 + i) & 0x7f));
+	for (i = 0; i < n; i++) {
+		int interrupted_order_kept = getc(&queue) == ((10 + i) & 0x7f);
+
+		HK_CHECK(interrupted_order_kept);
+	}
+	HK_CHECK(cfreecount == POOL_BYTES);
+	check_balanced();
+}
+
 static void
 concatenate_empty_pool(void)
 {
@@ -491,6 +539,7 @@ main(void)
 	take_from_the_end();
 	concatenate();
 	concatenate_lengths();
+	concatenate_interrupted();
 	concatenate_empty_pool();
 	return hk_verdict("tty_subr");
 }

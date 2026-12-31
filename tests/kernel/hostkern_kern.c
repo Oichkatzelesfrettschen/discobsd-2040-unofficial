@@ -58,3 +58,4 @@ bzero(void *s, size_t nbytes)
  */
 int hk_ipl;
 unsigned hk_ipl_raises;
+void (*hk_intr_window)(void);

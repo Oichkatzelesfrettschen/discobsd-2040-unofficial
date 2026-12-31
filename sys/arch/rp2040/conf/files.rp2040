@@ -104,7 +104,9 @@ arch/rp2040/dev/picopcm.c		optional dev_pcm
 arch/rp2040/dev/sd.c			optional sd
 arch/rp2040/dev/sdspi.c			optional sd
 arch/rp2040/rp2040/dump.c		optional sd
-kern/subr_crc32.c			optional sd
+# The CRC and its nibble table: every kernel, since board.c sums the image
+# with the table and the packed executable loader and crash dump use both.
+kern/subr_crc32.c			standard
 arch/rp2040/dev/psram.c			optional psram
 arch/rp2040/dev/psram_xfer.c		optional psram compile-with "${COMPILE_CYCLE_C}"
 arch/rp2040/dev/flash.c			standard
@@ -129,9 +131,8 @@ arch/rp2040/rp2040/hsx_decoder.c	optional swapram
 
 #
 # Packed a.out executables, selected by "options EXEC_HSAOUT": the loader,
-# the CRC, the stream expander and the port's heatshrink decoder.
+# the stream expander and the port's heatshrink decoder.
 #
-kern/subr_crc32.c			optional exec_hsaout
 arch/rp2040/rp2040/exec_hsaout.c	optional exec_hsaout
 arch/rp2040/rp2040/hsx_stream.c		optional exec_hsaout
 arch/rp2040/rp2040/hsx_decoder.c	optional exec_hsaout

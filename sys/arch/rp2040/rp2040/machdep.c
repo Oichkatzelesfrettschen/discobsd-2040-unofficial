@@ -225,17 +225,6 @@ dumpsys(dev_t dev)
 }
 
 int (*dump)(dev_t) = dumpsys;
-#else
-static int
-nodump(dev_t dev __unused)
-{
-	printf("\ndumping to dev %o off %ld: not implemented\n",
-	    dumpdev, dumplo);
-
-	return 0;
-}
-
-int (*dump)(dev_t) = nodump;
 #endif
 
 dev_t	pipedev;
@@ -946,8 +935,10 @@ boot(dev_t dev __unused, int howto)
 	/*
 	 * panic_body() (kern/subr_prf.c) asks for RB_HALT | RB_DUMP |
 	 * RB_NOSYNC, so the dump comes before the halt test and a halted
-	 * panic leaves its dump too.
+	 * panic leaves its dump too. Only the SD card driver sets dumpdev,
+	 * so a kernel without that driver is built without a dump routine.
 	 */
+#ifdef SD_ENABLED
 	if ((howto & RB_DUMP) && dumpdev != NODEV) {
 		/*
 		 * Take a dump of memory by calling (*dump)(),
@@ -957,6 +948,7 @@ boot(dev_t dev __unused, int howto)
 		 */
 		(*dump)(dumpdev);
 	}
+#endif
 	if (!(howto & RB_HALT)) {
 		/* Restart from dev, howto. */
 

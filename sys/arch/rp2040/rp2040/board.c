@@ -27,15 +27,13 @@
  */
 
 #include <machine/board.h>
+#include <sys/exec_hsaout.h>
 
 #ifndef BOARD_DESC_HOST
 #include <sys/param.h>
 #include <sys/conf.h>
 #include <sys/systm.h>
 #endif
-
-#define CRC32_INIT	0xffffffffU
-#define CRC32_FIN(value)	((value) ^ 0xffffffffU)
 
 /*
  * PICO_UART compiles its UART0 console. Every kernel with the picocalc
@@ -86,13 +84,6 @@ const volatile struct board_desc *board_desc_test = &rp2040_board_desc;
 #else
 #define BOARD_DESCRIPTOR (&rp2040_board_desc)
 #endif
-
-static const unsigned crc32_nibble[16] = {
-	0x00000000U, 0x1db71064U, 0x3b6e20c8U, 0x26d930acU,
-	0x76dc4190U, 0x6b6b51f4U, 0x4db26158U, 0x5005713cU,
-	0xedb88320U, 0xf00f9344U, 0xd6d6a3e8U, 0xcb61b38cU,
-	0x9b64c2b0U, 0x86d3d2d4U, 0xa00ae278U, 0xbdbdf21cU,
-};
 
 /* Continue a CRC32 from CRC32_INIT over length bytes; CRC32_FIN ends it. */
 static unsigned int

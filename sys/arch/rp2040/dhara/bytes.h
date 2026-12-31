@@ -31,13 +31,8 @@ static inline void dhara_w16(uint8_t *data, uint16_t v)
 	data[1] = v >> 8;
 }
 
-static inline uint32_t dhara_r32(const uint8_t *data)
-{
-	return ((uint32_t)data[0]) |
-	       (((uint32_t)data[1]) << 8) |
-	       (((uint32_t)data[2]) << 16) |
-	       (((uint32_t)data[3]) << 24);
-}
+/* One copy in journal.c serves journal.c and map.c. */
+uint32_t dhara_r32(const uint8_t *data);
 
 static inline void dhara_w32(uint8_t *data, uint32_t v)
 {

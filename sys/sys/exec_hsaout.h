@@ -59,6 +59,8 @@ struct hsx {
 #define CRC32_INIT      0xffffffffU
 #define CRC32_FIN(crc)  ((crc) ^ 0xffffffffU)
 unsigned crc32_update (unsigned crc, const void *buf, unsigned len);
+/* Entry i is the effect of four reflected bit steps on the nibble i. */
+extern const unsigned crc32_nibble[16];
 
 /*
  * What the two headers must satisfy before either stream is touched. The

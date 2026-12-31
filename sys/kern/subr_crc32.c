@@ -8,7 +8,7 @@
  */
 #include <sys/exec_hsaout.h>
 
-static const unsigned crc32_nibble[16] = {
+const unsigned crc32_nibble[16] = {
     0x00000000U, 0x1db71064U, 0x3b6e20c8U, 0x26d930acU,
     0x76dc4190U, 0x6b6b51f4U, 0x4db26158U, 0x5005713cU,
     0xedb88320U, 0xf00f9344U, 0xd6d6a3e8U, 0xcb61b38cU,

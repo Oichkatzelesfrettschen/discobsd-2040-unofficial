@@ -52,7 +52,9 @@ link()
 	    -Wl,--entry=entry -Wl,--section-start=.text=0x10000100 \
 	    -Wl,--section-start=.ramfunc=0x20030100 \
 	    -Wl,--section-start=.bss=0x20031000 \
-	    ${2:+-D"$2"} -o "$work/$1.elf" "$here/fixture.c" -lgcc
+	    -Wl,--section-start=.far=0x20100000 \
+	    ${2:+-D"$2"} -o "$work/$1.elf" "$here/fixture.c" \
+	    ${3:+"$3"} -lgcc
 	[ -s "$work/$1.elf" ]
 }
 
@@ -61,11 +63,13 @@ link clean
 grep -q '^PASS xip-off-image .*: 2 entries' "$work/clean.out"
 
 # reject NAME DEFINE SYMBOL PATTERN: the link must hold SYMBOL, so that a
-# compiler that lowers the defect another way is an error, and every finding
+# compiler that lowers the defect another way is an error, and the one finding
 # must match PATTERN.
+rejected=0
 reject()
 {
-	link "$1" "$2"
+	rejected=$((rejected + 1))
+	link "$1" "$2" "${5:-}"
 	if ! "$nm" "$work/$1.elf" | grep -q " $3"; then
 		echo "xip-off-image: fixture $1 links no symbol matching $3" >&2
 		exit 1
@@ -77,7 +81,8 @@ reject()
 		cat "$work/$1.out" >&2
 		exit 1
 	fi
-	if ! grep -q "$4" "$work/$1.out" || grep -v "$4" "$work/$1.out" >&2; then
+	if [ "$(wc -l <"$work/$1.out")" -ne 1 ] ||
+	    ! grep -q "$4" "$work/$1.out"; then
 		echo "xip-off-image: fixture $1 failed for another reason" >&2
 		cat "$work/$1.out" >&2
 		exit 1
@@ -103,6 +108,44 @@ reject orphan BAD_ORPHAN ram_orphan \
 reject late BAD_LATE ram_late \
     ': xip-call: entry ram_late.*<flash_note>$'
 reject trap BAD_TRAP flash_erase ': trap: .*: svc$'
+reject connect-only BAD_CONNECT_ONLY flash_other \
+    ': xip-call: .*<flash_other>$'
+reject exit-only BAD_EXIT_ONLY flash_other ': xip-call: .*<flash_other>$'
+reject returns-off BAD_RETURNS_OFF flash_erase \
+    ': returns-off: entry flash_erase.*with XIP off$'
+reject veneer-name BAD_VENEER_NAME __x_veneer \
+    ': xip-call: entry __x_veneer.*<flash_note>$'
+reject notype BAD_NOTYPE ram_untyped ': unnamed-code: .*covers it$'
+reject add-pc BAD_ADD_PC ram_case ': indirect-call: .*ram_case, .*unproven$'
+reject pop-pc BAD_POP_PC ram_case ': xip-call: .*ram_case, .*<flash_note>$'
+reject join BAD_JOIN ram_case ': xip-data: .*ram_case, .*0x10000040$'
+reject join-other BAD_JOIN_OTHER ram_case \
+    ': xip-data: .*ram_case, .*0x10000040$'
+reject table BAD_TABLE ram_case ': xip-data: .*flash-derived address$'
+reject argument BAD_ARGUMENT ram_read \
+    ': xip-data: .*ram_read, .*0x10000040$'
+reject result BAD_RESULT ram_where ': xip-data: .*ram_case, .*0x10000040$'
+reject ldm BAD_LDM ram_case ': xip-data: .*ram_case, .*0x1000004[04]$'
+reject recursion BAD_RECURSION ram_again \
+    ': xip-call: entry ram_again.*<flash_note>$'
+reject store-slot BAD_STORE_SLOT ram_case ': flrom-store: .* in flrom$'
+reject stale-stack BAD_STALE_STACK ram_evil \
+    ': indirect-call: .*ram_case, .*register target unproven$'
+reject built BAD_BUILT_ADDRESS ram_case ': xip-data: .*0x10ffffff$'
+reject unmodeled BAD_UNMODELED ram_case ': unmodeled: .*adcs on constants$'
+reject tail BAD_TAIL ram_away \
+    ': xip-data: .*ram_case -> ram_away, .*0x10000040$'
+reject fall BAD_FALL ram_case ': outside-code: .*ram_case, '
+reject far BAD_FAR far_code ': outside-call: .*ram_case, .*0x20100000 '
+reject middle BAD_MIDDLE ram_case ': no-symbol: .*ram_case, '
+reject caller BAD_CALLER ram_leaf ': indirect-call: .*ram_case, '
+reject boot2 BAD_BOOT2 ram_case ': indirect-call: .*ram_case, '
+# Two units, each with a static helper(); the one that calls flash is bad.
+"$cc" -std=gnu17 -Os -mcpu=cortex-m0plus -mthumb -mfloat-abi=soft \
+    -ffreestanding -Wall -Wextra -Werror -DDUP_UNIT \
+    -c -o "$work/dup-unit.o" "$here/fixture.c"
+reject dup BAD_DUP helper ': xip-call: .*helper.*<flash_note>$' \
+    "$work/dup-unit.o"
 
 # An image the verifier cannot judge is an error, exit 2, never a pass.
 # unreadable NAME PATTERN
@@ -117,6 +160,10 @@ unreadable()
 	fi
 }
 
+link stack-depth BAD_STACK_DEPTH
+unreadable stack-depth 'stack depth differs'
+link stack-pointer BAD_STACK_POINTER
+unreadable stack-pointer 'stack pointer unknown'
 link no-section 'RAM=__attribute__((noinline))'
 unreadable no-section 'no \.ramfunc section'
 printf '%s\n' 'const int word __attribute__((section(".ramfunc"))) = 1;' \
@@ -127,5 +174,5 @@ printf '%s\n' 'const int word __attribute__((section(".ramfunc"))) = 1;' \
     "$work/empty.c"
 unreadable no-function 'holds no function'
 
-echo "xip-off-image: clean fixture passed, 10 defects rejected," \
-    "2 unreadable images refused"
+echo "xip-off-image: clean fixture passed, $rejected defects rejected," \
+    "4 unreadable images refused"

@@ -50,7 +50,7 @@ build()
 		fail "extraction from $1"
 	${CC:-cc} -std=c17 -O1 -g -Wall -Wextra -Werror -Wpedantic \
 	    -Wstrict-prototypes -Wold-style-definition \
-	    -fsanitize=address,undefined -DTRIM_ON_FREE \
+	    -fsanitize=address,undefined -DFLASH_ROOT_FTL -DTRIM_ON_FREE \
 	    -DFLASH_CHECKPOINT_DRIVER="\"$2.driver.c\"" \
 	    -I"$work/shim" -iquote "$topsrc/sys/sys" -I"$topsrc/sys/arch" \
 	    -o "$2" "${3:-$here/flash_checkpoint_test.c}" \
@@ -119,6 +119,7 @@ mutate "$flash" "$work/flash-per-request.c" \
 	'	flscratch_owner = FLS_FREE;
 	clock_catchup();
 	splx(s);
+#endif
 
 done:' \
 	'	if (! (bp->b_flags & B_READ) && ! fail &&
@@ -127,6 +128,7 @@ done:' \
 	flscratch_owner = FLS_FREE;
 	clock_catchup();
 	splx(s);
+#endif
 
 done:'
 build "$work/flash-per-request.c" "$work/oracle-per-request"

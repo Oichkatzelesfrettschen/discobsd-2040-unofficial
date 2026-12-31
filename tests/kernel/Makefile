@@ -236,7 +236,8 @@ UFS_TOPOLOGY_MUTANTS=	omit-rename-acquisition \
 # would interpose on libc's, so every object compiles with the same rename.
 UFS_DISK_SOURCES=	ufs_mount ufs_fio ufs_bio ufs_inode ufs_subr ufs_bmap \
 			ufs_syscalls2 ufs_alloc sys_inode vfs_vnops kern_subr kern_descrip
-UFS_DISK_DEFS=		-DNMOUNT=2 -DNFL=2 -DSD_ENABLED -DLINEAR_INODE_CACHE \
+UFS_DISK_DEFS=		-DNMOUNT=2 -DNFL=2 -DSD_ENABLED -DFLASH_ROOT_FTL \
+			-DLINEAR_INODE_CACHE \
 			-DCOMPACT_INODE_FIELDS -DLINEAR_BUFFER_CACHE \
 			-Dfree=ufs_free -Os \
 			-include ${.CURDIR}/ufs_disk_checkpoint.h
@@ -2262,7 +2263,7 @@ TRIM_FLASH_SRC=		${TOPSRC}/sys/arch/rp2040/dev/flash.c
 TRIM_FLASH_DHARA=	${TOPSRC}/sys/arch/rp2040/dhara
 TRIM_FLASH_SHIM=	trim_flash_shim/sys
 TRIM_FLASH_CFLAGS=	-std=c17 -O1 -g -Wall -Wextra -Werror ${ILP32} \
-			-DTRIM_ON_FREE -Itrim_flash_shim \
+			-DFLASH_ROOT_FTL -DTRIM_ON_FREE -Itrim_flash_shim \
 			-iquote ${TRIM_FLASH_MODEL} -iquote ${TOPSRC}/sys/sys \
 			-I${TOPSRC}/sys/arch
 TRIM_DHARA_OBJECTS=	trim_dhara_error.o trim_dhara_journal.o trim_dhara_map.o

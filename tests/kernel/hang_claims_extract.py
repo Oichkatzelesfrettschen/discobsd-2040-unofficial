@@ -74,7 +74,7 @@ BAND = (
     "        if (! (in_core->p_flag & SLOCK) && ! disk_wait &&\n"
 )
 RESTORE_ENTRY = "    ILOCK(p->p_tip);\n"
-NICE = "rptime = rp->p_time - rp->p_nice * 8;"
+NICE = "out_time >= 2 &&"
 RELEASE_LOCK = "    ilock(ip);\n    exec_text_unhold(ip);\n"
 
 # Each mutant restores a defect the claim names, applies the unlanded change
@@ -135,7 +135,7 @@ def main() -> None:
             restore, RESTORE_ENTRY, "    u.u_error = 0;\n" + RESTORE_ENTRY, mutation
         )
     if mutation == "nice-weight":
-        sched = replace_once(sched, NICE, "rptime = rp->p_time - rp->p_nice * 2;", mutation)
+        sched = replace_once(sched, NICE, "swapped_out->p_time >= 2 &&", mutation)
     if mutation == "release-unlocked":
         release = replace_once(release, RELEASE_LOCK, "    exec_text_unhold(ip);\n", mutation)
 

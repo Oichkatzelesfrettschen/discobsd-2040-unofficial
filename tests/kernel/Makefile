@@ -1980,7 +1980,7 @@ check-hang-claims-mutants: \
 		*": $$expected") matched=1 ;; \
 		*) matched=0 ;; \
 		esac; \
-		if [ "$$status" -eq 0 ] || [ "$$matched" -ne 1 ]; then \
+		if [ "$$status" -ne 1 ] || [ "$$matched" -ne 1 ]; then \
 			cat $$output >&2; \
 			echo "FAIL hang claims $$mutation mutation rejection" >&2; \
 			exit 1; \

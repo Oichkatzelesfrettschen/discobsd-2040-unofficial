@@ -34,8 +34,8 @@
  * renderer is more urgent than PendSV, so a panic raised on the u area finds
  * the render stack idle. The u areas stay intact for the crash dump.
  *
- * A kernel without the panel restarts in the current u-area stack. It has
- * no dump device, so nothing reads the overwritten frames after the halt.
+ * A kernel without the panel restarts in the current u-area stack. It does
+ * not have a dump device, so nothing reads the overwritten frames after the halt.
  * The restart point is the user frame u.u_frame names, when that frame lies
  * in the top FRAME_SPAN bytes, so that the fault report still reads the
  * system call it interrupted; otherwise it is the top of the stack.

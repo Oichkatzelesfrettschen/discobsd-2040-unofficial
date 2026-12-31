@@ -501,7 +501,7 @@ fault releases the same guards and copies its exception frame there before
 `arm_fault()` prints the register report. The renderer's frames and those
 above it cannot resume, and the u areas stay as the crash dump finds them. A
 kernel without the panel restarts in its u-area stack, below the user frame of
-the interrupted system call; it has no dump device.
+the interrupted system call; it does not have a dump device.
 
 A panic does not sync the file systems (`RB_NOSYNC`): a buffer or inode the
 interrupted system call holds stays held. The first panic forces a flash

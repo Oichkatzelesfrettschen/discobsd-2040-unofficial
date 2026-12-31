@@ -435,6 +435,10 @@ moved off that stack, not the sync removed.
   PICOCALC, PICOCALC_LEAN and PICOCALC_LEAN_DIAG (6f522c3ec).
 - **PICOCALC_SD and PICOCALC_SD_DIAG.** The model and `stack-chain.sh` cover
   the board-session kernel and its diagnostic build; the retained tables
-  predate that and hold no row for them. PICOCALC_SD_DIAG compiles at `-Og`,
+  predate that and do not hold a row for them. PICOCALC_SD_DIAG compiles at `-Og`,
   which keeps small functions out of line and gives them site rules of their
   own.
+- **The panic stack.** `panic()` and a kernel fault leave their stack for the
+  panic stack (`rp2040/panic.c`), which the model states as `leaves`; the
+  `panic` overlay of the tables above is gone from the model, and
+  `panic_bounds.py` prints the bytes on the panic stack for a build.

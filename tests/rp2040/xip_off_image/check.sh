@@ -131,6 +131,8 @@ reject recursion BAD_RECURSION ram_again \
 reject store-slot BAD_STORE_SLOT ram_case ': flrom-store: .* in flrom$'
 reject stale-stack BAD_STALE_STACK ram_evil \
     ': indirect-call: .*ram_case, .*register target unproven$'
+reject frame BAD_FRAME ram_frame \
+    ': indirect-call: .*ram_case, .*register target unproven$'
 reject built BAD_BUILT_ADDRESS ram_case ': xip-data: .*0x10ffffff$'
 reject unmodeled BAD_UNMODELED ram_case ': unmodeled: .*adcs on constants$'
 reject tail BAD_TAIL ram_away \

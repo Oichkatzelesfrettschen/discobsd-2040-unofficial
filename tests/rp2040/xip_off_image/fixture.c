@@ -213,6 +213,20 @@ ram_case(void)
 {
 	__asm__("ldr r0, =0x10000040\n ldmia r0!, {r1}\n bx lr\n .ltorg");
 }
+#elif defined(BAD_FRAME)
+/* An address in the callee's dead frame aliases the caller's spilled slot. */
+NAKED void
+ram_frame(void)
+{
+	__asm__("sub sp, #12\n mov r0, sp\n add sp, #12\n bx lr");
+}
+NAKED void
+ram_case(void)
+{
+	__asm__("push {lr}\n sub sp, #8\n ldr r3, =flrom\n ldr r3, [r3, #16]\n"
+	    " str r3, [sp, #0]\n bl ram_frame\n ldr r3, [r0]\n blx r3\n"
+	    " add sp, #8\n pop {pc}\n .ltorg");
+}
 #elif defined(BAD_STORE_SLOT)
 NAKED void
 ram_case(void)

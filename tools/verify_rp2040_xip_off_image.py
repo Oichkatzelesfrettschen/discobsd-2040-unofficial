@@ -62,7 +62,8 @@ A call into flash made while XIP is on is admitted and not followed.
 
 The walk takes these as given and does not judge them: a data address it
 never held, such as a pointer read from memory or handed over by a caller in
-flash; a value carried through memory other than the stack; the registers
+flash (--sites lists those accesses and the PASS line counts them); a value
+carried through memory other than the stack; the registers
 r4 to r11 across a call, and the words push saved; a write through an unknown
 pointer reaches the current frame only after a stack address has been in a
 register; interrupts, faults and the boot ROM routines.
@@ -269,6 +270,12 @@ class Kernel(Image):
         return struct.unpack("<I", self.read(address, 4))[0]
 
 
+def outward(value: frozenset) -> frozenset:
+    """A value leaving its frame: stack and return addresses become unknown."""
+    private = {a for a in value if a[0] in ("sp", "ret")}
+    return (value - private) | (UNKNOWN if private else set())
+
+
 class State:
     """Registers, stack words, depth, XIP states and frame-address escape."""
 
@@ -319,8 +326,8 @@ class Summary:
 
     def add(self, state: State) -> None:
         self.xip |= state.xip
-        self.r0 |= state.reg(0)
-        self.r1 |= state.reg(1)
+        self.r0 |= outward(state.reg(0))
+        self.r1 |= outward(state.reg(1))
 
 
 class Walk:
@@ -335,6 +342,8 @@ class Walk:
         self.active: list[int] = []
         self.admitted: dict[tuple[str, int], str] = {}
         self.memo: dict[tuple, Summary] = {}
+        # Accesses with XIP off through an address the walk never held.
+        self.unjudged: dict[int, str] = {}
         self.took_down = False
 
     def finding(self, reason: str, path: tuple, address: int, what: str) -> None:
@@ -417,11 +426,6 @@ class Walk:
         regs, stack = {}, {}
         # Constants would give a recursion without end a new key each round.
         if target not in self.active:
-
-            def outward(value: frozenset) -> frozenset:
-                private = {a for a in value if a[0] in ("sp", "ret")}
-                return (value - private) | (UNKNOWN if private else set())
-
             regs = {n: outward(v) for n, v in state.regs.items() if n < 13}
             stack = {
                 offset - state.sp: outward(value)
@@ -477,6 +481,8 @@ class Walk:
     def access(self, where: frozenset, state: State, path: tuple, address: int) -> None:
         if "off" not in state.xip:
             return
+        if UNKNOWN_ATOM in where:
+            self.unjudged[address] = path[-1]
         if FLASH in where:
             self.finding("xip-data", path, address, "data at a flash-derived address")
         for atom in sorted(where):
@@ -782,6 +788,8 @@ def main() -> int:
             if arguments.sites:
                 for (rule, address), target in sorted(walk.admitted.items()):
                     print(f"site {path}: {address:#x} {rule} {target} ({rules[rule]})")
+                for address, name in sorted(walk.unjudged.items()):
+                    print(f"site {path}: {address:#x} unjudged data address in {name}")
             if walk.findings:
                 status = 1
                 for finding in walk.findings.values():
@@ -789,7 +797,8 @@ def main() -> int:
                 continue
             print(
                 f"PASS xip-off-image {path}: {len(image.entries)} entries, "
-                f"{len(walk.visited)} instructions: "
+                f"{len(walk.visited)} instructions, "
+                f"{len(walk.unjudged)} unjudged data accesses: "
                 f"{' '.join(image.name(e) for e in image.entries)}"
             )
     except (ImageError, OSError, ValueError, KeyError, RecursionError) as error:

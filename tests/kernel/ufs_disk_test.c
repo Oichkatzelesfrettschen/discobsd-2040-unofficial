@@ -1787,7 +1787,8 @@ extern struct inode *ifreeh;	/* head of the free list, ufs_inode.c */
 /*
  * iget() reads the on-disk inode into a slot that still holds its previous
  * occupant: here an unlinked file whose size and block addresses remain.
- * When the read fails, releasing the slot frees nothing and writes nothing.
+ * When the read fails, releasing the slot leaves the tallies and the device
+ * as they were.
  */
 static void
 test_failed_iget_frees_nothing(void)

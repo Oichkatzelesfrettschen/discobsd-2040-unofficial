@@ -45,14 +45,15 @@ the result with a Python reference:
                              stream yields rlen bytes, CRC-32 of them, the
                              fill() callback asked only for [off, off+clen)
   crc32_update               zlib.crc32 (sys/sys/exec_hsaout.h)
-  board_crc32_run            zlib.crc32, the copy in board.c
+  board_crc32_run            zlib.crc32, the loop in board.c
   bzero, bcopy, bcmp         bstring(3) (share/man/man3/bstring.3) and the
                              machdep.c comments: bcopy for disjoint spans
 
 Calibration: before a verdict counts, every property runs against each
 mutant kernel of its function, the linked bytes with one conditional
 branch inverted or one instruction replaced by NOP (push, pop and the
-return excluded), and each corrupted crc32_nibble table copy. A property
+return excluded), and for the CRC functions the shared crc32_nibble table
+corrupted; an image with any other count of tables is a setup failure. A property
 calibrates only when it kills a mutant in the failure class of its
 obligation: a wrong result for the differential, round trip, CRC and
 bstring properties, an access violation, fault or misaligned access for the
@@ -711,8 +712,10 @@ def code_mutants(image: KernelImage, name: str) -> list[tuple[str, list[tuple[in
 
 def table_mutants(image: KernelImage) -> dict[str, tuple[str, list[tuple[int, bytes]]]]:
     """For each CRC function, a mutant that corrupts entry 1 of the
-    crc32_nibble table its literal pool names (exactly one)."""
+    crc32_nibble table its literal pool names: the image's one table."""
     tables = {s.address for s in image.objects("crc32_nibble")}
+    if len(tables) != 1:
+        raise CallFailure("setup", f"the image has {len(tables)} crc32_nibble tables, not one")
     mutants = {}
     for name in ("crc32_update", "board_crc32_run"):
         named = {w for w in literal_words(image, name).values() if w in tables}
@@ -861,7 +864,6 @@ def main() -> int:
         extra = []
         if function in tables:
             extra = [tables[function]]
-            other = tables["board_crc32_run" if function == "crc32_update" else "crc32_update"]
         counts: dict[str, int] = {}
         survivors = []
         started = time.monotonic()
@@ -886,18 +888,6 @@ def main() -> int:
                 problems.append(f"no mutant killed as {' or '.join(sorted(wanted))}")
         if extra and extra[0][0] in survivors:
             problems.append(f"its own table mutant survived ({extra[0][0]})")
-        if extra:
-            if (
-                run_property(
-                    builder,
-                    KernelEmulator(image, other[1]),
-                    args.mutant_examples,
-                    args.seed,
-                    shrink=False,
-                )
-                is not None
-            ):
-                problems.append(f"the other copy's table mutant changed it ({other[0]})")
         status = "FAIL" if problems else "PASS"
         print(
             f"{status} unicorn-kernel {name} calibration: {killed}/{len(mutants) + len(extra)} "

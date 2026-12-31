@@ -1337,9 +1337,65 @@ check-extract-function: extract_function_test.py exec_elf_admission_extract.py
 
 clist_test: clist_test.c ${CLIST_SRC} hostkern_kern.c hostkern.o hostkern.h \
     ${MACHINE_STAMP}
-	${HOST_CC} ${KERN_CFLAGS} -c -o clist_kernel.o ${CLIST_SRC}
+	${HOST_CC} ${KERN_CFLAGS} -DHK_INTR_WINDOW -c -o clist_kernel.o ${CLIST_SRC}
 	${HOST_CC} ${GATE_CFLAGS} -o $@ \
 	    clist_test.c hostkern_kern.c clist_kernel.o hostkern.o
+
+# A catq() that makes one pass through its buffer leaves the rest of a long
+# source behind; the gate rejects it by verdict.
+clist_catq_one_pass.mutant.c: ${CLIST_SRC}
+	sed 's/while (from->c_cc > 0) {/if (from->c_cc > 0) {/' ${CLIST_SRC} > $@
+	! cmp -s ${CLIST_SRC} $@
+
+clist_catq_one_pass.mutant.test: clist_catq_one_pass.mutant.c clist_test.c \
+    hostkern_kern.c hostkern.o hostkern.h ${MACHINE_STAMP}
+	${HOST_CC} ${KERN_CFLAGS} -DHK_INTR_WINDOW -c -o clist_catq_one_pass.mutant.o \
+	    clist_catq_one_pass.mutant.c
+	${HOST_CC} ${GATE_CFLAGS} -o $@ clist_test.c hostkern_kern.c \
+	    clist_catq_one_pass.mutant.o hostkern.o
+
+# A catq() that lowers the level before its copy loop lets a second catq()
+# in between the halves of a move; the interrupted case rejects it.
+clist_catq_early_unmask.mutant.c: ${CLIST_SRC}
+	sed 's/^    while (from->c_cc > 0) {/    splx(s); while (from->c_cc > 0) {/' \
+	    ${CLIST_SRC} > $@
+	! cmp -s ${CLIST_SRC} $@
+
+clist_catq_early_unmask.mutant.test: clist_catq_early_unmask.mutant.c \
+    clist_test.c hostkern_kern.c hostkern.o hostkern.h ${MACHINE_STAMP}
+	${HOST_CC} ${KERN_CFLAGS} -DHK_INTR_WINDOW -c -o clist_catq_early_unmask.mutant.o \
+	    clist_catq_early_unmask.mutant.c
+	${HOST_CC} ${GATE_CFLAGS} -o $@ clist_test.c hostkern_kern.c \
+	    clist_catq_early_unmask.mutant.o hostkern.o
+
+check-clist-mutants: clist_catq_one_pass.mutant.test \
+    clist_catq_early_unmask.mutant.test
+	@set -eu; output=clist_catq_early_unmask.mutant.out; \
+	if ./clist_catq_early_unmask.mutant.test >$$output 2>&1; then \
+		status=0; \
+	else \
+		status=$$?; \
+	fi; \
+	if [ "$$status" -ne 1 ] || \
+	    ! grep -F "interrupted_order_kept" $$output >/dev/null; then \
+		cat $$output >&2; \
+		echo "FAIL catq early-unmask mutation rejection" >&2; \
+		exit 1; \
+	fi; \
+	echo "PASS catq early-unmask mutation rejected"
+	@set -eu; output=clist_catq_one_pass.mutant.out; \
+	if ./clist_catq_one_pass.mutant.test >$$output 2>&1; then \
+		status=0; \
+	else \
+		status=$$?; \
+	fi; \
+	if [ "$$status" -ne 1 ] || \
+	    ! grep -F "checks failed" $$output >/dev/null; then \
+		cat $$output >&2; \
+		echo "FAIL catq one-pass mutation rejection" >&2; \
+		exit 1; \
+	fi; \
+	echo "PASS catq one-pass mutation rejected"
 
 cred_test: cred_test.c ${CRED_SRC} hostkern_kern.c hostkern.o hostkern.h \
     ${MACHINE_STAMP}
@@ -3998,7 +4054,8 @@ check-exec-clear-mutants: \
 EXEC_SCRIPT_LOCK_MUTANTS=	lookup-locked release-unrecorded finish-unlocks \
     release-error-kept caller-reset-dropped noexec-ignored nosuid-ignored \
     script-bits-kept script-bit-beside-interpreter-bit \
-    interpreter-bits-dropped-after-script-bits script-mount-binds-interpreter
+    interpreter-bits-dropped-after-script-bits script-mount-binds-interpreter \
+    lookup-nofollow
 EXEC_SCRIPT_SRC=	${TOPSRC}/sys/kern/exec_script.c
 
 exec_script_lock_functions.c: exec_script_lock_extract.py \
@@ -4048,6 +4105,7 @@ check-exec-script-lock-mutants: \
 		script-bit-beside-interpreter-bit) expected="a set-group-ID interpreter leaves the user the caller's" ;; \
 		interpreter-bits-dropped-after-script-bits) expected="a set-group-ID interpreter leaves the user the caller's" ;; \
 		script-mount-binds-interpreter) expected="the script's nosuid mount does not bind its interpreter" ;; \
+		lookup-nofollow) expected='execve looks up a user path and follows its links' ;; \
 		esac; \
 		first=$$(grep -m 1 '^FAIL ' $$output || true); \
 		if [ "$$status" -ne 1 ] || [ "$$first" != "FAIL $$expected" ]; then \
@@ -4365,7 +4423,7 @@ check: ${PROGS} ${SHUTDOWN_CHECKS} check-fork-swap-refusal check-swap-lost \
     check-swap-ioctl-sanitizer check-tty-local-mode-mutants \
     check-tty-local-mode-sanitizer check-mem-span-mutants \
     check-mem-span-sanitizer check-ptrace-mutants check-ptrace-sanitizer \
-    check-sigreturn-sanitizer check-usb-console
+    check-sigreturn-sanitizer check-usb-console check-clist-mutants
 	@for prog in ${PROGS}; do \
 		echo "run ./$$prog"; \
 		./$$prog || exit 1; \
@@ -4426,6 +4484,7 @@ clean:
 	    swap_temp_*.mutant.c swap_temp_*.mutant.test swap_temp_*.mutant.out
 	rm -f swap_ioctl_*.mutant.c swap_ioctl_*.mutant.o \
 	    swap_ioctl_*.mutant.test swap_ioctl_*.mutant.out
+	rm -f clist_catq_one_pass.mutant.* clist_catq_early_unmask.mutant.*
 	rm -f uio_kernel.o clist_kernel.o
 	rm -f shutdown_sync_kernel.o shutdown_sync_test
 	rm -f shutdown_sync_*.mutant.c shutdown_sync_*.mutant.o \

@@ -58,6 +58,9 @@ INTERPRETER = (
 )
 
 EXECVE_SIGNATURE = "void\nexecve(void)"
+LOOKUP_SIGNATURE = (
+    "static __attribute__((noinline)) struct inode *\nexec_lookup(char *fname)"
+)
 EXECVE_CALL = "    if ((error = exec_image_access(&eparam, ip)) != 0) {\n"
 EXECVE_CHECK = "    if ((error = exec_check(&eparam)))\n"
 
@@ -115,6 +118,8 @@ MUTATIONS = {
         "    if (((INODE_FILESYSTEM(ip)->fs_flags | (epp->ip != NULL ?\n"
         "        INODE_FILESYSTEM(epp->ip)->fs_flags : 0)) & MNT_NOSUID) == 0) {\n",
     ),
+    # execve()'s lookup leaves a final symbolic link unfollowed.
+    "lookup-nofollow": (LOOKUP_SIGNATURE, "LOOKUP, FOLLOW, fname", "LOOKUP, 0, fname"),
     # execve() no longer chooses credentials for the named file.
     "execve-call-dropped": (EXECVE_SIGNATURE, EXECVE_CALL, "    if (0) {\n"),
 }
@@ -151,6 +156,7 @@ def main() -> None:
     for name, signature in (
         ("sys/kern/kern_exec.c", FINISH_SIGNATURE),
         ("sys/kern/kern_exec.c", ACCESS_SIGNATURE),
+        ("sys/kern/kern_exec.c", LOOKUP_SIGNATURE),
         ("sys/kern/exec_script.c", CHECK_SIGNATURE),
     ):
         source_bytes = (arguments.root / name).read_bytes()

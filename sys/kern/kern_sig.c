@@ -533,9 +533,12 @@ issignal (register struct proc *p)
  * when this occurs to a suid command.
  *
  * It writes the UPAGES block of the user.h area followed by the entire
- * data and stack segments.
+ * data and stack segments. The function is kept out of line so that its
+ * struct nameidata and file name are on the stack only when a core is
+ * written, and signal delivery that does not write a core has a small frame.
+ * Writing a core runs one call deeper.
  */
-static int
+static __attribute__((noinline)) int
 core(void)
 {
     register struct inode *ip;

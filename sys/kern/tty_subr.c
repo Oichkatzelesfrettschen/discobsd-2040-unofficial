@@ -384,7 +384,7 @@ unputc (register struct clist *p)
 void
 catq (register struct clist *from, register struct clist *to)
 {
-    char bbuf [CBSIZE*4];
+    char bbuf [CBSIZE];
     register int c;
     int s;
 
@@ -397,9 +397,14 @@ catq (register struct clist *from, register struct clist *to)
         splx(s);
         return;
     }
-    splx(s);
+    /*
+     * The mask stays up across the whole move.  ttyinput() runs catq() on
+     * the same pair of queues from the interrupt, and one that ran while
+     * a block was held in bbuf would put the rest of the line ahead of it.
+     */
     while (from->c_cc > 0) {
         c = q_to_b(from, bbuf, sizeof bbuf);
         (void) b_to_q(bbuf, c, to);
     }
+    splx(s);
 }

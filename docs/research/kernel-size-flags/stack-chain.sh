@@ -60,7 +60,8 @@ export PYTHON
 here=$(cd "$(dirname "$0")" && pwd)
 top=$(cd "$here/../../.." && pwd)
 compile=$top/sys/arch/rp2040/compile
-others='PICO_UART PICO_DIAG PICOCALC PICOCALC_LEAN PICOCALC_LEAN_DIAG'
+others='PICO_UART PICO_DIAG PICOCALC PICOCALC_SD PICOCALC_SD_DIAG PICOCALC_LEAN'
+others="$others PICOCALC_LEAN_DIAG"
 out=$1
 rom=$2
 [ -r "$rom" ] || { echo "stack-chain.sh: $rom is not readable" >&2; exit 2; }

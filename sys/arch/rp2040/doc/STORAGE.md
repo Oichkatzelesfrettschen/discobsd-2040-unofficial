@@ -415,6 +415,18 @@ the open-group bound above. Shutdown does not depend on that pass:
 `bdev_checkpoint()` after its `sync()` and buffer drain, whatever `sync()`
 did. `reboot -n` (`RB_NOSYNC`) skips both, as it skips the buffer flush.
 
+A panic skips both too: it boots with `RB_NOSYNC`, because a sync under
+masked interrupts waits without end on a buffer or inode the interrupted
+system call holds. In their place the first panic calls
+`fl_panic_checkpoint()`, which forces the root's checkpoint when the root is
+the flash filesystem unit and no flash operation holds `flscratch`; with the
+page held, the root returns to its last checkpoint. A panic that interrupted
+a map update leaves the map incomplete. A swap tail holds the page while the
+map is complete, so skipping the checkpoint there is conservative. A second
+panic does not call it. A kernel without `FLASH_ROOT_FTL` compiles the call
+out. Writes
+still in the buffer cache are lost on every root.
+
 A checkpoint failure reaches fsync(2), synchronous writes and unmount as
 `EIO`. Through `ufs_sync()` it also latches in the mount's `m_write_error`
 (the synchronous block-device write above returns it without a latch, as it lacks a mount), under the rule that

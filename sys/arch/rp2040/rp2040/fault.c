@@ -47,11 +47,8 @@
 #include <sys/diag_stats.h>
 #endif
 
-void core1_park(void);
 void usbdrain(void);
 void usbpoll(void);
-void usbabandon(void);
-void lcdabandon(void);
 
 /*
  * HardFault_Handler()
@@ -70,7 +67,8 @@ void lcdabandon(void);
  * r4-r11 into fault_regs, selects the stack holding the exception frame from
  * bit 2 (SPSEL) of EXC_RETURN in lr (ARMv6-M ARM B1.5.8), keeps EXC_RETURN
  * on MSP, and calls arm_fault() with that frame pointer in r0 and EXC_RETURN
- * in r1. On return it loads r4-r11 from fault_regs, which fault_frame_out
+ * in r1. A kernel fault goes through fault_restart() (panic.c), which moves
+ * to a safe stack before arm_fault() prints anything. On return it loads r4-r11 from fault_regs, which fault_frame_out
  * refreshed from the trapframe, so a debugger's change to a process stopped
  * in the fault path takes effect, and leaves through the saved EXC_RETURN.
  */
@@ -99,7 +97,12 @@ __asm volatile (
 "	mrs	r0, PSP		\n\t"	/* User mode; fault frame on PSP. */
 "	b	2f		\n\t"
 "1:	mrs	r0, MSP		\n\t"	/* Kernel mode; fault frame on MSP. */
-"2:	push	{r1, r2}	\n\t"	/* Keep EXC_RETURN; r2 pads to 8 bytes. */
+"2:	movs	r2, #2		\n\t"	/* Only 0xfffffffd, the one value */
+"	mvns	r2, r2		\n\t"	/*   that returns to a process, */
+"	cmp	r1, r2		\n\t"	/*   continues on this stack. */
+"	beq	3f		\n\t"
+"	bl	fault_restart	\n\t"	/* Kernel fault: does not return. */
+"3:	push	{r1, r2}	\n\t"	/* Keep EXC_RETURN; r2 pads to 8 bytes. */
 "	bl	arm_fault	\n\t"	/* arm_fault(frame, lr) */
 "	ldr	r0, =fault_regs	\n\t"	/* r4-r11 as the trapframe holds them. */
 "	ldmia	r0!, {r4-r7}	\n\t"
@@ -127,7 +130,9 @@ __asm volatile (
  * and points u.u_frame at it; otherwise sendsig would rewrite the trapframe
  * of the process's last system call, the exception return would replay
  * the faulting instruction, and a caught fault would re-enter here forever
- * at HardFault priority, which no interrupt preempts.
+ * at HardFault priority, which no interrupt preempts; only NMI, at priority
+ * -2 above HardFault's -1, does, and core 1's probe (core1.c) is its one
+ * source.
  */
 static void
 fault_trapframe(struct userframe *uf, const struct faultframe *frame)
@@ -237,30 +242,14 @@ arm_fault(struct faultframe *frame, u_int fault_lr)
 
 	led_control(LED_KERNEL, 1);
 
-#ifdef UARTUSB_ENABLED
 	/*
 	 * Only 0xfffffffd returns to a process; any other EXC_RETURN is the
 	 * kernel faulting, which ends in the panic below and never resumes
-	 * what it interrupted. Release the console driver's re-entry guard
-	 * before printing, because the interrupted call will not release it
-	 * and the report would otherwise reach nobody.
+	 * what it interrupted. Release what that code holds before printing,
+	 * or the report would reach nobody.
 	 */
 	if (fault_lr != 0xfffffffdUL)
-		usbabandon();
-#endif
-#ifdef CORE1
-	/*
-	 * The report and the panic below run at HardFault priority, where no
-	 * clock tick arrives, so core 1 would read them as a stall.
-	 */
-	if (fault_lr != 0xfffffffdUL)
-		core1_park();
-#endif
-#ifdef PICOCALC_ENABLED
-	/* The panel console's drawer is abandoned the same way. */
-	if (fault_lr != 0xfffffffdUL)
-		lcdabandon();
-#endif
+		panic_release();
 
 	/*
 	 * A fault while reporting a fault would escalate to lockup, which
@@ -321,7 +310,7 @@ arm_fault(struct faultframe *frame, u_int fault_lr)
 	 * and returning to the faulting address would fault again forever.
 	 */
 	if (fault_lr != 0xfffffffdUL)
-		panic("R03");
+		panic_body("R03");	/* Already on the safe stack. */
 
 	infault = 0;
 	arm_intr_enable();

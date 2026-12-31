@@ -933,10 +933,10 @@ boot(dev_t dev __unused, int howto)
 		/* NOTREACHED */
 	}
 	/*
-	 * panic() asks for RB_HALT | RB_DUMP, so the dump comes before the
-	 * halt test and a halted panic leaves its dump too. Only the SD card
-	 * driver sets dumpdev, so a kernel without that driver is built without a
-	 * dump routine.
+	 * panic_body() (kern/subr_prf.c) asks for RB_HALT | RB_DUMP |
+	 * RB_NOSYNC, so the dump comes before the halt test and a halted
+	 * panic leaves its dump too. Only the SD card driver sets dumpdev,
+	 * so a kernel without that driver is built without a dump routine.
 	 */
 #ifdef SD_ENABLED
 	if ((howto & RB_DUMP) && dumpdev != NODEV) {

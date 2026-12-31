@@ -173,8 +173,14 @@ lcdcons_init(void)
 
 	if (lcd_ready)
 		return;
-	for (i = 0; i < LCD_RSTACK_WORDS; i++)
-		lcd_render_stack[i] = LCD_RSTACK_PAINT;
+	/*
+	 * A panic or kernel fault ahead of the first console byte already
+	 * runs on this stack (rp2040/panic.c), which must not be painted.
+	 */
+	if ((uintptr_t)&i - (uintptr_t)lcd_render_stack >=
+	    sizeof(lcd_render_stack))
+		for (i = 0; i < LCD_RSTACK_WORDS; i++)
+			lcd_render_stack[i] = LCD_RSTACK_PAINT;
 	st7365p_init();
 	lcdterm_init();
 	st7365p_display_on();
@@ -330,8 +336,8 @@ lcd_vtswitch(void)
 #endif /* LCD_VT */
 
 /*
- * End an owner that will never resume. Called by arm_fault() for a kernel
- * fault, before it prints, and by the putc path once panic() has run.
+ * End an owner that will never resume. Called by panic_release()
+ * (rp2040/panic.c) on a panic or kernel fault, before it prints.
  */
 void
 lcdabandon(void)
@@ -612,14 +618,12 @@ lcdputc(dev_t dev __unused, char c)
 		lcdcons_init();
 	if (panicstr != NULL) {
 		/*
-		 * panic() prints with interrupts enabled. From here on the
-		 * panic printer draws with them masked, so no renderer or
-		 * nested output can interrupt or abandon it; an owner it
-		 * interrupted, which will never resume, is abandoned once.
+		 * The panic printer draws with interrupts masked (panic()
+		 * masks them), so no renderer or nested output can interrupt
+		 * or abandon it; panic_release() has already abandoned an
+		 * owner it interrupted, which will never resume.
 		 */
 		s = splhigh();
-		if (!lcd_abandoned)
-			lcdabandon();
 		defer_put((u_char)c);
 		if (lcd_acquire())
 			lcd_release();

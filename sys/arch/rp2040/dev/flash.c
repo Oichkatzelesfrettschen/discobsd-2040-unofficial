@@ -1254,6 +1254,29 @@ fl_raw(struct buf *bp, u_int off, u_int len)
 	return 0;
 }
 
+#ifdef FLASH_ROOT_FTL
+/*
+ * The checkpoint panic() forces in place of a sync. It neither sleeps nor
+ * unmasks interrupts. flioctl() answers for the unit: the driver refuses the
+ * raw swap unit, which lacks a map to checkpoint. A held flscratch cannot be
+ * taken again (R01), so the root then keeps its last checkpoint. A panic that
+ * interrupted a map update leaves the map incomplete; a swap tail holds the
+ * page with the map complete, and there the skip is conservative.
+ */
+void
+fl_panic_checkpoint(void)
+{
+	int error = 0;
+
+	if (bdevsw[major(rootdev)].d_strategy != flstrategy ||
+	    flscratch_owner != FLS_FREE)
+		return;
+	if (flioctl(rootdev, DIOCCHECKPOINT, (caddr_t)&error, 0) == 0 &&
+	    error != 0)
+		printf("panic: flash checkpoint failed\n");
+}
+#endif
+
 void
 flstrategy(struct buf *bp)
 {

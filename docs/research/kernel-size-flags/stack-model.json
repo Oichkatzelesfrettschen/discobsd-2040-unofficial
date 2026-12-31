@@ -4,6 +4,8 @@
   "PICO_UART",
   "PICO_DIAG",
   "PICOCALC",
+  "PICOCALC_SD",
+  "PICOCALC_SD_DIAG",
   "PICOCALC_LEAN",
   "PICOCALC_LEAN_DIAG"
  ],
@@ -21,6 +23,8 @@
    "object": "lcd_render_stack",
    "configs": [
     "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG",
     "PICOCALC_LEAN",
     "PICOCALC_LEAN_DIAG"
    ]
@@ -41,9 +45,29 @@
   },
   {
    "name": "panic",
-   "entry": "panic",
+   "entry": "panic_body",
+   "pushed": 8,
+   "stack": "render",
+   "role": "separate",
+   "configs": [
+    "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG",
+    "PICOCALC_LEAN",
+    "PICOCALC_LEAN_DIAG"
+   ]
+  },
+  {
+   "name": "panic",
+   "entry": "panic_body",
+   "pushed": 264,
    "stack": "uarea",
-   "role": "separate"
+   "role": "separate",
+   "configs": [
+    "PICO",
+    "PICO_UART",
+    "PICO_DIAG"
+   ]
   },
   {
    "name": "clock",
@@ -121,6 +145,8 @@
    "role": "base",
    "configs": [
     "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG",
     "PICOCALC_LEAN",
     "PICOCALC_LEAN_DIAG"
    ]
@@ -133,6 +159,8 @@
    "level": "render",
    "configs": [
     "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG",
     "PICOCALC_LEAN",
     "PICOCALC_LEAN_DIAG"
    ]
@@ -147,7 +175,9 @@
    "role": "interrupt",
    "level": "audio",
    "configs": [
-    "PICOCALC"
+    "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG"
    ]
   }
  ],
@@ -306,6 +336,8 @@
    ],
    "configs": [
     "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG",
     "PICOCALC_LEAN",
     "PICOCALC_LEAN_DIAG"
    ],
@@ -319,6 +351,8 @@
    ],
    "configs": [
     "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG",
     "PICOCALC_LEAN",
     "PICOCALC_LEAN_DIAG"
    ],
@@ -332,6 +366,8 @@
    ],
    "configs": [
     "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG",
     "PICOCALC_LEAN",
     "PICOCALC_LEAN_DIAG"
    ],
@@ -396,7 +432,16 @@
    "text": "flrom.erase",
    "rom": "RE",
    "bytes": 88,
-   "why": "boot ROM routine; measured by bootrom_frames.py on the B2 image"
+   "why": "boot ROM routine; measured by bootrom_frames.py on the B2 image",
+   "configs": [
+    "PICO",
+    "PICO_UART",
+    "PICO_DIAG",
+    "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_LEAN",
+    "PICOCALC_LEAN_DIAG"
+   ]
   },
   {
    "function": "flash_erase",
@@ -424,7 +469,16 @@
    "text": "flrom.program",
    "rom": "RP",
    "bytes": 88,
-   "why": "boot ROM routine; measured by bootrom_frames.py on the B2 image"
+   "why": "boot ROM routine; measured by bootrom_frames.py on the B2 image",
+   "configs": [
+    "PICO",
+    "PICO_UART",
+    "PICO_DIAG",
+    "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_LEAN",
+    "PICOCALC_LEAN_DIAG"
+   ]
   },
   {
    "function": "flash_program",
@@ -953,7 +1007,31 @@
    "text": "].d_ioctl",
    "table": "bdevsw",
    "struct": "bdevsw",
-   "member": "d_ioctl"
+   "member": "d_ioctl",
+   "configs": [
+    "PICO",
+    "PICO_UART",
+    "PICO_DIAG",
+    "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_LEAN",
+    "PICOCALC_LEAN_DIAG"
+   ]
+  },
+  {
+   "function": "bdev_trim",
+   "text": "->d_ioctl",
+   "table": "bdevsw",
+   "struct": "bdevsw",
+   "member": "d_ioctl",
+   "configs": [
+    "PICO",
+    "PICO_UART",
+    "PICO_DIAG",
+    "PICOCALC",
+    "PICOCALC_LEAN",
+    "PICOCALC_LEAN_DIAG"
+   ]
   },
   {
    "function": "bdev_checkpoint",
@@ -972,6 +1050,7 @@
     "PICO",
     "PICO_DIAG",
     "PICOCALC",
+    "PICOCALC_SD",
     "PICOCALC_LEAN",
     "PICOCALC_LEAN_DIAG"
    ]
@@ -997,6 +1076,8 @@
    "member": "d_ioctl",
    "configs": [
     "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG",
     "PICOCALC_LEAN",
     "PICOCALC_LEAN_DIAG"
    ]
@@ -1009,6 +1090,8 @@
    ],
    "configs": [
     "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG",
     "PICOCALC_LEAN",
     "PICOCALC_LEAN_DIAG"
    ]
@@ -1027,6 +1110,8 @@
    "why": "sd_swapfixed names the configured backing device, not the swap pseudo-device",
    "configs": [
     "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG",
     "PICOCALC_LEAN",
     "PICOCALC_LEAN_DIAG"
    ]
@@ -1045,6 +1130,8 @@
    "why": "sd_swapfixed names the configured backing device, not the swap pseudo-device",
    "configs": [
     "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG",
     "PICOCALC_LEAN",
     "PICOCALC_LEAN_DIAG"
    ]
@@ -1058,6 +1145,8 @@
    "why": "rawrw passes the character device's own d_strategy",
    "configs": [
     "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG",
     "PICOCALC_LEAN",
     "PICOCALC_LEAN_DIAG"
    ]
@@ -1070,6 +1159,8 @@
    "member": "select",
    "configs": [
     "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG",
     "PICOCALC_LEAN",
     "PICOCALC_LEAN_DIAG"
    ]
@@ -1082,6 +1173,8 @@
    "member": "xfer",
    "configs": [
     "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG",
     "PICOCALC_LEAN",
     "PICOCALC_LEAN_DIAG"
    ]
@@ -1094,6 +1187,8 @@
    "member": "micros",
    "configs": [
     "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG",
     "PICOCALC_LEAN",
     "PICOCALC_LEAN_DIAG"
    ]
@@ -1106,6 +1201,8 @@
    "member": "xfer",
    "configs": [
     "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG",
     "PICOCALC_LEAN",
     "PICOCALC_LEAN_DIAG"
    ]
@@ -1118,6 +1215,8 @@
    "member": "select",
    "configs": [
     "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG",
     "PICOCALC_LEAN",
     "PICOCALC_LEAN_DIAG"
    ]
@@ -1130,6 +1229,7 @@
    "member": "micros",
    "configs": [
     "PICOCALC",
+    "PICOCALC_SD",
     "PICOCALC_LEAN",
     "PICOCALC_LEAN_DIAG"
    ]
@@ -1142,6 +1242,8 @@
    "member": "xfer",
    "configs": [
     "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG",
     "PICOCALC_LEAN",
     "PICOCALC_LEAN_DIAG"
    ]
@@ -1154,6 +1256,8 @@
    "member": "speed",
    "configs": [
     "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG",
     "PICOCALC_LEAN",
     "PICOCALC_LEAN_DIAG"
    ]
@@ -1166,6 +1270,8 @@
    "member": "select",
    "configs": [
     "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG",
     "PICOCALC_LEAN",
     "PICOCALC_LEAN_DIAG"
    ]
@@ -1178,6 +1284,8 @@
    "member": "xfer",
    "configs": [
     "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG",
     "PICOCALC_LEAN",
     "PICOCALC_LEAN_DIAG"
    ]
@@ -1190,6 +1298,8 @@
    "member": "micros",
    "configs": [
     "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG",
     "PICOCALC_LEAN",
     "PICOCALC_LEAN_DIAG"
    ]
@@ -1202,6 +1312,8 @@
    "member": "xfer",
    "configs": [
     "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG",
     "PICOCALC_LEAN",
     "PICOCALC_LEAN_DIAG"
    ]
@@ -1214,8 +1326,138 @@
    "member": "micros",
    "configs": [
     "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG",
     "PICOCALC_LEAN",
     "PICOCALC_LEAN_DIAG"
+   ]
+  },
+  {
+   "function": "clock_catchup_sample",
+   "text": "read_timer(",
+   "targets": [
+    "timer_us"
+   ],
+   "why": "clock_catchup() is the only kernel caller and passes these two functions by name",
+   "configs": [
+    "PICOCALC_SD_DIAG"
+   ]
+  },
+  {
+   "function": "clock_catchup_sample",
+   "text": "read_pending(",
+   "targets": [
+    "systick_pending"
+   ],
+   "why": "clock_catchup() is the only kernel caller and passes these two functions by name",
+   "configs": [
+    "PICOCALC_SD_DIAG"
+   ]
+  },
+  {
+   "function": "flash_hook_program",
+   "text": "rom(offset",
+   "rom": "RP",
+   "bytes": 88,
+   "why": "boot ROM routine; measured by bootrom_frames.py on the B2 image; flash_program() and flash_erase(), the only callers, pass flrom.program and flrom.erase",
+   "configs": [
+    "PICOCALC_SD_DIAG"
+   ]
+  },
+  {
+   "function": "flash_hook_erase",
+   "text": "rom(offset",
+   "rom": "RE",
+   "bytes": 88,
+   "why": "boot ROM routine; measured by bootrom_frames.py on the B2 image; flash_program() and flash_erase(), the only callers, pass flrom.program and flrom.erase",
+   "configs": [
+    "PICOCALC_SD_DIAG"
+   ]
+  },
+  {
+   "function": "flash_hook_program",
+   "text": "fire(",
+   "targets": [
+    "flash_hook_reset"
+   ],
+   "why": "flash_program() and flash_erase() pass this function by name",
+   "configs": [
+    "PICOCALC_SD_DIAG"
+   ]
+  },
+  {
+   "function": "flash_hook_erase",
+   "text": "fire(",
+   "targets": [
+    "flash_hook_reset"
+   ],
+   "why": "flash_program() and flash_erase() pass this function by name",
+   "configs": [
+    "PICOCALC_SD_DIAG"
+   ]
+  },
+  {
+   "function": "flash_hook_reset",
+   "text": "flrom.flush",
+   "rom": "FC",
+   "bytes": 8,
+   "why": "boot ROM routine; measured by bootrom_frames.py on the B2 image",
+   "configs": [
+    "PICOCALC_SD_DIAG"
+   ]
+  },
+  {
+   "function": "usb_reset_to_bootsel",
+   "text": "rom_reset(",
+   "rom": "UB",
+   "bytes": 16,
+   "why": "boot ROM routine; measured by bootrom_frames.py on the B2 image",
+   "configs": [
+    "PICOCALC_SD_DIAG"
+   ]
+  },
+  {
+   "function": "sd_ready",
+   "text": "o->micros(",
+   "member": "micros",
+   "table": "sd_ops",
+   "struct": "sdspi_ops",
+   "why": "the card operations table; -Og keeps this helper out of line",
+   "configs": [
+    "PICOCALC_SD_DIAG"
+   ]
+  },
+  {
+   "function": "sd_ready",
+   "text": "o->xfer(",
+   "member": "xfer",
+   "table": "sd_ops",
+   "struct": "sdspi_ops",
+   "why": "the card operations table; -Og keeps this helper out of line",
+   "configs": [
+    "PICOCALC_SD_DIAG"
+   ]
+  },
+  {
+   "function": "sd_tail",
+   "text": "o->xfer(",
+   "member": "xfer",
+   "table": "sd_ops",
+   "struct": "sdspi_ops",
+   "why": "the card operations table; -Og keeps this helper out of line",
+   "configs": [
+    "PICOCALC_SD_DIAG"
+   ]
+  },
+  {
+   "function": "media_gone",
+   "text": "].d_ioctl",
+   "table": "bdevsw",
+   "struct": "bdevsw",
+   "member": "d_ioctl",
+   "why": "the block device of a mount; -Og keeps this helper out of line",
+   "configs": [
+    "PICOCALC_SD_DIAG"
    ]
   }
  ],
@@ -1245,6 +1487,14 @@
    "function": "errno_message_expand",
    "depth": 5,
    "reason": "the deepest left expansion of errno_message_rules, computed from the table at f48e19c9"
+  },
+  {
+   "function": "cnputc",
+   "depth": 2,
+   "reason": "the nested call sends the carriage return after a newline, which is not a newline; the other kernels compile it as a jump",
+   "configs": [
+    "PICOCALC_SD_DIAG"
+   ]
   }
  ],
  "nesting": [
@@ -1258,21 +1508,7 @@
    "overlay": "swap"
   }
  ],
- "excluded": [
-  {
-   "callee": "panic",
-   "reason": "left out of each root's own chain; the overlay named panic counts it where it is called",
-   "on_top": {
-    "depth": 2,
-    "cut": true,
-    "then_without": [
-     "rp2040_shutdown_sync"
-    ],
-    "reason": "panicstr is set on the first entry, so the second asks boot for RB_NOSYNC and the sync is not entered again; a third entry needs wakeup to find its queue broken once more while the second panic prints, and is left out"
-   },
-   "overlay": "panic"
-  }
- ],
+ "excluded": [],
  "reentry": [
   {
    "function": "ttypend",
@@ -1910,7 +2146,51 @@
     "gpiorw",
     "blkoverlap"
    ],
-   "reason": "the inode is a regular file, a directory or a symbolic link, so rwip takes no character-device or block-device arm"
+   "reason": "the inode is a regular file, a directory or a symbolic link, so rwip takes no character-device or block-device arm",
+   "configs": [
+    "PICO",
+    "PICO_UART",
+    "PICO_DIAG",
+    "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_LEAN",
+    "PICOCALC_LEAN_DIAG"
+   ]
+  },
+  {
+   "caller": "core",
+   "callee": "rdwri",
+   "without": [
+    "cnread",
+    "cnwrite",
+    "syread",
+    "sywrite",
+    "uartread",
+    "uartwrite",
+    "usbread",
+    "usbwrite",
+    "lcdread",
+    "lcdwrite",
+    "mmrw",
+    "swcread",
+    "swcwrite",
+    "norw",
+    "ptsread",
+    "ptswrite",
+    "ptcread",
+    "ptcwrite",
+    "kbdread",
+    "pcmwrite",
+    "pcmread",
+    "sdread",
+    "sdwrite",
+    "gpiorw",
+    "blkoverlap"
+   ],
+   "reason": "the inode is a regular file, a directory or a symbolic link, so rwip takes no character-device or block-device arm",
+   "configs": [
+    "PICOCALC_SD_DIAG"
+   ]
   },
   {
    "caller": "readlink",
@@ -2030,6 +2310,8 @@
    "require": "\\b(PSWP|PINOD|PRIBIO)\\b|\\bPZERO *(-|\\))|\\bILOCK *\\(",
    "configs": [
     "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG",
     "PICOCALC_LEAN",
     "PICOCALC_LEAN_DIAG"
    ]
@@ -2044,21 +2326,34 @@
    "require": "\\b(PSWP|PINOD|PRIBIO)\\b|\\bPZERO *(-|\\))|\\bILOCK *\\(",
    "configs": [
     "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG",
     "PICOCALC_LEAN",
     "PICOCALC_LEAN_DIAG"
    ]
   },
   {
    "caller": "pcm_nap",
-   "callee": "sleep",
+   "callee": "tsleep",
    "without": [
     "issignal"
    ],
    "reason": "every sleep here is at PZERO or below, so tsleep neither catches nor tests a signal",
    "require": "\\b(PSWP|PINOD|PRIBIO)\\b|\\bPZERO *(-|\\))|\\bILOCK *\\(",
    "configs": [
-    "PICOCALC"
+    "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG"
    ]
+  },
+  {
+   "caller": "panic_body",
+   "callee": "boot",
+   "without": [
+    "rp2040_shutdown_sync"
+   ],
+   "require": "\\bRB_NOSYNC\\b",
+   "reason": "boot() skips the sync when howto holds RB_NOSYNC"
   }
  ],
  "exempt": [
@@ -2099,8 +2394,17 @@
    "reason": "the renderer's vector in assembly: it leaves the interrupted stack with only the exception frame on it (the root named render-entry) and calls lcdrender on lcd_render_stack with eight bytes pushed (the root named render)",
    "configs": [
     "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG",
     "PICOCALC_LEAN",
     "PICOCALC_LEAN_DIAG"
+   ]
+  },
+  {
+   "function": "sd_tail",
+   "reason": "sd.o stores the address of the PSRAM array the linker script gives this name; the static function of sdspi.c is only called",
+   "configs": [
+    "PICOCALC_SD_DIAG"
    ]
   }
  ],
@@ -2108,11 +2412,16 @@
   {
    "name": "swap",
    "label": "with buffers of the swap pseudo-device"
+  }
+ ],
+ "leaves": [
+  {
+   "function": "panic",
+   "reason": "masks interrupts and restarts on the panic stack (rp2040/panic.c); the root named panic counts what runs there"
   },
   {
-   "name": "panic",
-   "label": "with a panic",
-   "once": true
+   "function": "fault_restart",
+   "reason": "copies a kernel fault frame to the panic stack and runs there"
   }
  ]
 }

@@ -165,6 +165,10 @@
 #include <machine/intr.h>
 #include <machine/scb.h>
 
+#ifdef __ARM_ARCH_6M__
+#define PANIC_ENTRY                     /* rp2040/panic.c defines panic(). */
+#endif
+
 /*
  * Macros to decode processor status word.
  */

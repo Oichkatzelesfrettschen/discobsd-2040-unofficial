@@ -186,7 +186,7 @@ static uint8_t imask, crtc_index, crt_flip, cmos_index;
 #define SLICE_MIN	64u		/* the fewest steps between polls */
 
 struct pit {
-	uint32_t t0;		/* the clock counting started at */
+	uint32_t t0;		/* the guest's time counting started at */
 	uint32_t held;		/* clocks counted when gate 2 went low */
 	uint32_t count;		/* the count loaded, 1 to 65536 */
 	uint16_t latch;		/* the count latched for reading */
@@ -202,6 +202,7 @@ struct pit {
 static struct pit pit[3];
 static uint32_t pit_t;		/* the clock at the last poll */
 static uint32_t pit_last;	/* the latest clock a read has seen */
+static uint32_t pit_lag;	/* clocks the guest's time is behind it */
 static uint32_t pit_step = PIT_TSTEP;
 static uint32_t irq_at;		/* counter 0's next interrupt */
 static uint8_t irq_armed, port61;
@@ -1651,8 +1652,9 @@ pit_now(void)
 	return (pit_last);
 }
 
-/* Clocks counter n has counted: none before its count is loaded, and
- * those up to the fall of its gate while gate 2 is low. */
+/* Clocks counter n has counted by now, the guest's time: none before its
+ * count is loaded, and those up to the fall of its gate while gate 2 is
+ * low. */
 static uint32_t
 pit_elapsed(unsigned n, uint32_t now)
 {
@@ -1734,10 +1736,9 @@ pit_out(unsigned n, uint32_t now)
 	}
 }
 
-/* Counter 0's interrupts due by now, as many waiting as clk_owe() allows,
- * raised on line 0 when it is free. */
+/* Counter 0's interrupts due by now, as many waiting as clk_owe() allows. */
 static void
-pit_irq(struct i86 *c, uint32_t now)
+pit_owe(uint32_t now)
 {
 	while (irq_armed && (int32_t)(now - irq_at) >= 0) {
 		ticks_due = clk_owe(ticks_due, pit[0].count);
@@ -1748,54 +1749,74 @@ pit_irq(struct i86 *c, uint32_t now)
 		} else
 			irq_armed = 0;
 	}
+}
+
+/* The same, and one of them raised on line 0 when it is free. With the last
+ * one raised the guest's time is the host's again. */
+static void
+pit_irq(struct i86 *c, uint32_t now)
+{
+	pit_owe(now);
 	if (ticks_due && !(pic_irr & 1)) {
-		ticks_due--;
+		if (--ticks_due == 0)
+			pit_lag = 0;
 		pic_irr |= 1;
 		pic_update(c);
 	}
 }
 
 /*
- * The time a guest read of the 8254 sees. A host that slept past counter
- * 0's deadlines leaves their interrupts waiting (clk_owe()), raised one at
- * each poll; while one waits and the guest could take it now (interrupts
- * on, line 0 unmasked and out of service), the guest sees the time of the
- * oldest one not yet raised, as on a machine that never paused: it cannot
- * read time past an interrupt it has not had. The one already raised is
- * taken at the next instruction. The view never goes back.
+ * The guest's time, which its reads of the 8254 see: pit_lag clocks behind
+ * now. A host that slept past counter 0's deadlines leaves their interrupts
+ * waiting (clk_owe()), raised one at each poll. While one waits and the
+ * guest could take it now (interrupts on, line 0 unmasked and out of
+ * service), its time is that of the oldest one not yet raised, as on a
+ * machine that never paused: it cannot read time past an interrupt it has
+ * not had. The one already raised is taken at the next instruction. A guest
+ * that cannot take one sees time go on from there with its instructions,
+ * and a pause of the host only as far as the interrupts that no longer
+ * wait. The lag shrinks at a poll or as an interrupt is raised, never at
+ * an access: a count written to counter 0 leaves counter 2 where it was,
+ * and a lag it finds lasts until the new period's interrupt. The guest's
+ * time never goes back, and each poll carries it along, so that pit_seen
+ * stays within half the clock's range of now.
  */
 static uint32_t pit_seen;
 
 static uint32_t
-pit_view(struct i86 *c)
+pit_guest(struct i86 *c, uint32_t now, uint32_t pause, int poll)
 {
-	uint32_t now = pit_now(), t = now;
+	uint32_t t, late;
 	unsigned held;
 
-	pit_irq(c, now);
 	held = ticks_due;
-	if (held && irq_armed && (c->fl & F_IF) && !(imask & 1) &&
-	    !(pic_isr & 1) && (pit[0].mode == 2 || pit[0].mode == 3)) {
-		t = irq_at - held * pit[0].count;
-		if ((int32_t)(t - now) > 0)
-			t = now;
+	if (held && irq_armed && (pit[0].mode == 2 || pit[0].mode == 3)) {
+		late = now - (irq_at - held * pit[0].count);
+		if ((int32_t)late < 0)
+			late = 0;
+		pit_lag += pause;
+		if (pit_lag > late ? poll :
+		    (c->fl & F_IF) && !(imask & 1) && !(pic_isr & 1))
+			pit_lag = late;
 	}
+	t = now - pit_lag;
 	if ((int32_t)(t - pit_seen) < 0)
 		t = pit_seen;
 	pit_seen = t;
+	pit_lag = now - t;
 	return (t);
 }
 
 /* Steps until counter 0's next interrupt when that comes sooner than a
  * poll's worth of clocks, which a periodic count shorter than a poll
  * makes happen; otherwise a whole run. An interrupt still waiting is due
- * now. */
+ * now, unless line 0 is masked. */
 static unsigned
 slice_left(void)
 {
 	uint32_t d, poll = PC_STEPS * pit_step >> 8;
 
-	if (ticks_due)
+	if (ticks_due && !(imask & 1))
 		return (SLICE_MIN);
 
 	if (!irq_armed ||
@@ -1810,11 +1831,42 @@ slice_left(void)
 	return (d < SLICE_MIN ? SLICE_MIN : d);
 }
 
+/* A shorter wait for the next interrupt takes effect inside this run. */
+static void
+slice_cut(void)
+{
+	unsigned end = pc_step + slice_left();
+
+	if (end < pc_slice)
+		pc_slice = end;
+}
+
+/* The guest's time at an access to the 8254. An interrupt that falls due
+ * by now is raised here when none waits; one that waits is left to the
+ * next poll, so that a handler that reads the timer is not entered again
+ * by its own read. */
+static uint32_t
+pit_view(struct i86 *c)
+{
+	uint32_t now = pit_now();
+
+	if (!ticks_due)
+		pit_irq(c, now);
+	if (ticks_due)
+		slice_cut();
+	return (pit_guest(c, now, 0, 0));
+}
+
+/* A count for counter 0 ends the period it finds, at the guest's time. The
+ * old period's interrupts still waiting are dropped, those due after that
+ * time and those a guest with interrupts closed has read past; the one
+ * already raised stays. The new period's that the host has already passed
+ * wait instead. */
 static void
 pit_load(struct i86 *c, unsigned n, unsigned v)
 {
 	struct pit *p = &pit[n];
-	uint32_t now = pit_now();
+	uint32_t now = pit_view(c);
 
 	if (p->bcd)
 		v = bcd_bin(v);
@@ -1824,12 +1876,11 @@ pit_load(struct i86 *c, unsigned n, unsigned v)
 	p->shown = 0;
 	p->armed = 1;
 	if (n == 0) {
+		ticks_due = 0;
 		irq_at = now + p->count;
 		irq_armed = 1;
-		pit_irq(c, now);
-		/* A faster rate takes effect inside the current run. */
-		if (pc_step + slice_left() < pc_slice)
-			pc_slice = pc_step + slice_left();
+		pit_owe(pit_now());
+		slice_cut();
 	}
 }
 
@@ -1917,16 +1968,17 @@ pit_control(struct i86 *c, unsigned v)
 	pit[n].bcd = (uint8_t)(v & 1);
 	pit[n].armed = pit[n].wnext = pit[n].rnext = pit[n].latched = 0;
 	pit[n].slatched = 0;
+	/* The counter stops until its count is written. */
 	if (n == 0)
-		irq_armed = 0;
+		irq_armed = ticks_due = 0;
 }
 
 /* Port 61h: gate 2 in bit 0. Its fall holds the count; its rise restarts
  * it in modes 2 and 3 and lets it go on in the others. */
 static void
-port61_out(unsigned v)
+port61_out(struct i86 *c, unsigned v)
 {
-	uint32_t now = pit_now();
+	uint32_t now = pit_view(c);
 
 	if ((v ^ port61) & 1) {
 		if (!(v & 1))
@@ -2061,7 +2113,7 @@ pc_out(struct i86 *c, unsigned port, unsigned v, int w)
 		pit_control(c, v);
 		break;
 	case 0x61:
-		port61_out(v);
+		port61_out(c, v);
 		break;
 	case 0x70:
 		cmos_index = (uint8_t)v;
@@ -2103,7 +2155,8 @@ pc_poll(struct i86 *c)
 {
 	static uint32_t vt_frac, host_prev;
 	unsigned long now;
-	uint32_t clk, d, steps = pc_step;
+	uint32_t clk, d, pause, steps = pc_step;
+	uint32_t ran_to = pit_t + (steps * pit_step >> 8);
 	int waited = 0;
 	int part = pc_slice < PC_STEPS && steps >= pc_slice;
 	int ran = steps == pc_slice && !pc_idle && !c->halted;
@@ -2164,7 +2217,13 @@ pc_poll(struct i86 *c)
 				key_pump();
 			refresh();
 		}
+		/* The host's pause: clocks past those of the steps run, when
+		 * they cover a period of counter 0. */
+		pause = pit_t - ran_to;
+		if (waited || (int32_t)pause < (int32_t)pit[0].count)
+			pause = 0;
 		pit_irq(c, pit_now());
+		(void)pit_guest(c, pit_now(), pause, 1);
 		kb_next();
 		ser_poll(now);
 		ser_edge();

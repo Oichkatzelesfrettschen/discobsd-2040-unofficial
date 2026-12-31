@@ -492,7 +492,10 @@ audio_claim(void)
         "sched swaps a napping audio writer out");
 }
 
-/* Claim (W46): nice 16 and above never reaches the swap-in threshold. */
+/*
+ * The swap-in floor is the time out of core, so a high p_nice does not hold a
+ * lone candidate out (W46).
+ */
 static int
 swapped_in_at_nice(int nice)
 {
@@ -514,10 +517,27 @@ nice_claim(void)
 {
     HK_CHECK(swapped_in_at_nice(0) == 1);
     HK_CHECK(swapped_in_at_nice(15) == 1);
-    CHECK(swapped_in_at_nice(16) == 0 && proc[2].p_time == 127,
-        "a p_nice 16 process is not swapped in (current behavior)");
-    CHECK(swapped_in_at_nice(20) == 0,
-        "a p_nice 20 process is not swapped in (current behavior)");
+    CHECK(swapped_in_at_nice(16) == 1,
+        "a p_nice 16 process is swapped in");
+    CHECK(swapped_in_at_nice(20) == 1,
+        "a p_nice 20 process is swapped in");
+    /* The floor: 2 s out of core against a runnable resident. */
+    for (int nice = 0; nice <= 20; nice += 20) {
+        reset();
+        setrq(&proc[1]);
+        proc[1].p_time = 5;
+        proc[2].p_stat = SRUN;
+        proc[2].p_flag = 0;
+        proc[2].p_nice = nice;
+        proc[2].p_time = 1;
+        run_swapper();
+        CHECK(swapins[2] == 0,
+            "a process out for less than 2 s stays out");
+        proc[2].p_time = 2;
+        run_swapper();
+        CHECK(swapins[2] == 1,
+            "a process out for 2 s is swapped in");
+    }
     /* The boundary: an interruptible sleeper gives up the window. */
     reset();
     proc[1].p_stat = SSLEEP;

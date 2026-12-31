@@ -1952,7 +1952,7 @@ hang_claims_${mutation}.mutant.c: hang_claims_extract.py swap_ioctl_extract.py \
 	${PYTHON} hang_claims_extract.py --root ${TOPSRC} --output $@ \
 	    --mutation ${mutation}
 
-# The variable nice-weight or release-unlocked leaves unused stays declared.
+# The variable release-unlocked leaves unused stays declared.
 hang_claims_${mutation}.mutant.test: hang_claims_${mutation}.mutant.c \
     ${HANG_CLAIMS_DEPS}
 	${HOST_CC} ${HANG_CLAIMS_CFLAGS} -Wno-unused-variable ${ILP32} -DHK_ILP32 \
@@ -1972,11 +1972,12 @@ check-hang-claims-mutants: \
 		band-guard) expected='sched swaps a napping audio writer out' ;; \
 		band-guard-moved|moved-priorities) expected='the audio writer is dispatched before a buffer free-list waiter' ;; \
 		restore-keeps-error) expected='a restore after a failed restore succeeds with no sleep between' ;; \
-		nice-weight) expected='a p_nice 16 process is not swapped in (current behavior)' ;; \
+		nice-weight) expected='a p_nice 16 process is swapped in' ;; \
 		release-unlocked) expected='two cross execs that both hold the new image sleep on each other' ;; \
 		esac; \
 		case $$mutation in \
 		restore-keeps-error) also='sched spares a second process whose text read was good' ;; \
+		nice-weight) also='a process out for 2 s is swapped in' ;; \
 		*) also=$$expected ;; \
 		esac; \
 		first=$$(grep -m 1 'FAIL ' $$output || true); \

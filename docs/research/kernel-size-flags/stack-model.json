@@ -1881,7 +1881,7 @@
    "reason": "the inode is a regular file, a directory or a symbolic link, so rwip takes no character-device or block-device arm"
   },
   {
-   "caller": "postsig",
+   "caller": "core",
    "callee": "rdwri",
    "without": [
     "cnread",

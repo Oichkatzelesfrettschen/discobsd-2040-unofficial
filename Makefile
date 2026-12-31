@@ -1985,6 +1985,23 @@ check-core1-emulation: check-python
 
 .PHONY: check-core1 check-core1-image check-core1-emulation
 
+# What core 0 runs while execute-in-place is off stays in SRAM and the boot
+# ROM: tools/verify_rp2040_xip_off_image.py on linked fixtures, then on
+# every kernel that links the flash routines. The SD and XIP diagnostic
+# kernels stand outside MACHINE_KERNEL_CONFIGS, so they are linked first.
+check-xip-off-image: check-python .WAIT picocalc-sd-kernel .WAIT \
+		picocalc-sd-diag-kernel .WAIT xip-diagnostic-kernel
+		PYTHON=${PYTHON:Q} GCCPREFIX=${GCCPREFIX:Q} \
+		    sh tests/rp2040/xip_off_image/check.sh
+		${PYTHON} tools/verify_rp2040_xip_off_image.py \
+		    --pin tests/rp2040/xip_off_image/sites.tsv \
+		    ${MACHINE_KERNEL_CONFIGS:@c@sys/arch/rp2040/compile/${c}/unix.elf@} \
+		    sys/arch/rp2040/compile/PICOCALC_SD/unix.elf \
+		    sys/arch/rp2040/compile/PICOCALC_SD_DIAG/unix.elf \
+		    sys/arch/rp2040/compile/PICO_UART_XIP/unix.elf
+
+.PHONY: check-xip-off-image
+
 # Exercise MPU setup in the linked kernels with an independent register model.
 check-mpu-startup: check-python
 		${PYTHON} tools/unicorn/check_mpu_startup.py \
@@ -2653,6 +2670,7 @@ check-cross-kernel:	xip-diagnostic-kernel .WAIT check-picocalc-sd-layout .WAIT \
 		check-rp2040-fileops .WAIT check-rp2040-ioconf .WAIT check-rp2040-tty-roots .WAIT \
 		check-rp2040-callout-roots .WAIT check-rp2040-nlist .WAIT \
 		check-board-descriptor .WAIT check-core1-image .WAIT \
+		check-xip-off-image .WAIT \
 		check-kernel-headroom .WAIT check-hot-layout
 
 # Divider fixtures calibrate instruction windows and ELF alias extents.

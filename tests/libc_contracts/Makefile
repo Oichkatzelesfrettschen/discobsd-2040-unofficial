@@ -670,15 +670,23 @@ WAITPID_TARGET_CFLAGS=	${WAITPID_CFLAGS} -fno-common -mcpu=cortex-m0plus \
 check-waitpid-contract: waitpid_contract_test
 	${TEST_EXECUTION} run libc.waitpid.native -- ./waitpid_contract_test
 	${PYTHON} ${.CURDIR}/waitpid_contract_mutate.py ${TOPSRC} \
-	    ${HOSTCC:Q} ${.CURDIR}/waitpid_contract_test.c
+	    ${HOSTCC:Q} ${.CURDIR}/waitpid_contract_test.c \
+	    ${.CURDIR}/wait_status_test.c
 
 check-waitpid-contract-cross:
 	${ARM_COMPILER} ${WAITPID_TARGET_CFLAGS} -fsyntax-only \
 	    ${TARGET_DIR}/waitpid.c
+	${ARM_COMPILER} ${WAITPID_TARGET_CFLAGS} -fsyntax-only \
+	    ${.CURDIR}/wait_status_test.c
 
-waitpid_contract_test: waitpid_contract_test.c waitpid_contract.o
+waitpid_contract_test: waitpid_contract_test.c waitpid_contract.o \
+    wait_status_contract.o
 	${HOSTCC} ${WAITPID_CFLAGS} -o $@ waitpid_contract_test.c \
-	    waitpid_contract.o
+	    waitpid_contract.o wait_status_contract.o
+
+wait_status_contract.o: wait_status_test.c ${TOPSRC}/sys/sys/wait.h
+	${HOSTCC} ${WAITPID_CFLAGS} -nostdinc -isystem ${TOPSRC}/include \
+	    -c -o $@ ${.CURDIR}/wait_status_test.c
 
 waitpid_contract.o: ${TARGET_DIR}/waitpid.c
 	${HOSTCC} ${WAITPID_SOURCE_CFLAGS} -c -o $@ ${TARGET_DIR}/waitpid.c
@@ -2121,7 +2129,7 @@ clean:
 	rm -f ansi_contract_test ansi_contract_test32 ansi_contract_test32_san \
 		${ANSI_OBJS} ${ANSI_OBJS32} ${ANSI_SAN32_OBJS} \
 		ansi_shared_byte_bad.o ansi_shared_byte_bad_test ansi_shared_byte_bad.log stdio_lock_bad.log
-	rm -f waitpid_contract_test waitpid_contract.o
+	rm -f waitpid_contract_test waitpid_contract.o wait_status_contract.o
 	rm -f strsignal_mkdtemp_contract_test strsignal_contract_main.o \
 		${STRSIGNAL_OBJS} strsignal_mkdtemp_*.mutant.c \
 		strsignal_mkdtemp_*.mutant.o strsignal_mkdtemp_*.mutant.test \

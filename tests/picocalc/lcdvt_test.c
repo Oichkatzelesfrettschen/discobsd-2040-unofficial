@@ -912,6 +912,7 @@ scenario_panic(void)
 	const char *p;
 
 	panic_setup();
+	lcdabandon();			/* panic_release(), then panic_body() */
 	panicstr = "test";
 	for (p = "\r\npanic: the end\r\n"; *p != '\0'; p++)
 		lcdputc(0, *p);

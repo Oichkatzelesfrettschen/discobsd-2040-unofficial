@@ -592,8 +592,8 @@ log (int level, char *fmt, ...)
  * sync the disks as this often leads to recursive panics.
  */
 #ifdef PANIC_ENTRY
-/* dev/flash.c provides this with the flash root; absent, the call is skipped. */
-void fl_panic_checkpoint(void) __attribute__((__weak__));
+/* dev/flash.c, which every rp2040 kernel links. */
+void fl_panic_checkpoint(void);
 __dead void panic_body(char *s);
 
 /*
@@ -611,7 +611,7 @@ panic_body(char *s)
     if (first)
         panicstr = s;
     printf ("panic: %s\n", s);
-    if (first && fl_panic_checkpoint != NULL)
+    if (first)
         fl_panic_checkpoint();
     boot (rootdev, RB_HALT | RB_DUMP | RB_NOSYNC);
 }

@@ -2406,10 +2406,6 @@
    "configs": [
     "PICOCALC_SD_DIAG"
    ]
-  },
-  {
-   "function": "fl_panic_checkpoint",
-   "reason": "panic_body tests its address, weak, before the direct call"
   }
  ],
  "overlays": [

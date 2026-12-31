@@ -371,15 +371,19 @@ measure physical-board timing.
 
 `check-panic-qemu` executes the panic path's own source text as Thumb-1 code
 under qemu-user: the stack switch and guard release of `rp2040/panic.c`,
-`panic_body()`, `boot()` and `fl_panic_checkpoint()`, with stubs for the
-console, the guards and the flash. Each panic is raised with 256 bytes of a
+`panic_body()`, `boot()`, `fl_panic_checkpoint()` and `fl_checkpoint()`,
+with stubs for the console, the guards, `flioctl()` and the Dhara map. Each panic is raised with 256 bytes of a
 painted render stack left. The fixture requires the message and `halted`, no
-sync, a checkpoint only for a first panic with a flash root and a free
-scratch page, the three guards released, unwritten words below the stack, an
+sync, a checkpoint only for a first panic with a flash root, a ready map and a
+free scratch page, after the message, the three guards released before the
+first print, an aligned stack, interrupts masked by the first instruction of
+`panic()`, the raising SP and LR saved, unwritten words below the stack, an
 intact copy of an overlapping fault frame and the restart point of a kernel
 without the panel. Mutants that restore the sync, checkpoint with the scratch
-page held, drop the guard release, checkpoint on a second panic and drop the
-stack switch must each return their own status. Firmware CI owns the gate
+page held or the map not ready, drop or delay the guard release, checkpoint
+on a second panic or before the message, drop the stack switch, the masking or
+the SP and LR save, and misalign the stack must each be rejected for their
+named reason. Firmware CI owns the gate
 through `check-qemu`. qemu-user does not show PRIMASK, exception entry, the
 depth of the real console print or the panel.
 

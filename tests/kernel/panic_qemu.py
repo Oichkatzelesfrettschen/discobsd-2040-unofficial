@@ -40,9 +40,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# -Wno-address: the fixture links the checkpoint, so panic_body()'s weak-symbol
-# test is always true here.
-FLAGS = ("-std=gnu17", "-Wall", "-Wextra", "-Werror", "-Wno-address", "-ffreestanding",
+FLAGS = ("-std=gnu17", "-Wall", "-Wextra", "-Werror", "-ffreestanding",
          "-fno-builtin", "-fno-strict-aliasing", "-mcpu=cortex-m0plus",
          "-mthumb", "-mfloat-abi=soft", "-Os")
 
@@ -57,7 +55,7 @@ REASONS = {0: "pass", 10: "panic message not printed", 11: "halted not printed",
            21: "raising SP and LR not saved for the dump"}
 
 SCENARIOS = ("flash root, scratch free", "scratch owned", "root not flash",
-             "second panic", "kernel fault", "flash map not ready", "swap unit root")
+             "second panic", "kernel fault", "flash map not ready")
 
 PREFIX = r"""
 typedef unsigned int u_int;
@@ -72,8 +70,8 @@ typedef unsigned short dev_t;
 #define NODEV ((dev_t)-1)
 #define major(d) ((d) >> 8)
 #define minor(d) ((d) & 0xff)
-#define flunit(d) (minor(d) >> 3)
-#define FL_UNIT_FS 0
+#define DIOCCHECKPOINT 1u
+typedef char *caddr_t;
 #define FLS_FREE 0
 #define FLS_MAP 2
 #define ROM_CODE(a, b) 0
@@ -162,6 +160,7 @@ printed(const char *want)
     return 0;
 }
 
+static int fl_checkpoint(void);
 static void flstrategy(struct buf *bp __unused) {}
 static void other(struct buf *bp __unused) {}
 static int splbio(void) { return 0; }
@@ -175,6 +174,13 @@ dhara_map_sync(int *map __unused, dhara_error_t *err __unused)
     if (!printed("panic: %s\n"))
         leave(20);
     checkpoints++;
+    return 0;
+}
+static int
+flioctl(dev_t dev __unused, u_int cmd __unused, caddr_t addr,
+    int flag __unused)
+{
+    *(int *)addr = fl_checkpoint();
     return 0;
 }
 static void rp2040_shutdown_sync(int howto __unused) { synced++; }
@@ -262,7 +268,7 @@ main(void)
         area.stack[i] = PAINT;
     bdevsw[1].d_strategy = SCENARIO == 2 ? other : flstrategy;
     bdevsw[0].d_strategy = other;
-    rootdev = 1 << 8 | (SCENARIO == 6 ? 8 : 0);
+    rootdev = 1 << 8;
     flscratch_owner = SCENARIO == 1 ? FLS_MAP : FLS_FREE;
     flmap_ready = SCENARIO != 5;
     if (SCENARIO == 3)
@@ -351,15 +357,14 @@ def sources():
     disk = read("sys/arch/rp2040/dev/flash.c")
     ready = cut(disk, "static int\nfl_checkpoint(void)\n{", "\n}\n", "map sync") + "\n}\n"
     flash = cut(disk, "void\nfl_panic_checkpoint(void)", "\n}\n", "checkpoint") + "\n}\n"
-    body = cut(prf, "/* dev/flash.c provides this", "#else\nvoid\npanic(", "panic_body")
-    body = body.replace("__attribute__((__weak__))", "")
+    body = cut(prf, "/* dev/flash.c, which every", "#else\nvoid\npanic(", "panic_body")
     switch = cut(read("sys/arch/rp2040/rp2040/panic.c"),
                  "__attribute__((used)) static u_int", None, "switch")
     return {"switch": switch, "body": body, "boot": boot, "ready": ready,
             "flash": flash}
 
 
-CHECKPOINT = "    if (first && fl_panic_checkpoint != NULL)\n        fl_panic_checkpoint();\n"
+CHECKPOINT = "    if (first)\n        fl_panic_checkpoint();\n"
 MESSAGE = '    printf ("panic: %s\\n", s);\n'
 CPSID = '"\tcpsid\ti\t\t\\n\\t"\n'
 PUSH = '"\tpush\t{r5, r6}\t\\n\\t"\n'
@@ -370,9 +375,7 @@ MUTANTS = (
     ("sync restored",
      (("body", "RB_HALT | RB_DUMP | RB_NOSYNC", "RB_HALT | RB_DUMP"),), 0, 12),
     ("checkpoint with the scratch owned",
-     (("flash", " || flscratch_owner != FLS_FREE", ""),), 1, 13),
-    ("swap unit checkpoints",
-     (("flash", "flunit(rootdev) != FL_UNIT_FS ||", ""),), 6, 13),
+     (("flash", " ||\n\t    flscratch_owner != FLS_FREE", ""),), 1, 13),
     ("map not ready checkpoints",
      (("ready", "\tif (!flmap_ready)\n\t\treturn 0;\n", ""),), 5, 13),
     ("guard release dropped", (("switch", RELEASE, ""),), 0, 14),
@@ -380,7 +383,7 @@ MUTANTS = (
      (("switch", RELEASE, ""),
       ("body", MESSAGE, MESSAGE + "    panic_release();\n")), 0, 14),
     ("second panic checkpoints",
-     (("body", "first && fl_panic_checkpoint", "fl_panic_checkpoint"),), 3, 13),
+     (("body", CHECKPOINT, "    fl_panic_checkpoint();\n"),), 3, 13),
     ("checkpoint before the message",
      (("body", MESSAGE + CHECKPOINT, CHECKPOINT + MESSAGE),), 0, 20),
     ("restart dropped",

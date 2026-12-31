@@ -337,8 +337,7 @@ lcd_vtswitch(void)
 
 /*
  * End an owner that will never resume. Called by panic_release()
- * (rp2040/panic.c) on a panic or kernel fault, before it prints, and by the
- * putc path when panicstr is set and the drawer has not been released.
+ * (rp2040/panic.c) on a panic or kernel fault, before it prints.
  */
 void
 lcdabandon(void)
@@ -621,12 +620,10 @@ lcdputc(dev_t dev __unused, char c)
 		/*
 		 * The panic printer draws with interrupts masked (panic()
 		 * masks them), so no renderer or nested output can interrupt
-		 * or abandon it; an owner it interrupted, which will never
-		 * resume, is abandoned once.
+		 * or abandon it; panic_release() has already abandoned an
+		 * owner it interrupted, which will never resume.
 		 */
 		s = splhigh();
-		if (!lcd_abandoned)
-			lcdabandon();
 		defer_put((u_char)c);
 		if (lcd_acquire())
 			lcd_release();

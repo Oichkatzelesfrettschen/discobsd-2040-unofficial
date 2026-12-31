@@ -1814,11 +1814,11 @@ and release of swap, `rwip()` and `pcmwrite()`, extracted together, against a
 modeled context switch, block device, `namei()` and swapper copies. It executes
 39 checks: a script that names itself, by path, link or a two-script cycle, is
 refused with ENOEXEC after one interpreter level with no lock held; `sched()`
-swaps a napping audio writer out; wakeup order by sleep priority. Cases named
-"current behavior" or for a hazard record defects that stand: a swapped-out
-process at `p_nice` 16 or above is not swapped in against a runnable resident;
-a failed text read fails the next restore when proc 0 does not sleep between;
-two cross execs that hold their new images sleep on each other, a schedule that
+swaps a napping audio writer out; wakeup order by sleep priority. A failed
+text read leaves the next restore able to read, with or without a sleep of proc 0
+between. Cases named "current behavior" or for a hazard record defects that
+stand: a swapped-out process at `p_nice` 16 or above is not swapped in against a
+runnable resident; two cross execs that hold their new images sleep on each other, a schedule that
 needs a sleep before `exec_text_release()`. A repair of one of these changes its
 case. `check-hang-claims-mutants` rejects eight mutants at named checks. The
 fixture leaves latency and audible behavior to the board.

@@ -1922,7 +1922,7 @@ hostkern32.o: hostkern.c hostkern.h
 # write, extracted together and run against a modeled context switch and
 # block device. Each mutant fails first at the check named here.
 HANG_CLAIMS_MUTANTS=	script-locked interpreted-ignored band-guard \
-    band-guard-moved moved-priorities restore-clears-error nice-weight \
+    band-guard-moved moved-priorities restore-keeps-error nice-weight \
     release-unlocked
 HANG_CLAIMS_SRC=	${TOPSRC}/sys/kern/kern_synch.c \
     ${TOPSRC}/sys/kern/vm_sched.c ${TOPSRC}/sys/kern/ufs_bio.c \
@@ -1971,16 +1971,21 @@ check-hang-claims-mutants: \
 		interpreted-ignored) expected='a script gets one interpreter level' ;; \
 		band-guard) expected='sched swaps a napping audio writer out' ;; \
 		band-guard-moved|moved-priorities) expected='the audio writer is dispatched before a buffer free-list waiter' ;; \
-		restore-clears-error) expected='a failed restore fails the next restore with no sleep between (current behavior)' ;; \
+		restore-keeps-error) expected='a restore after a failed restore succeeds with no sleep between' ;; \
 		nice-weight) expected='a p_nice 16 process is not swapped in (current behavior)' ;; \
 		release-unlocked) expected='two cross execs that both hold the new image sleep on each other' ;; \
+		esac; \
+		case $$mutation in \
+		restore-keeps-error) also='sched spares a second process whose text read was good' ;; \
+		*) also=$$expected ;; \
 		esac; \
 		first=$$(grep -m 1 'FAIL ' $$output || true); \
 		case $$first in \
 		*": $$expected") matched=1 ;; \
 		*) matched=0 ;; \
 		esac; \
-		if [ "$$status" -ne 1 ] || [ "$$matched" -ne 1 ]; then \
+		if [ "$$status" -ne 1 ] || [ "$$matched" -ne 1 ] || \
+		    ! grep -qF -- ": $$also" $$output; then \
 			cat $$output >&2; \
 			echo "FAIL hang claims $$mutation mutation rejection" >&2; \
 			exit 1; \

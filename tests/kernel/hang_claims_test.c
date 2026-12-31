@@ -529,7 +529,7 @@ nice_claim(void)
     HK_CHECK(swapins[2] == 1);
 }
 
-/* Claim (W45): one failed text read fails every later restore. */
+/* A failed text read leaves the next restore able to read (W45). */
 static void
 restore_process(int slot, int nice)
 {
@@ -557,10 +557,10 @@ restore_claim(void)
     sleep((caddr_t)&lbolt, PSWP);
     slept = exec_text_restore(&proc[3], __user_data_start, 16);
     HK_CHECK(first == -1);
-    CHECK(unslept == -1,
-        "a failed restore fails the next restore with no sleep between (current behavior)");
+    CHECK(unslept == 0,
+        "a restore after a failed restore succeeds with no sleep between");
     CHECK(slept == 0,
-        "a sleep() of proc 0 ends the latch");
+        "a restore after a sleep of proc 0 succeeds");
 
     /*
      * The same through sched(): proc 2 comes in, its read fails, and it
@@ -586,8 +586,8 @@ restore_claim(void)
             CHECK((proc[3].p_sig & sigmask(SIGKILL)) == 0,
                 "a restore after a sleep of sched succeeds");
         else
-            CHECK((proc[3].p_sig & sigmask(SIGKILL)) != 0,
-                "sched kills a second process whose text read was good (current behavior)");
+            CHECK((proc[3].p_sig & sigmask(SIGKILL)) == 0,
+                "sched spares a second process whose text read was good");
     }
 }
 

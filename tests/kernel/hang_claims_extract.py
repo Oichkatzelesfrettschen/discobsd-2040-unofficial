@@ -73,7 +73,7 @@ BAND = (
     "              ! (in_core->p_flag & P_SINTR) && in_core->p_slptime < 2));\n"
     "        if (! (in_core->p_flag & SLOCK) && ! disk_wait &&\n"
 )
-RESTORE_ENTRY = "    ILOCK(p->p_tip);\n"
+RESTORE_CLEAR = "    u.u_error = 0;\n    ILOCK(p->p_tip);\n"
 NICE = "out_time >= 2 &&"
 RELEASE_LOCK = "    ilock(ip);\n    exec_text_unhold(ip);\n"
 
@@ -86,7 +86,7 @@ MUTATIONS = (
     "band-guard",
     "band-guard-moved",
     "moved-priorities",
-    "restore-clears-error",
+    "restore-keeps-error",
     "nice-weight",
     "release-unlocked",
 )
@@ -130,9 +130,9 @@ def main() -> None:
     if mutation in ("band-guard-moved", "moved-priorities"):
         nap = replace_once(nap, "PRIBIO", "PRIUBA", mutation)
         kbd = sysctl = "PRIUBA"
-    if mutation == "restore-clears-error":
+    if mutation == "restore-keeps-error":
         restore = replace_once(
-            restore, RESTORE_ENTRY, "    u.u_error = 0;\n" + RESTORE_ENTRY, mutation
+            restore, RESTORE_CLEAR, "    ILOCK(p->p_tip);\n", mutation
         )
     if mutation == "nice-weight":
         sched = replace_once(sched, NICE, "swapped_out->p_time >= 2 &&", mutation)

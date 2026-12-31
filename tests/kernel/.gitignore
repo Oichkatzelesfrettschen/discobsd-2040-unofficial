@@ -18,6 +18,7 @@ rmap_test_wide
 rmap_test_diagnostic
 uio_test
 clist_test
+clist_catq_one_pass.mutant.*
 cred_test
 resource_kernel.o
 resource_proc.o

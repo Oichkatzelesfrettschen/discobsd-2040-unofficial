@@ -1341,6 +1341,34 @@ clist_test: clist_test.c ${CLIST_SRC} hostkern_kern.c hostkern.o hostkern.h \
 	${HOST_CC} ${GATE_CFLAGS} -o $@ \
 	    clist_test.c hostkern_kern.c clist_kernel.o hostkern.o
 
+# A catq() that makes one pass through its buffer leaves the rest of a long
+# source behind; the gate rejects it by verdict.
+clist_catq_one_pass.mutant.c: ${CLIST_SRC}
+	sed 's/while (from->c_cc > 0) {/if (from->c_cc > 0) {/' ${CLIST_SRC} > $@
+	! cmp -s ${CLIST_SRC} $@
+
+clist_catq_one_pass.mutant.test: clist_catq_one_pass.mutant.c clist_test.c \
+    hostkern_kern.c hostkern.o hostkern.h ${MACHINE_STAMP}
+	${HOST_CC} ${KERN_CFLAGS} -c -o clist_catq_one_pass.mutant.o \
+	    clist_catq_one_pass.mutant.c
+	${HOST_CC} ${GATE_CFLAGS} -o $@ clist_test.c hostkern_kern.c \
+	    clist_catq_one_pass.mutant.o hostkern.o
+
+check-clist-mutants: clist_catq_one_pass.mutant.test
+	@set -eu; output=clist_catq_one_pass.mutant.out; \
+	if ./clist_catq_one_pass.mutant.test >$$output 2>&1; then \
+		status=0; \
+	else \
+		status=$$?; \
+	fi; \
+	if [ "$$status" -ne 1 ] || \
+	    ! grep -F "checks failed" $$output >/dev/null; then \
+		cat $$output >&2; \
+		echo "FAIL catq one-pass mutation rejection" >&2; \
+		exit 1; \
+	fi; \
+	echo "PASS catq one-pass mutation rejected"
+
 cred_test: cred_test.c ${CRED_SRC} hostkern_kern.c hostkern.o hostkern.h \
     ${MACHINE_STAMP}
 	${HOST_CC} ${CRED_KERN_CFLAGS} -c -o cred_prot.o \
@@ -4365,7 +4393,7 @@ check: ${PROGS} ${SHUTDOWN_CHECKS} check-fork-swap-refusal check-swap-lost \
     check-swap-ioctl-sanitizer check-tty-local-mode-mutants \
     check-tty-local-mode-sanitizer check-mem-span-mutants \
     check-mem-span-sanitizer check-ptrace-mutants check-ptrace-sanitizer \
-    check-sigreturn-sanitizer check-usb-console
+    check-sigreturn-sanitizer check-usb-console check-clist-mutants
 	@for prog in ${PROGS}; do \
 		echo "run ./$$prog"; \
 		./$$prog || exit 1; \

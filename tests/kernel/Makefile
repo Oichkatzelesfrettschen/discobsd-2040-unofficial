@@ -4456,6 +4456,7 @@ clean:
 	    swap_temp_*.mutant.c swap_temp_*.mutant.test swap_temp_*.mutant.out
 	rm -f swap_ioctl_*.mutant.c swap_ioctl_*.mutant.o \
 	    swap_ioctl_*.mutant.test swap_ioctl_*.mutant.out
+	rm -f clist_catq_one_pass.mutant.*
 	rm -f uio_kernel.o clist_kernel.o
 	rm -f shutdown_sync_kernel.o shutdown_sync_test
 	rm -f shutdown_sync_*.mutant.c shutdown_sync_*.mutant.o \

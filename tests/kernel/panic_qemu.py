@@ -195,9 +195,11 @@ dhara_map_sync(int *map __unused, dhara_error_t *err __unused)
     return 0;
 }
 static __unused int
-flioctl(dev_t dev __unused, u_int cmd __unused, caddr_t addr,
-    int flag __unused)
+flioctl(dev_t dev, u_int cmd, caddr_t addr, int flag)
 {
+    /* The driver refuses any other request: EBADF for a read-only flag. */
+    if (dev != rootdev || cmd != DIOCCHECKPOINT || flag != 0)
+        return 9;
     *(int *)addr = fl_checkpoint();
     return 0;
 }
@@ -419,6 +421,8 @@ MUTANTS = (
      (("body", "RB_HALT | RB_DUMP | RB_NOSYNC", "RB_HALT | RB_DUMP"),), 0, 12),
     ("checkpoint with the scratch owned",
      (("flash", " ||\n\t    flscratch_owner != FLS_FREE", ""),), 1, 13),
+    ("checkpoint asked with open flags",
+     (("flash", "(caddr_t)&error, 0)", "(caddr_t)&error, 1)"),), 0, 13),
     ("map not ready checkpoints",
      (("ready", "\tif (!flmap_ready)\n\t\treturn 0;\n", ""),), 5, 13),
     ("guard release dropped", (("switch", RELEASE, ""),), 0, 14),

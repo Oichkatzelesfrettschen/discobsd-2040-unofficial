@@ -140,6 +140,8 @@ PIT_MUTANTS = [
         "\t\t(void)pit_guest(c, pit_now(), pause, 1);\n",
         "\t\tclk = pit_seen;\n\t\t(void)pit_guest(c, pit_now(), pause, 1);\n\t\tpit_seen = clk;\n",
     ),
+    # A read after sti goes back to the oldest waiting interrupt.
+    ("never back", "pc.c", "\tif ((int32_t)(t - pit_seen) < 0)\n\t\tt = pit_seen;\n", ""),
     # A count, and counter 2's gate, stamped with the host's time.
     (
         "load",

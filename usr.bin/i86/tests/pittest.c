@@ -366,6 +366,19 @@ offpause(void)
 	want("clocks once none wait", gone(), GONE);
 }
 
+/* A guest that read past a waiting interrupt with interrupts off reads the
+ * same time once they are on, not that interrupt's earlier one. */
+static void
+forward(void)
+{
+	late();
+	i86_setfl(&cpu, 0);
+	idle(500);		/* 597 clocks */
+	want("clocks with interrupts off", gone(), 2983);
+	i86_setfl(&cpu, F_IF);
+	want("clocks with interrupts on", gone(), 2983);
+}
+
 /* Half an hour, more than 2^31 clocks, between two reads. */
 static void
 half_hour(void)
@@ -423,6 +436,7 @@ main(int argc, char **argv)
 		{ "soon", soon },
 		{ "interrupts off", closed },
 		{ "pause with interrupts off", offpause },
+		{ "never back", forward },
 		{ "half an hour", half_hour },
 		{ "masked line", line },
 	};

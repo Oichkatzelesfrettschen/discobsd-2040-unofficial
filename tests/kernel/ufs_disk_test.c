@@ -299,6 +299,7 @@ struct fakedisk {
 	int check_open;		/* strategy refuses an unopened partition */
 	int replaced;		/* the removal flag the driver keeps */
 	int fail_writes;	/* a write error on media that is present */
+	int fail_reads;		/* reads left that fail with EIO */
 	int write_error;
 	int defer_writes;
 	int interrupt_open, interrupt_close;
@@ -423,6 +424,11 @@ disk_strategy(struct fakedisk *d, struct buf *bp)
 		if (write)
 			d->nwrites++;
 		bp->b_error = d->write_error != 0 ? d->write_error : EIO;
+		goto bad;
+	}
+	if (!write && d->fail_reads > 0) {
+		d->fail_reads--;
+		bp->b_error = EIO;
 		goto bad;
 	}
 	if (first >= NDEVBLK) {
@@ -1776,6 +1782,58 @@ test_cooked_cached_inode_reuse_clears_device_state(void)
 	iput(reused);
 }
 
+extern struct inode *ifreeh;	/* head of the free list, ufs_inode.c */
+
+/*
+ * iget() reads the on-disk inode into a slot that still holds its previous
+ * occupant: here an unlinked file whose size and block addresses remain.
+ * When the read fails, releasing the slot leaves the tallies and the device
+ * as they were.
+ */
+static void
+test_failed_iget_frees_nothing(void)
+{
+	struct inode *slot, *ip;
+	struct mount *mp;
+	struct fs *fs;
+	unsigned writes;
+	int failed_iget_kept_free_inodes, failed_iget_kept_free_blocks;
+	int failed_iget_wrote_nothing;
+
+	boot_machine();
+	HK_CHECK(do_mount("/dev/sd0a", "/mnt", 0) == 0);
+	mp = must_mount(SD_A);
+	fs = &mp->m_filsys;
+	fs->fs_tinode = 7;
+
+	slot = ifreeh;
+	slot->i_nlink = 0;
+	slot->i_size = 2 * DEV_BSIZE;
+	slot->i_addr[0] = 10;
+	slot->i_addr[1] = 11;
+
+	u.u_error = 0;
+	writes = sd_disk.nwrites;
+	sd_disk.fail_reads = 1;
+	ip = iget(SD_A, fs, (ino_t)5);
+	failed_iget_kept_free_inodes = fs->fs_tinode == 7 &&
+	    fs->fs_ninode == 0;
+	failed_iget_kept_free_blocks = fs->fs_tfree == 1001 &&
+	    fs->fs_nfree == 0;
+	failed_iget_wrote_nothing = sd_disk.nwrites == writes &&
+	    delayed_buffers(SD_A) == 0;
+
+	HK_CHECK(failed_iget_kept_free_inodes);
+	HK_CHECK(failed_iget_kept_free_blocks);
+	HK_CHECK(failed_iget_wrote_nothing);
+	HK_CHECK(ip == NULL);
+	HK_CHECK(u.u_error == EIO);
+	/* The failed read was the inode's, and the slot returned to the list. */
+	HK_CHECK(sd_disk.fail_reads == 0);
+	HK_CHECK(slot->i_count == 0 && slot->i_number == 0);
+	HK_CHECK(ifind(SD_A, (ino_t)5) == NULL);
+}
+
 #ifdef DIAGNOSTIC
 /*
  * sched() (kern/vm_sched.c) looks up the process that holds a locked inode in
@@ -2923,6 +2981,7 @@ main(void)
 	test_cooked_deferred_completion();
 	test_cooked_first_error_and_alias_state();
 	test_cooked_cached_inode_reuse_clears_device_state();
+	test_failed_iget_frees_nothing();
 #ifdef DIAGNOSTIC
 	test_inode_lock_records_holder();
 #endif

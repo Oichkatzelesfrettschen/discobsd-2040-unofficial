@@ -230,6 +230,13 @@ loop:
     ip->i_wsel = NULL;
     /* A slot awaiting disk input cannot identify its former device alias. */
     ip->i_mode = 0;
+    /*
+     * The link count is the previous occupant's, or zero in an unused
+     * slot, until the read replaces it. Every error exit below releases
+     * the slot, and irele() truncates and frees an inode whose count is
+     * zero.
+     */
+    ip->i_nlink = 1;
     bp = bread(dev, FSBTODB(fs, FS_ITOD(fs, ino)));
     /*
      * Check I/O errors

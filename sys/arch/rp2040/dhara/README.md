@@ -49,6 +49,7 @@ directory lists each change, and each one is listed here:
 | `journal.c` | `dhara_journal_read_meta()` rejects a malformed metadata page index before it reads the metadata buffer (`metadata_page_valid()`) | rp2040: bound Dhara flash page accesses |
 | `journal.c` | `find_root()` accepts a checkpoint page only when it carries a tail below the page count (`hdr_is_checkpoint()`, also in `find_checkblock()`) and the sector tree it roots is whole (`cp_tree_whole()`: no erased id, alt pointers erased or user pages, node count equal to the cookie), and otherwise steps back to the previous checkpoint, across blocks and the epoch wrap; `docs/research/dhara-torn-checkpoint.md` gives the rule and its soundness argument | dhara: accept a checkpoint page only when its sector tree is whole |
 | `map.c` | `auto_gc()` starts collecting at journal capacity less the safety margin less live sectors / `gc_ratio` less one checkpoint group (`gc_trigger()`), not at `dhara_map_capacity()`; `sys/arch/rp2040/doc/research/dhara-gc-trigger.md` gives the bound and the board measurement | dhara: start collection by the live sector count |
+| `bytes.h`, `journal.c` | `dhara_r32()` is one function in `journal.c`, declared in `bytes.h`, in place of a static inline copy per unit | dhara: one out-of-line dhara_r32 |
 
 `check-dhara-metadata` covers the metadata bound, `check-dhara-gc-trigger`
 covers the collector trigger and `check-flash-reset-cells` covers the

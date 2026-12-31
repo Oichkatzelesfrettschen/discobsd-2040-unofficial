@@ -657,6 +657,13 @@
    "targets": [
     "dumpsys",
     "nodump"
+   ],
+   "configs": [
+    "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG",
+    "PICOCALC_LEAN",
+    "PICOCALC_LEAN_DIAG"
    ]
   },
   {

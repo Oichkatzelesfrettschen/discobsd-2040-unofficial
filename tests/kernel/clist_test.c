@@ -414,6 +414,68 @@ boundary_bytes(void)
     check_balanced();
 }
 
+/*
+ * catq() moves every byte in order for source lengths around one block and
+ * several blocks, with the source head at the start of a block or inside one.
+ */
+static void
+concatenate_lengths(void)
+{
+	static const int lengths[] = {
+		0, 1, (int)CBSIZE - 1, (int)CBSIZE, (int)CBSIZE + 1,
+		5 * (int)CBSIZE + 7
+	};
+	int i, k, n, skip;
+
+	for (k = 0; k < (int)(sizeof lengths / sizeof lengths[0]); k++) {
+		for (skip = 0; skip <= 3; skip += 3) {
+			n = lengths[k];
+			setup();
+			HK_CHECK(fill(&queue, 3, 60) == 3);
+			HK_CHECK(fill(&other, n + skip, 10) == n + skip);
+			for (i = 0; i < skip; i++)
+				HK_CHECK(getc(&other) == ((10 + i) & 0x7f));
+
+			catq(&other, &queue);
+			HK_CHECK(queue.c_cc == 3 + n);
+			HK_CHECK(other.c_cc == 0);
+			for (i = 0; i < 3; i++)
+				HK_CHECK(getc(&queue) == ((60 + i) & 0x7f));
+			for (i = 0; i < n; i++)
+				HK_CHECK(getc(&queue) == ((10 + skip + i) & 0x7f));
+			HK_CHECK(cfreecount == POOL_BYTES);
+		}
+	}
+}
+
+/*
+ * With the free list empty, each pass of catq() releases a source block before
+ * the destination asks for one, so the move drops zero bytes.
+ */
+static void
+concatenate_empty_pool(void)
+{
+	static struct clist filler;
+	int i, n;
+
+	setup();
+	n = 3 * (int)CBSIZE;
+	HK_CHECK(fill(&queue, 3, 60) == 3);
+	HK_CHECK(fill(&other, n, 10) == n);
+	filler.c_cc = 0;
+	filler.c_cf = filler.c_cl = NULL;
+	while (putc('f', &filler) == 0)
+		continue;
+	HK_CHECK(cfreecount == 0);
+
+	catq(&other, &queue);
+	HK_CHECK(queue.c_cc == 3 + n);
+	for (i = 0; i < 3; i++)
+		HK_CHECK(getc(&queue) == ((60 + i) & 0x7f));
+	for (i = 0; i < n; i++)
+		HK_CHECK(getc(&queue) == ((10 + i) & 0x7f));
+}
+
 int
 main(void)
 {
@@ -428,5 +490,7 @@ main(void)
 	walk_without_consuming();
 	take_from_the_end();
 	concatenate();
+	concatenate_lengths();
+	concatenate_empty_pool();
 	return hk_verdict("tty_subr");
 }

@@ -384,7 +384,7 @@ unputc (register struct clist *p)
 void
 catq (register struct clist *from, register struct clist *to)
 {
-    char bbuf [CBSIZE*4];
+    char bbuf [CBSIZE];
     register int c;
     int s;
 

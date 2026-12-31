@@ -37,7 +37,11 @@ def definitions(source: str, *signatures: str) -> str:
 
 
 def macro(source: str, name: str) -> str:
-    lines = [line for line in source.splitlines() if line.startswith("#define") and line.split()[1] == name]
+    lines = [
+        line
+        for line in source.splitlines()
+        if line.startswith("#define") and line.split()[1] == name
+    ]
     if len(lines) != 1:
         raise SystemExit("hang_claims_extract: " + name + " is not unique")
     return lines[0]
@@ -127,7 +131,9 @@ def main() -> None:
         nap = replace_once(nap, "PRIBIO", "PRIUBA", mutation)
         kbd = sysctl = "PRIUBA"
     if mutation == "restore-clears-error":
-        restore = replace_once(restore, RESTORE_ENTRY, "    u.u_error = 0;\n" + RESTORE_ENTRY, mutation)
+        restore = replace_once(
+            restore, RESTORE_ENTRY, "    u.u_error = 0;\n" + RESTORE_ENTRY, mutation
+        )
     if mutation == "nice-weight":
         sched = replace_once(sched, NICE, "rptime = rp->p_time - rp->p_nice * 2;", mutation)
     if mutation == "release-unlocked":

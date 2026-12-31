@@ -1963,29 +1963,29 @@ hang_claims_${mutation}.mutant.test: hang_claims_${mutation}.mutant.c \
 check-hang-claims-mutants: \
     ${HANG_CLAIMS_MUTANTS:@mutation@hang_claims_${mutation}.mutant.test@}
 	@set -eu; for mutation in ${HANG_CLAIMS_MUTANTS}; do \
-		output=hang_claims_$mutation.mutant.out; \
-		if ./hang_claims_$mutation.mutant.test >$output 2>&1; then \
-			status=0; else status=$?; fi; \
-		case $mutation in \
+		output=hang_claims_$$mutation.mutant.out; \
+		if ./hang_claims_$$mutation.mutant.test >$$output 2>&1; then \
+			status=0; else status=$$?; fi; \
+		case $$mutation in \
 		script-locked) expected='a self-naming script sleeps on nothing' ;; \
 		interpreted-ignored) expected='a script gets one interpreter level' ;; \
-		band-guard|band-guard-moved) expected='sched swaps a napping audio writer out' ;; \
-		moved-priorities) expected='the audio writer is dispatched before a buffer free-list waiter' ;; \
+		band-guard) expected='sched swaps a napping audio writer out' ;; \
+		band-guard-moved|moved-priorities) expected='the audio writer is dispatched before a buffer free-list waiter' ;; \
 		restore-clears-error) expected='a failed restore fails the next restore with no sleep between (current behavior)' ;; \
 		nice-weight) expected='a p_nice 16 process is not swapped in (current behavior)' ;; \
 		release-unlocked) expected='two cross execs that both hold the new image sleep on each other' ;; \
 		esac; \
-		first=$(grep -m 1 'FAIL ' $output || true); \
-		case $first in \
-		*": $expected") matched=1 ;; \
+		first=$$(grep -m 1 'FAIL ' $$output || true); \
+		case $$first in \
+		*": $$expected") matched=1 ;; \
 		*) matched=0 ;; \
 		esac; \
-		if [ "$status" -eq 0 ] || [ "$matched" -ne 1 ]; then \
-			cat $output >&2; \
-			echo "FAIL hang claims $mutation mutation rejection" >&2; \
+		if [ "$$status" -eq 0 ] || [ "$$matched" -ne 1 ]; then \
+			cat $$output >&2; \
+			echo "FAIL hang claims $$mutation mutation rejection" >&2; \
 			exit 1; \
 		fi; \
-		echo "PASS hang claims $mutation mutation rejected"; \
+		echo "PASS hang claims $$mutation mutation rejected"; \
 	done
 
 .PHONY: check-hang-claims-mutants
@@ -4273,6 +4273,7 @@ check-ilp32:
 	    ptrace_test32 rlimit_growth_test32 check-rlimit-growth-mutants \
 	    exec_clear_test32 check-exec-clear-mutants \
 	    exec_script_lock_test32 check-exec-script-lock-mutants \
+	    hang_claims_test32 check-hang-claims-mutants \
 	    sendsig_stack_limit_test32 check-sendsig-stack-limit-mutants \
 	    mem_span_endpoint-admission.mutant32.test \
 	    check-tty-local-mode-ilp32-mutant \
@@ -4321,6 +4322,7 @@ check-ilp32:
 	${TEST_EXECUTION} run kernel.rlimit-growth.ilp32 -- ./rlimit_growth_test32
 	${TEST_EXECUTION} run kernel.exec-clear.ilp32 -- ./exec_clear_test32
 	${TEST_EXECUTION} run kernel.exec-script-lock.ilp32 -- ./exec_script_lock_test32
+	${TEST_EXECUTION} run kernel.hang-claims.ilp32 -- ./hang_claims_test32
 	${TEST_EXECUTION} run kernel.sendsig-stack-limit.ilp32 -- \
 	    ./sendsig_stack_limit_test32
 	@if ./mem_span_endpoint-admission.mutant32.test \
@@ -4428,6 +4430,7 @@ check-ilp32:
 	${TEST_EXECUTION} skip kernel.mem-span.ilp32 "check-kernel-ilp32: ${HOST_CC} cannot compile and execute ILP32 binaries"
 	${TEST_EXECUTION} skip kernel.ptrace.ilp32 "check-kernel-ilp32: ${HOST_CC} cannot compile and execute ILP32 binaries"
 	${TEST_EXECUTION} skip kernel.rlimit-growth.ilp32 "check-kernel-ilp32: ${HOST_CC} cannot compile and execute ILP32 binaries"
+	${TEST_EXECUTION} skip kernel.hang-claims.ilp32 "check-kernel-ilp32: ${HOST_CC} cannot compile and execute ILP32 binaries"
 	${TEST_EXECUTION} skip kernel.exec-clear.ilp32 "check-kernel-ilp32: ${HOST_CC} cannot compile and execute ILP32 binaries"
 	${TEST_EXECUTION} skip kernel.sendsig-stack-limit.ilp32 "check-kernel-ilp32: ${HOST_CC} cannot compile and execute ILP32 binaries"
 	${TEST_EXECUTION} skip kernel.usercopy-span.ilp32 "check-kernel-ilp32: ${HOST_CC} cannot compile and execute ILP32 binaries"

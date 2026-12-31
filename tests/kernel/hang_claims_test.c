@@ -58,7 +58,7 @@
 #include <sys/exec.h>
 #include <sys/exec_aout.h>
 #include <sys/signalvar.h>
-#include <sys/vmsystm.h>
+#include <sys/stat.h>
 #include <sys/capacity.h>
 #include <machine/debug.h>
 #include <rp2040/dev/picopcm.h>
@@ -72,13 +72,15 @@
 struct user u;
 struct proc proc[NPROC];
 struct proc *allproc, *qs;
-char runin, runout, noproc;
-extern char swap_lost;
+char runin, runout;
 char __user_data_start[64];
 struct map swapmap[1];
 struct mount mount[NMOUNT];
 struct vmrate cnt;
-int lbolt, securelevel, nodev_calls;
+int lbolt, securelevel, hz = 1000;
+char *panicstr;
+int noproc;
+daddr_t rablock;
 dev_t swapdev;
 static struct pcm_ring pcm;
 
@@ -117,6 +119,13 @@ void idle(void) { panic("nothing to dispatch"); }
 int issignal(struct proc *p) { (void)p; return 0; }
 
 #include "hang_claims_types.h"
+
+/* execve()'s arguments, as sys/kern/kern_exec.c lays them out. */
+struct execa {
+    char *fname;
+    char **argp;
+    char **envp;
+};
 
 /* The block device: one block per inode number, with one injected failure. */
 static char content[8][DEV_BSIZE];
@@ -158,7 +167,6 @@ struct buf *breada(dev_t dev, daddr_t block, daddr_t next)
 struct buf *geteblk(void) { return getblk(0, 0); }
 void brelse(struct buf *bp) { (void)bp; }
 int bwrite(struct buf *bp) { (void)bp; panic("write"); return 0; }
-void bawrite(struct buf *bp) { (void)bp; panic("write"); }
 void bdwrite(struct buf *bp) { (void)bp; panic("write"); }
 daddr_t bmap(struct inode *ip, daddr_t block, int rw, int flags)
 {
@@ -176,10 +184,9 @@ int uiomove(caddr_t data, u_int count, struct uio *uio)
     uio->uio_offset += count;
     return 0;
 }
-int itrunc(struct inode *ip, off_t length, int flags)
+void itrunc(struct inode *ip, off_t length, int flags)
 {
     (void)ip; (void)length; (void)flags;
-    return 0;
 }
 int syncip(struct inode *ip) { (void)ip; return 0; }
 int ufs_sync(struct mount *mp) { (void)mp; return 0; }
@@ -232,7 +239,7 @@ void iput(struct inode *ip) { iunlock(ip); irele(ip); }
 void ilock(struct inode *ip) { ILOCK(ip); }
 void exec_text_unhold(struct inode *ip) { ip->i_flag &= ~ITEXT; }
 int access(struct inode *ip, int mode) { (void)ip; (void)mode; return 0; }
-int copystr(const char *from, char *to, u_int size, u_int *copied)
+int copystr(char *from, char *to, u_int size, u_int *copied)
 {
     u_int count = 0;
 
@@ -258,9 +265,10 @@ static int swapouts[NPROC], swapins[NPROC];
 static int exec_text_restore_call(struct proc *p);
 
 int swap_exchange_switch(struct swap_image_reservation *reservation,
-    struct proc *outgoing, struct proc *incoming)
+    struct proc *outgoing, struct proc *incoming, int pool_backed)
 {
     (void)incoming;
+    (void)pool_backed;
     bzero(reservation, sizeof(*reservation));
     (void)outgoing;
     return 0;
@@ -302,6 +310,8 @@ exec_text_restore_call(struct proc *p)
     return exec_text_restore(p, __user_data_start, 16);
 }
 
+static int resume_swapper, swapper_slept;
+
 /* Run sched() as proc 0 until it sleeps. */
 static void
 run_swapper(void)
@@ -309,17 +319,30 @@ run_swapper(void)
     struct proc *current = u.u_procp;
 
     u.u_procp = &proc[0];
+    /* Dispatch proc 0: off its sleep queue and off the run queue. */
     if (proc[0].p_wchan != NULL)
         unsleep(&proc[0]);
+    for (struct proc *p = qs; p != NULL; p = p->p_link)
+        if (p == &proc[0]) {
+            remrq(p);
+            break;
+        }
     proc[0].p_stat = SRUN;
+    /*
+     * sched() is entered again from its top, so the assignment sleep()
+     * makes to u_error when it returns is made here.
+     */
+    if (swapper_slept) {
+        u.u_error = 0;
+        swapper_slept = 0;
+    }
     if (__builtin_setjmp(swapper_exit) == 0)
         kernel_sched();
     u.u_procp = current;
 }
 
 static struct proc *writer;
-static int writing, lock_cycle, naps, seconds, interruptible_sleep;
-static struct inode *first_wait, *second_wait;
+static int writing, lock_cycle, naps, seconds, interruptible_sleep;static struct inode *first_wait, *second_wait;
 
 /* What swtch() does for the caller of the extracted tsleep(). */
 static void
@@ -327,8 +350,14 @@ context_switch(void)
 {
     struct proc *current = u.u_procp;
 
-    if (current == &proc[0])
+    if (current == &proc[0]) {
+        if (resume_swapper) {
+            wakeup((caddr_t)&lbolt);
+            return;
+        }
+        swapper_slept = 1;
         __builtin_longjmp(swapper_exit, 1);
+    }
     interruptible_sleep = (current->p_flag & P_SINTR) != 0;
     if (lock_cycle == 1) {
         lock_cycle = 2;
@@ -373,6 +402,7 @@ reset(void)
     qs = NULL;
     runin = runout = 0;
     writing = lock_cycle = naps = seconds = 0;
+    resume_swapper = swapper_slept = 0;
     lookups = slept_on_lock = fail_reads = 0;
     mount[0].m_dev = 0;
     for (int index = 1; index < 8; index++) {
@@ -467,6 +497,7 @@ static int
 swapped_in_at_nice(int nice)
 {
     reset();
+    setrq(&proc[1]);
     proc[1].p_time = 0;
     proc[2].p_stat = SRUN;
     proc[2].p_flag = 0;
@@ -521,10 +552,9 @@ restore_claim(void)
     fail_reads = 1;
     first = exec_text_restore(&proc[2], __user_data_start, 16);
     unslept = exec_text_restore(&proc[3], __user_data_start, 16);
-    /* A wakeup that already happened: proc 0 sleeps and is resumed. */
-    if (__builtin_setjmp(swapper_exit) == 0)
-        sleep((caddr_t)&lbolt, PSWP);
-    wakeup((caddr_t)&lbolt);
+    /* proc 0 sleeps, is woken and returns from sleep(). */
+    resume_swapper = 1;
+    sleep((caddr_t)&lbolt, PSWP);
     slept = exec_text_restore(&proc[3], __user_data_start, 16);
     HK_CHECK(first == -1);
     CHECK(unslept == -1,
@@ -545,14 +575,19 @@ restore_claim(void)
         proc[2].p_time = 30;
         fail_reads = 1;
         run_swapper();
-        if (nice == 0)
+        if (nice == 0) {
+            /* proc 2 stays a second, so sched() sleeps first. */
+            schedcpu(NULL);
             run_swapper();
-        HK_CHECK(swapins[2] == 1 && (proc[2].p_sig & sigmask(SIGKILL)) != 0);
-        if (nice == 1) {
-            HK_CHECK(swapins[3] == 1);
-            CHECK((proc[3].p_sig & sigmask(SIGKILL)) != 0,
-        "sched kills a second process whose text read was good (current behavior)");
         }
+        HK_CHECK(swapins[2] == 1 && (proc[2].p_sig & sigmask(SIGKILL)) != 0);
+        HK_CHECK(swapins[3] == 1);
+        if (nice == 0)
+            CHECK((proc[3].p_sig & sigmask(SIGKILL)) == 0,
+                "a restore after a sleep of sched succeeds");
+        else
+            CHECK((proc[3].p_sig & sigmask(SIGKILL)) != 0,
+                "sched kills a second process whose text read was good (current behavior)");
     }
 }
 

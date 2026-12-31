@@ -231,6 +231,11 @@ exec_script_lock_test32
 exec_script_lock_*.mutant.c
 exec_script_lock_*.mutant.test
 exec_script_lock_*.mutant.out
+hang_claims_functions.c
+hang_claims_test32
+hang_claims_*.mutant.c
+hang_claims_*.mutant.test
+hang_claims_*.mutant.out
 sendsig_stack_limit_functions.c
 sendsig_stack_limit_test32
 sendsig_stack_limit_*.mutant.c

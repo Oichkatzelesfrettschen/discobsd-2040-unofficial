@@ -1220,9 +1220,10 @@ fl_raw(struct buf *bp, u_int off, u_int len)
 
 /*
  * The checkpoint panic() forces in place of a sync. It neither sleeps nor
- * unmasks interrupts. A panic raised while flscratch is held interrupted a
- * map update or a swap tail, which cannot be re-entered (R01) and whose map
- * state is incomplete, so the root then keeps its last checkpoint.
+ * unmasks interrupts. A held flscratch cannot be taken again (R01), so the
+ * root then keeps its last checkpoint. A panic that interrupted a map update
+ * leaves the map incomplete; a swap tail holds the page with the map
+ * complete, and there the skip is conservative.
  */
 void
 fl_panic_checkpoint(void)

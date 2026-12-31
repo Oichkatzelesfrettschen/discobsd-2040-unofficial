@@ -419,9 +419,11 @@ A panic skips both too: it boots with `RB_NOSYNC`, because a sync under
 masked interrupts waits without end on a buffer or inode the interrupted
 system call holds. In their place the first panic calls
 `fl_panic_checkpoint()`, which forces the root's checkpoint when the root is
-the flash filesystem unit and no flash operation holds `flscratch`; a held
-page means the panic interrupted a map update or a swap tail, and the root
-then returns to its last checkpoint. A second panic does not call it. Writes
+the flash filesystem unit and no flash operation holds `flscratch`; with the
+page held, the root returns to its last checkpoint. A panic that interrupted
+a map update leaves the map incomplete. A swap tail holds the page while the
+map is complete, so skipping the checkpoint there is conservative. A second
+panic does not call it. Writes
 still in the buffer cache are lost on every root.
 
 A checkpoint failure reaches fsync(2), synchronous writes and unmount as

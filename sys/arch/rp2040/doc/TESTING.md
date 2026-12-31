@@ -370,7 +370,8 @@ CI runs the gate through `check-qemu`; the fixture does not boot the kernel or
 measure physical-board timing.
 
 `check-panic-qemu` executes the panic path's own source text as Thumb-1 code
-under qemu-user: the stack switch and guard release of `rp2040/panic.c`,
+under qemu-user: the stack switch and guard release of `rp2040/panic.c`, the kernel-fault
+branches of `rp2040/fault.c`,
 `panic_body()`, `boot()`, `fl_panic_checkpoint()` and `fl_checkpoint()`,
 with stubs for the console, the guards, `flioctl()`, the dump and the Dhara
 map. `boot()` is built with `SD_ENABLED`, where one dump must run between

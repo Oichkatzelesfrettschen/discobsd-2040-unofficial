@@ -25,7 +25,8 @@
 """Execute the rp2040 panic path as ARMv6-M code under qemu-user.
 
 The fixture compiles the sources' own text: the stack switch and guard
-release of rp2040/panic.c, panic_body() of kern/subr_prf.c, boot() of
+release of rp2040/panic.c, the kernel-fault branches of
+rp2040/fault.c, panic_body() of kern/subr_prf.c, boot() of
 rp2040/machdep.c and fl_panic_checkpoint() of dev/flash.c, around stubs for
 the console, the guards, the flash and the dump. boot() is built with and
 without SD_ENABLED, which alone declares a dump routine. Each panic is raised with 256 bytes of
@@ -272,8 +273,8 @@ arm_fault(struct faultframe *frame, u_int fault_lr)
             leave(16);
     if ((u_int *)frame != &area.stack[WORDS - 8] || fault_lr != 0xfffffff1u)
         leave(16);
-    panic_release();
-    panic_body("R03");
+FAULT_BRANCHES
+    leave(16);
 }
 
 /* Run fn(a, b) with the stack pointer at sp. */
@@ -400,8 +401,13 @@ def sources():
     body = body.removeprefix("#ifdef PANIC_ENTRY\n")
     switch = cut(read("sys/arch/rp2040/rp2040/panic.c"),
                  "__attribute__((used)) static u_int", None, "switch")
-    return {"switch": switch, "body": body, "boot": boot, "ready": ready,
-            "flash": flash}
+    fault = read("sys/arch/rp2040/rp2040/fault.c")
+    release = cut(fault, "\tif (fault_lr != 0xfffffffdUL)\n\t\tpanic_release();", "\n\n",
+                  "fault release").lstrip() + "\n"
+    report = cut(fault, "\tif (fault_lr != 0xfffffffdUL)\n\t\tpanic_body(", "\n\n",
+                 "fault panic").lstrip() + "\n"
+    return {"release": release, "report": report, "switch": switch, "body": body,
+            "boot": boot, "ready": ready, "flash": flash}
 
 
 GUARD = "#ifdef FLASH_ROOT_FTL\n"
@@ -429,6 +435,8 @@ MUTANTS = (
     ("guard release after the message",
      (("switch", RELEASE, ""),
       ("body", MESSAGE, MESSAGE + "    panic_release();\n")), 0, 14),
+    ("fault release dropped",
+     (("release", "panic_release();", "(void)0;"),), 4, 14),
     ("second panic checkpoints",
      (("body", CHECKPOINT, GUARD + "    fl_panic_checkpoint();\n#endif\n"),), 3, 13),
     ("checkpoint before the message",
@@ -483,7 +491,9 @@ def main():
                       ("#define SD_ENABLED\n" if sd else ""))
             return (option + PREFIX + "#define HALTREBOOT\n#define PICOCALC_ENABLED\n" +
                     parts["boot"] + defines + "#define PANIC_ENTRY\n" +
-                    parts["ready"] + parts["flash"] + parts["body"] + parts["switch"] + SUFFIX)
+                    parts["ready"] + parts["flash"] + parts["body"] + parts["switch"] +
+                    SUFFIX.replace("FAULT_BRANCHES\n", "    " + parts["release"] +
+                                   "    " + parts["report"]))
 
         def check(label, got, want):
             if got != want:

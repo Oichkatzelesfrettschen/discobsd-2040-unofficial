@@ -28,6 +28,7 @@
 # not name, from copies of the generated kernel directories.
 #   trim     PICO with STORAGE_STATS
 #   notrim   the same without TRIM_ON_FREE
+#   sd-os    PICOCALC_SD with COPTS=-Os, the baseline of sd-o2
 #   sd-o2    PICOCALC_SD with COPTS=-O2
 # Run "bmake MACHINE=rp2040 picocalc-sd-kernel" first, which builds the host
 # tools. Each arm leaves OUT/ARM.uf2 and OUT/ARM.elf; the kernel directories
@@ -76,6 +77,7 @@ build)
 	jobs=$(sh "$top/tools/online-cpus.sh")
 	build trim PICO "" STORAGE_STATS=yes
 	build notrim PICO TRIM_ON_FREE STORAGE_STATS=yes
+	build sd-os PICOCALC_SD "" COPTS=-Os
 	build sd-o2 PICOCALC_SD "" COPTS=-O2
 	;;
 *)

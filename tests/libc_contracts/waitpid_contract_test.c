@@ -6,6 +6,7 @@
 
 pid_t db_waitpid(pid_t, int *, int);
 pid_t test_wait4(pid_t, int *, int, struct rusage *);
+void wait_status_contract(void (*check)(int, const char *));
 
 static pid_t observed_process_id;
 static int *observed_status;
@@ -60,6 +61,8 @@ main(void)
 	check(result == -1, "returns the wait4 failure");
 	check(errno == EINTR, "preserves the wait4 error");
 	check(observed_status == NULL, "forwards a null status pointer");
+
+	wait_status_contract(check);
 
 	if (failures != 0)
 		return 1;

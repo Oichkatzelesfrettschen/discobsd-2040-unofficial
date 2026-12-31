@@ -77,7 +77,14 @@
     "render"
    ],
    "role": "interrupt",
-   "level": "clock"
+   "level": "clock",
+   "priority": 0,
+   "priority_source": [
+    {
+     "path": "../../rp2040/machdep.c",
+     "require": "arm_set_exception_priority\\(EXC_SYSTICK, IPLTOREG\\(IPL_SYSTICK\\)\\)"
+    }
+   ]
   },
   {
    "name": "usb",
@@ -87,7 +94,14 @@
     "render"
    ],
    "role": "interrupt",
-   "level": "tty"
+   "level": "tty",
+   "priority": 64,
+   "priority_source": [
+    {
+     "path": "../../dev/usb.c",
+     "require": "arm_intr_set_priority\\(USBCTRL_IRQ, IPL_TTY\\)"
+    }
+   ]
   },
   {
    "name": "uart0",
@@ -97,7 +111,14 @@
     "render"
    ],
    "role": "interrupt",
-   "level": "tty"
+   "level": "tty",
+   "priority": 64,
+   "priority_source": [
+    {
+     "path": "../../dev/uart.c",
+     "require": "arm_intr_set_priority\\(uip->irq, IPL_TTY\\)"
+    }
+   ]
   },
   {
    "name": "uart1",
@@ -107,7 +128,14 @@
     "render"
    ],
    "role": "interrupt",
-   "level": "tty"
+   "level": "tty",
+   "priority": 64,
+   "priority_source": [
+    {
+     "path": "../../dev/uart.c",
+     "require": "arm_intr_set_priority\\(uip->irq, IPL_TTY\\)"
+    }
+   ]
   },
   {
    "name": "fault",
@@ -123,7 +151,9 @@
     "render"
    ],
    "role": "interrupt",
-   "level": "nmi"
+   "level": "nmi",
+   "priority": -2,
+   "option": "CORE1"
   },
   {
    "name": "svc",
@@ -157,6 +187,13 @@
    "stack": "uarea",
    "role": "interrupt",
    "level": "render",
+   "priority": 128,
+   "priority_source": [
+    {
+     "path": "../../dev/lcdcons.c",
+     "require": "arm_intr_set_priority\\(LCD_RENDER_IRQ, IPL_SOFTCLOCK\\)"
+    }
+   ],
    "configs": [
     "PICOCALC",
     "PICOCALC_SD",
@@ -174,6 +211,13 @@
    ],
    "role": "interrupt",
    "level": "audio",
+   "priority": 0,
+   "priority_source": [
+    {
+     "path": "../../dev/picopcm.c",
+     "absent": "set_priority\\s*\\("
+    }
+   ],
    "configs": [
     "PICOCALC",
     "PICOCALC_SD",
@@ -2361,6 +2405,70 @@
    ],
    "require": "\\bRB_NOSYNC\\b",
    "reason": "boot() skips the sync when howto holds RB_NOSYNC"
+  }
+ ],
+ "masked": [
+  {
+   "callee": "dhara_map_read",
+   "file": "flash.c",
+   "reason": "flash.c calls it between splbio() and splx(), so PRIMASK holds every interrupt but NMI off the whole callee",
+   "configs": [
+    "PICO",
+    "PICO_UART",
+    "PICO_DIAG",
+    "PICOCALC",
+    "PICOCALC_LEAN",
+    "PICOCALC_LEAN_DIAG"
+   ]
+  },
+  {
+   "callee": "dhara_map_write",
+   "file": "flash.c",
+   "reason": "flash.c calls it between splbio() and splx(), so PRIMASK holds every interrupt but NMI off the whole callee",
+   "configs": [
+    "PICO",
+    "PICO_UART",
+    "PICO_DIAG",
+    "PICOCALC",
+    "PICOCALC_LEAN",
+    "PICOCALC_LEAN_DIAG"
+   ]
+  },
+  {
+   "callee": "dhara_map_sync",
+   "file": "flash.c",
+   "reason": "flash.c calls it between splbio() and splx(), so PRIMASK holds every interrupt but NMI off the whole callee",
+   "configs": [
+    "PICO",
+    "PICO_UART",
+    "PICO_DIAG",
+    "PICOCALC",
+    "PICOCALC_LEAN",
+    "PICOCALC_LEAN_DIAG"
+   ]
+  },
+  {
+   "callee": "dhara_map_trim",
+   "file": "flash.c",
+   "reason": "flash.c calls it between splbio() and splx(), so PRIMASK holds every interrupt but NMI off the whole callee",
+   "configs": [
+    "PICO",
+    "PICO_UART",
+    "PICO_DIAG",
+    "PICOCALC",
+    "PICOCALC_LEAN",
+    "PICOCALC_LEAN_DIAG"
+   ]
+  },
+  {
+   "callee": "flash_swap_append",
+   "file": "flash.c",
+   "reason": "flash.c calls it between splbio() and splx(), so PRIMASK holds every interrupt but NMI off the whole callee"
+  },
+  {
+   "callee": "flash_swap_rewrite",
+   "file": "flash.c",
+   "reason": "flash.c calls it between splbio() and splx(), so PRIMASK holds every interrupt but NMI off the whole callee"
   }
  ],
  "exempt": [

@@ -1337,7 +1337,7 @@ check-extract-function: extract_function_test.py exec_elf_admission_extract.py
 
 clist_test: clist_test.c ${CLIST_SRC} hostkern_kern.c hostkern.o hostkern.h \
     ${MACHINE_STAMP}
-	${HOST_CC} ${KERN_CFLAGS} -c -o clist_kernel.o ${CLIST_SRC}
+	${HOST_CC} ${KERN_CFLAGS} -DHK_INTR_WINDOW -c -o clist_kernel.o ${CLIST_SRC}
 	${HOST_CC} ${GATE_CFLAGS} -o $@ \
 	    clist_test.c hostkern_kern.c clist_kernel.o hostkern.o
 
@@ -1349,7 +1349,7 @@ clist_catq_one_pass.mutant.c: ${CLIST_SRC}
 
 clist_catq_one_pass.mutant.test: clist_catq_one_pass.mutant.c clist_test.c \
     hostkern_kern.c hostkern.o hostkern.h ${MACHINE_STAMP}
-	${HOST_CC} ${KERN_CFLAGS} -c -o clist_catq_one_pass.mutant.o \
+	${HOST_CC} ${KERN_CFLAGS} -DHK_INTR_WINDOW -c -o clist_catq_one_pass.mutant.o \
 	    clist_catq_one_pass.mutant.c
 	${HOST_CC} ${GATE_CFLAGS} -o $@ clist_test.c hostkern_kern.c \
 	    clist_catq_one_pass.mutant.o hostkern.o
@@ -1363,7 +1363,7 @@ clist_catq_early_unmask.mutant.c: ${CLIST_SRC}
 
 clist_catq_early_unmask.mutant.test: clist_catq_early_unmask.mutant.c \
     clist_test.c hostkern_kern.c hostkern.o hostkern.h ${MACHINE_STAMP}
-	${HOST_CC} ${KERN_CFLAGS} -c -o clist_catq_early_unmask.mutant.o \
+	${HOST_CC} ${KERN_CFLAGS} -DHK_INTR_WINDOW -c -o clist_catq_early_unmask.mutant.o \
 	    clist_catq_early_unmask.mutant.c
 	${HOST_CC} ${GATE_CFLAGS} -o $@ clist_test.c hostkern_kern.c \
 	    clist_catq_early_unmask.mutant.o hostkern.o

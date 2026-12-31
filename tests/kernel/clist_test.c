@@ -452,6 +452,9 @@ concatenate_lengths(void)
  * With the free list empty, each pass of catq() releases a source block before
  * the destination asks for one, so the move drops zero bytes.
  */
+/* The handler hostintr.h runs when tty_subr.c drops the level to zero. */
+void (*hk_intr_window)(void);
+
 /* One nested catq() on the pair under test, once the outer one holds bytes. */
 static int nested_armed, nested_source_start;
 

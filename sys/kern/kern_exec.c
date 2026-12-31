@@ -179,8 +179,9 @@ exec_image_access(struct exec_params *epp, struct inode *ip)
 
 /*
  * Look up the file execve() was given. The function is kept out of line so
- * that its struct nameidata is off the stack while execve() holds the
- * struct exec_params.
+ * that its struct nameidata leaves the stack when the lookup returns: the
+ * image checks, an interpreter's own lookup and the argument copy then run
+ * under execve()'s frame alone. The lookup itself runs one call deeper.
  */
 static __attribute__((noinline)) struct inode *
 exec_lookup(char *fname)

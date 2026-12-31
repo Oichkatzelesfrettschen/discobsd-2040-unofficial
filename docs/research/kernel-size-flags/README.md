@@ -359,6 +359,8 @@ deepest chain. The current model differs in three rules.
   SysTick's, so the two never stack and the deeper one is counted.
 - **NMI with its source.** Core 1's probe is the only NMI source, and only a
   Config with `options CORE1` links it: PICO, PICO_UART and PICO_DIAG.
+  PICO_UART_XIP sets the option too. It and PICOCALC_PSRAM, which has left the
+  tree, are outside the eight kernels the model covers.
 - **Masked spans.** `flash.c` calls Dhara and the raw swap writers between
   `splbio()` and `splx()`, and `uartputc()` and `usbputc()` hold `spltty()`
   from entry to return. No interrupt but NMI stacks on what they call, so

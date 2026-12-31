@@ -81,23 +81,20 @@ FLROM_SLOTS = ("connect", "exit_xip", "erase", "program", "flush")
 TAKES_XIP_DOWN = ("connect", "exit_xip")
 # XIP control and SSI registers lie inside 0x10000000-0x1fffffff, answer with
 # XIP off and hold no code.
-REGISTER_WINDOWS = (("xip-control", 0x14000000, 0x14004000),
-    ("xip-ssi", 0x18000000, 0x18004000))
+REGISTER_WINDOWS = (("xip-control", 0x14000000, 0x14004000), ("xip-ssi", 0x18000000, 0x18004000))
 
 # Rules that admit a site: name -> (source file, text on the justifying line).
 RULES = {
-    "flrom": ("sys/arch/rp2040/dev/flash.c",
-        "flrom.exit_xip = (rom_void_fn)rom_func_lookup"),
-    "boot2-copy": ("sys/arch/rp2040/dev/flash.c",
-        "((void (*)(void))((u_int)boot2_copy + 1))();"),
+    "flrom": ("sys/arch/rp2040/dev/flash.c", "flrom.exit_xip = (rom_void_fn)rom_func_lookup"),
+    "boot2-copy": ("sys/arch/rp2040/dev/flash.c", "((void (*)(void))((u_int)boot2_copy + 1))();"),
     "hook-fire": ("sys/arch/rp2040/dev/flash_reset_hook.h", "fire(0, offset);"),
-    "ring-handler": ("sys/arch/rp2040/rp2040/corering.c",
-        "fn(ctx, &r->cr_entry[rd & CRING_MASK]);"),
+    "ring-handler": (
+        "sys/arch/rp2040/rp2040/corering.c",
+        "fn(ctx, &r->cr_entry[rd & CRING_MASK]);",
+    ),
     "xip-on": ("sys/arch/rp2040/dev/flash.c", "flrom.exit_xip();"),
-    "xip-control": ("sys/arch/rp2040/dev/flash.c",
-        "#define\tXIP_CTRL_REG"),
-    "xip-ssi": ("sys/arch/rp2040/dev/flash.c",
-        "#define\tXIP_SSI_REG(off)"),
+    "xip-control": ("sys/arch/rp2040/dev/flash.c", "#define\tXIP_CTRL_REG"),
+    "xip-ssi": ("sys/arch/rp2040/dev/flash.c", "#define\tXIP_SSI_REG(off)"),
 }
 # Register calls with a constant target: the function that may make them.
 CONSTANT_CALLERS = {
@@ -166,19 +163,26 @@ class State:
 
         if self.sp != other.sp:
             raise ImageError("stack depth differs between two paths")
-        return State(common(self.regs, other.regs),
-            common(self.stack, other.stack), self.sp, self.xip | other.xip)
+        return State(
+            common(self.regs, other.regs),
+            common(self.stack, other.stack),
+            self.sp,
+            self.xip | other.xip,
+        )
 
     def same(self, other: State) -> bool:
         return (self.regs, self.stack, self.sp, self.xip) == (
-            other.regs, other.stack, other.sp, other.xip)
+            other.regs,
+            other.stack,
+            other.sp,
+            other.xip,
+        )
 
 
 class Walk:
     def __init__(self, image: Kernel) -> None:
         self.image = image
-        self.decoder = Cs(CS_ARCH_ARM,
-            CS_MODE_THUMB | CS_MODE_MCLASS | CS_MODE_LITTLE_ENDIAN)
+        self.decoder = Cs(CS_ARCH_ARM, CS_MODE_THUMB | CS_MODE_MCLASS | CS_MODE_LITTLE_ENDIAN)
         self.decoder.detail = True
         self.findings: dict[tuple, str] = {}
         self.visited: set[int] = set()
@@ -190,17 +194,19 @@ class Walk:
 
     def finding(self, reason: str, path: tuple, address: int, what: str) -> None:
         chain = " -> ".join(path)
-        self.findings.setdefault((reason, address, what),
-            f"{reason}: entry {path[0]}, path {chain}, at {address:#x}: {what}")
+        self.findings.setdefault(
+            (reason, address, what),
+            f"{reason}: entry {path[0]}, path {chain}, at {address:#x}: {what}",
+        )
 
     def name(self, address: int) -> str:
         return self.image.by_address.get(address, "?")
 
-    def function(self, name: str, xip: frozenset, regs: dict, stack: dict,
-            path: tuple) -> frozenset:
+    def function(
+        self, name: str, xip: frozenset, regs: dict, stack: dict, path: tuple
+    ) -> frozenset:
         """Walk one function; return the XIP states it can return in."""
-        key = (name, xip, tuple(sorted(regs.items())),
-            tuple(sorted(stack.items())))
+        key = (name, xip, tuple(sorted(regs.items())), tuple(sorted(stack.items())))
         if key in self.memo:
             return self.memo[key]
         self.memo[key] = xip  # a recursive call keeps the caller's state
@@ -219,8 +225,7 @@ class Walk:
         while pending:
             address = pending.pop()
             if not start <= address < start + size or not self.image.is_code(address):
-                self.finding("outside", path, address,
-                    f"execution leaves the code of {name}")
+                self.finding("outside", path, address, f"execution leaves the code of {name}")
                 continue
             state = states[address].copy()
             code = self.image.read(address, min(4, start + size - address))
@@ -254,11 +259,9 @@ class Walk:
                 self.finding("outside", path, address, f"{target:#x} <{callee}>")
             return True
         if callee == "?":
-            self.finding("outside", path, address,
-                f"{target:#x}, which no function symbol names")
+            self.finding("outside", path, address, f"{target:#x}, which no function symbol names")
             return True
-        regs = {n: v for n, v in state.regs.items()
-            if n < 4 and v[0] in ("c", "flrom")}
+        regs = {n: v for n, v in state.regs.items() if n < 4 and v[0] in ("c", "flrom")}
         stack = {}
         for offset, value in state.stack.items():
             if 0 <= offset - state.sp < 16 and value[0] in ("c", "flrom"):
@@ -266,8 +269,7 @@ class Walk:
         state.xip = self.function(callee, state.xip, regs, stack, path)
         return bool(state.xip)
 
-    def register_call(self, value: tuple, state: State, path: tuple,
-            address: int) -> bool:
+    def register_call(self, value: tuple, state: State, path: tuple, address: int) -> bool:
         if value[0] == "flrom":
             slot = value[1]
             self.admitted["flrom", address] = slot
@@ -277,8 +279,9 @@ class Walk:
             elif slot == "program":
                 data = state.regs.get(1, UNKNOWN)
                 if data[0] == "c" and in_xip(data[1]):
-                    self.finding("xip-data", path, address,
-                        f"flash_range_program reads {data[1]:#x}")
+                    self.finding(
+                        "xip-data", path, address, f"flash_range_program reads {data[1]:#x}"
+                    )
             return True
         if value[0] == "c":
             target = value[1] & ~1
@@ -324,8 +327,7 @@ class Walk:
         text = insn.op_str
 
         def number(operand: str) -> int:
-            names = {"sb": 9, "sl": 10, "fp": 11, "ip": 12, "sp": 13,
-                "lr": 14, "pc": 15}
+            names = {"sb": 9, "sl": 10, "fp": 11, "ip": 12, "sp": 13, "lr": 14, "pc": 15}
             return names[operand] if operand in names else int(operand[1:])
 
         def value(operand: str) -> tuple:
@@ -344,8 +346,9 @@ class Walk:
             return UNKNOWN
 
         def register_list() -> list[int]:
-            return [number(r.strip()) for r in
-                text[text.index("{") + 1:text.index("}")].split(",")]
+            return [
+                number(r.strip()) for r in text[text.index("{") + 1 : text.index("}")].split(",")
+            ]
 
         parts = [p.strip() for p in text.split(",")]
         if name in ("svc", "bkpt", "udf"):
@@ -369,8 +372,7 @@ class Walk:
             regs[13] = ("sp", state.sp)
             if 15 in popped:
                 if popped[15] != RETURN:
-                    self.finding("indirect-call", path, address,
-                        "pop into pc of an unproven word")
+                    self.finding("indirect-call", path, address, "pop into pc of an unproven word")
                 returns.update(state.xip)
                 return []
             return [follow]
@@ -421,7 +423,7 @@ class Walk:
             return [follow]
         if name.startswith(("ldr", "str")):
             register = number(parts[0])
-            inner = text[text.index("[") + 1:text.index("]")].split(",")
+            inner = text[text.index("[") + 1 : text.index("]")].split(",")
             width = {"b": 1, "h": 2}.get(name[-1], 4)
             if inner[0].strip() == "pc":
                 offset = int(inner[1].strip()[1:], 0) if len(inner) > 1 else 0
@@ -436,8 +438,7 @@ class Walk:
             if name.startswith("ldr"):
                 regs[register] = self.load(where, width, state)
             elif where[0] == "sp":
-                state.stack[where[1]] = (
-                    regs.get(register, UNKNOWN) if width == 4 else UNKNOWN)
+                state.stack[where[1]] = regs.get(register, UNKNOWN) if width == 4 else UNKNOWN
             return [follow]
         self.arithmetic(name, parts, state, value, add, number, insn)
         return [follow]
@@ -456,9 +457,16 @@ class Walk:
             b = value(parts[-1])
             if a[0] == "c" and b[0] == "c":
                 x, y = a[1], b[1]
-                result = const({"lsls": x << min(y, 32), "lsrs": x >> min(y, 32),
-                    "orrs": x | y, "ands": x & y, "bics": x & ~y,
-                    "eors": x ^ y}[name])
+                result = const(
+                    {
+                        "lsls": x << min(y, 32),
+                        "lsrs": x >> min(y, 32),
+                        "orrs": x | y,
+                        "ands": x & y,
+                        "bics": x & ~y,
+                        "eors": x ^ y,
+                    }[name]
+                )
         if result is None:
             _, written = insn.regs_access()
             for register in written:
@@ -473,8 +481,9 @@ class Walk:
         regs[target] = result
         if target == 13:
             if result[0] != "sp":
-                raise ImageError(f"{self.image.path}: stack pointer unknown "
-                    f"after {insn.address:#x}")
+                raise ImageError(
+                    f"{self.image.path}: stack pointer unknown after {insn.address:#x}"
+                )
             state.sp = result[1]
 
     def run(self) -> None:
@@ -516,8 +525,7 @@ class Walk:
                     else:
                         offset += 2
                 else:
-                    insn = next(self.decoder.disasm(body[offset:offset + 4],
-                        address, 1), None)
+                    insn = next(self.decoder.disasm(body[offset : offset + 4], address, 1), None)
                     offset += insn.size if insn else 2
                     if insn and insn.mnemonic == "bl":
                         target = int(insn.op_str[1:], 0)
@@ -530,8 +538,9 @@ class Walk:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("elf", nargs="+", type=Path)
-    parser.add_argument("--sites", action="store_true",
-        help="list each admitted site with its rule")
+    parser.add_argument(
+        "--sites", action="store_true", help="list each admitted site with its rule"
+    )
     arguments = parser.parse_args()
     status = 0
     try:
@@ -544,16 +553,17 @@ def main() -> int:
             walk.run()
             if arguments.sites:
                 for (rule, address), target in sorted(walk.admitted.items()):
-                    print(f"site {path}: {address:#x} {rule} {target} "
-                        f"({rules[rule]})")
+                    print(f"site {path}: {address:#x} {rule} {target} ({rules[rule]})")
             if walk.findings:
                 status = 1
                 for finding in walk.findings.values():
                     print(f"FAIL xip-off-image {path}: {finding}")
                 continue
-            print(f"PASS xip-off-image {path}: {len(image.entries)} entries, "
+            print(
+                f"PASS xip-off-image {path}: {len(image.entries)} entries, "
                 f"{len(walk.visited)} instructions: "
-                f"{' '.join(n for _, n in image.entries)}")
+                f"{' '.join(n for _, n in image.entries)}"
+            )
     except (ImageError, OSError, ValueError, KeyError) as error:
         print(f"xip-off-image: {error!r}", file=sys.stderr)
         return 2

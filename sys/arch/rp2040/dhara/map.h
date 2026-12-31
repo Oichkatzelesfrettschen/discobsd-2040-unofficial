@@ -32,6 +32,21 @@ struct dhara_map {
 
 	uint8_t			gc_ratio;
 	dhara_sector_t		count;
+
+	/*
+	 * GizmoBSD local change: metadata records kept off the kernel stack.
+	 * meta holds the record a write, a copy, a garbage collection step or
+	 * a queue pad hands to the journal; path_meta holds the record
+	 * trace_path() walks. Each user of meta finishes with it before
+	 * anything that fills it again: prepare_write() collects garbage
+	 * before it traces into meta, and a failed journal call drops the
+	 * record, which the retry loop builds again after try_recover(). The
+	 * journal calls back into no map function, so nothing fills meta
+	 * while the journal reads it. The map's callers are serialized, as
+	 * they are for the journal page buffer.
+	 */
+	uint8_t			meta[DHARA_META_SIZE];
+	uint8_t			path_meta[DHARA_META_SIZE];
 };
 
 /* Initialize a map. You need to supply a buffer for page metadata, and

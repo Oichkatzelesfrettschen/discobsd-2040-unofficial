@@ -118,7 +118,7 @@ static int trace_path(struct dhara_map *m, dhara_sector_t target,
 		      dhara_page_t *loc, uint8_t *new_meta,
 		      dhara_error_t *err)
 {
-	uint8_t meta[DHARA_META_SIZE];
+	uint8_t *const meta = m->path_meta;
 	unsigned int depth = 0;
 	dhara_page_t p = dhara_journal_root(&m->journal);
 
@@ -210,7 +210,7 @@ static int raw_gc(struct dhara_map *m, dhara_page_t src,
 	dhara_sector_t target;
 	dhara_page_t current;
 	dhara_error_t my_err;
-	uint8_t meta[DHARA_META_SIZE];
+	uint8_t *const meta = m->meta;
 
 	if (dhara_journal_read_meta(&m->journal, src, meta, err) < 0)
 		return -1;
@@ -248,7 +248,7 @@ static int raw_gc(struct dhara_map *m, dhara_page_t src,
 static int pad_queue(struct dhara_map *m, dhara_error_t *err)
 {
 	dhara_page_t p = dhara_journal_root(&m->journal);
-	uint8_t root_meta[DHARA_META_SIZE];
+	uint8_t *const root_meta = m->meta;
 
 	ck_set_count(dhara_journal_cookie(&m->journal), m->count);
 
@@ -373,7 +373,7 @@ int dhara_map_write(struct dhara_map *m, dhara_sector_t dst,
 		    const uint8_t *data, dhara_error_t *err)
 {
 	for (;;) {
-		uint8_t meta[DHARA_META_SIZE];
+		uint8_t *const meta = m->meta;
 		dhara_error_t my_err;
 		const dhara_sector_t old_count = m->count;
 
@@ -396,7 +396,7 @@ int dhara_map_copy_page(struct dhara_map *m, dhara_page_t src,
 			dhara_sector_t dst, dhara_error_t *err)
 {
 	for (;;) {
-		uint8_t meta[DHARA_META_SIZE];
+		uint8_t *const meta = m->meta;
 		dhara_error_t my_err;
 		const dhara_sector_t old_count = m->count;
 

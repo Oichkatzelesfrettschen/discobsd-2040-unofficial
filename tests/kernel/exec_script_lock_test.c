@@ -112,6 +112,13 @@ struct nameidata {
 	} ni_dent;
 };
 
+/* execve()'s arguments, as sys/kern/kern_exec.c lays them out. */
+struct execa {
+	char *fname;
+	char **argp;
+	char **envp;
+};
+
 struct exec_params {
 	union {
 		char sh[SHSIZE];
@@ -645,10 +652,11 @@ check_execve_lookup(void)
 {
 	struct exec_params parameters;
 	static char path[] = "/bin/sh";
+	struct execa arguments = { .fname = path };
 	struct inode *found;
 
 	reset_fixture(&parameters, "\177ELF\n");
-	found = exec_lookup(path);
+	found = exec_lookup(&arguments);
 	CHECK("execve looks up a user path and follows its links",
 	    found == &interpreter && lookups == 1 &&
 	    lookup_nameiop == (LOOKUP | FOLLOW | NI_USERPATH));

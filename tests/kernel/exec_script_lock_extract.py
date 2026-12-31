@@ -59,7 +59,7 @@ INTERPRETER = (
 
 EXECVE_SIGNATURE = "void\nexecve(void)"
 LOOKUP_SIGNATURE = (
-    "static __attribute__((noinline)) struct inode *\nexec_lookup(char *fname)"
+    "static __attribute__((noinline)) struct inode *\nexec_lookup(struct execa *uap)"
 )
 EXECVE_CALL = "    if ((error = exec_image_access(&eparam, ip)) != 0) {\n"
 EXECVE_CHECK = "    if ((error = exec_check(&eparam)))\n"
@@ -119,7 +119,11 @@ MUTATIONS = {
         "        INODE_FILESYSTEM(epp->ip)->fs_flags : 0)) & MNT_NOSUID) == 0) {\n",
     ),
     # execve()'s lookup leaves a final symbolic link unfollowed.
-    "lookup-nofollow": (LOOKUP_SIGNATURE, "LOOKUP, FOLLOW, fname", "LOOKUP, 0, fname"),
+    "lookup-nofollow": (
+        LOOKUP_SIGNATURE,
+        "LOOKUP, FOLLOW, uap->fname",
+        "LOOKUP, 0, uap->fname",
+    ),
     # execve() no longer chooses credentials for the named file.
     "execve-call-dropped": (EXECVE_SIGNATURE, EXECVE_CALL, "    if (0) {\n"),
 }

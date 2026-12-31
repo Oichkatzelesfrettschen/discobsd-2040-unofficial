@@ -1857,9 +1857,11 @@ pit_view(struct i86 *c)
 	return (pit_guest(c, now, 0, 0));
 }
 
-/* A count for counter 0 ends the period it finds, at the guest's time: the
- * interrupts still waiting then come after that time and are dropped, and
- * those of the new period that the host has already passed wait instead. */
+/* A count for counter 0 ends the period it finds, at the guest's time. The
+ * old period's interrupts still waiting are dropped, those due after that
+ * time and those a guest with interrupts closed has read past; the one
+ * already raised stays. The new period's that the host has already passed
+ * wait instead. */
 static void
 pit_load(struct i86 *c, unsigned n, unsigned v)
 {

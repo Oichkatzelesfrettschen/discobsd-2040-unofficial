@@ -382,6 +382,8 @@ half_hour(void)
 		(void)drain();
 	}
 	was = count(2);
+	/* 1900 s are 2267045800 clocks, 24488 past a period of 65536. */
+	want("the count after half an hour", was, 0x10000 - 24488);
 	idle(1000);
 	want("clocks in a millisecond", ((was - count(2)) & 0xffff) / 2,
 	    1193 / 2);

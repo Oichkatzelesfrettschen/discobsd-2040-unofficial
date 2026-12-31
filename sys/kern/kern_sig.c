@@ -535,7 +535,7 @@ issignal (register struct proc *p)
  * It writes the UPAGES block of the user.h area followed by the entire
  * data and stack segments. The function is kept out of line so that its
  * struct nameidata and file name are on the stack only when a core is
- * written, and signal delivery that writes none has a small frame.
+ * written, and signal delivery that does not write a core has a small frame.
  */
 static __attribute__((noinline)) int
 core(void)

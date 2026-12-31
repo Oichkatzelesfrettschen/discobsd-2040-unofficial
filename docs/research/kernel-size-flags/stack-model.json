@@ -2404,6 +2404,27 @@
  ],
  "masked": [
   {
+   "caller": "uartputc",
+   "callee": "uartintr",
+   "file": "uart.c",
+   "reason": "uartputc() raises spltty() on entry and keeps it until it returns, so PRIMASK holds every interrupt but NMI off the whole callee"
+  },
+  {
+   "caller": "usbputc",
+   "callee": "usb_service",
+   "file": "usb.c",
+   "reason": "usbputc() raises spltty() on entry and keeps it until it returns, so PRIMASK holds every interrupt but NMI off the whole callee",
+   "configs": [
+    "PICO",
+    "PICO_DIAG",
+    "PICOCALC",
+    "PICOCALC_SD",
+    "PICOCALC_SD_DIAG",
+    "PICOCALC_LEAN",
+    "PICOCALC_LEAN_DIAG"
+   ]
+  },
+  {
    "callee": "dhara_map_read",
    "file": "flash.c",
    "reason": "flash.c calls it between splbio() and splx(), so PRIMASK holds every interrupt but NMI off the whole callee",

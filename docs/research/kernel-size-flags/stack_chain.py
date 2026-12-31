@@ -115,7 +115,8 @@ preempts only on a numerically lower value, so one handler per priority,
 the deepest, is added. A root with an "option" counts only where the
 build's Config declares it, and the image must agree: without the option
 the vector is Default_Handler. A "masked" entry names a callee that the
-named file calls under PRIMASK; the tool checks that the source sets the
+named file calls under PRIMASK, and a "caller" where only one function's
+calls are masked; the tool checks that the source sets the
 mask above each such call and that nothing under it sleeps, switches or
 executes cpsie. A stack's total is the larger of the deepest point reached
 with interrupts open under every priority, and the deepest chain under NMI
@@ -476,7 +477,8 @@ def analyze(frames, edges, sites, model, live, listing, table_targets, source_li
     for entry in model.get("masked", ()):
         found = False
         for (caller, callee), spots in sorted((places or {}).items()):
-            if callee != entry["callee"] or caller not in live:
+            if (callee != entry["callee"] or caller not in live or
+                    entry.get("caller", caller) != caller):
                 continue
             mine = {spot for spot in spots
                     if spot[0].rsplit("/", 1)[-1] == entry["file"]}
@@ -1355,6 +1357,19 @@ def self_test():
         raise ModelError("self-test: a mask around a loop was refused")
     jump = {3: "{", 4: "s = splbio();", 6: "again:", 7: "tail();", 8: "splx(s);",
             9: "goto again;", 10: "}"}
+    # A second caller outside the mask: the entry that names drv covers its
+    # call alone, and the other call keeps the callee's depth open.
+    edges = [("top", "drv"), ("drv", "tail"), ("top", "tail")]
+    frames, found, sites, places = load_graph([ci(driver(200), edges)])
+    scoped_mask = {"stacks": model["stacks"], "roots": [
+        {"name": "base", "entry": "top", "stack": "s", "role": "base"}],
+        "masked": [{"caller": "drv", "callee": "tail", "file": "f.c"}]}
+    one = analyze(frames, found, sites, scoped_mask, {"top", "drv", "tail"}, {},
+                  lambda rule: set(),
+                  lambda path, line: {5: "{", 6: "s = splbio();"}.get(line, ""),
+                  (), places)[0]
+    if (one["bytes"], one["open"]) != (240, 216):
+        raise ModelError(f"self-test: a caller's mask gave {one}")
     wakes = [("tail", "sleep")]
     lifts = {"sleep": {"frame": 8, "calls": set(), "flaw": None},
              "lift": {"frame": 8, "calls": set(), "flaw": None, "unmasks": True}}
@@ -1407,6 +1422,11 @@ def self_test():
                 {"path": "t.c", "absent": "set_priority"}]}]},
             {"t.c": "set_priority(4, 1)"}.get),
     })
+    refusals["masked entry naming a caller that does not call"] = lambda: analyze(
+        frames, found, sites,
+        {**scoped_mask, "masked": [{**scoped_mask["masked"][0], "caller": "irq"}]},
+        {"top", "drv", "tail"}, {}, lambda rule: set(), lambda path, line: "", (),
+        places)
     for label, call in refusals.items():
         try:
             call()

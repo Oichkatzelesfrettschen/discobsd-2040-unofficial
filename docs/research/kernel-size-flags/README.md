@@ -360,8 +360,9 @@ deepest chain. The current model differs in three rules.
 - **NMI with its source.** Core 1's probe is the only NMI source, and only a
   Config with `options CORE1` links it: PICO, PICO_UART and PICO_DIAG.
 - **Masked spans.** `flash.c` calls Dhara and the raw swap writers between
-  `splbio()` and `splx()`. No interrupt but NMI stacks on the flash tail,
-  so the levels go on the deepest point reached with interrupts open.
+  `splbio()` and `splx()`, and `uartputc()` and `usbputc()` hold `spltty()`
+  from entry to return. No interrupt but NMI stacks on what they call, so
+  the levels go on the deepest point reached with interrupts open.
 
 The model holds each rule to the build: the IPL name each file passes, which
 the tool turns into a priority byte through `machine/intr.h`; the Config and
@@ -373,19 +374,19 @@ bytes of 2,048. "Every handler added" is the sum under the earlier rules.
 
 | Kernel | Every handler added | Deepest chain | Deepest open point | Total | Over by |
 |---|---|---|---|---|---|
-| PICO | 2,924 | 2,200 | 2,120 | 2,844 | 796 |
-| PICO_UART | 2,924 | 2,208 | 2,128 | 2,844 | 796 |
-| PICO_DIAG | 2,948 | 2,224 | 2,144 | 2,868 | 820 |
-| PICOCALC | 3,244 | 2,216 | 2,136 | 3,092 | 1,044 |
-| PICOCALC_SD | 3,060 | 2,032 | 2,032 | 2,988 | 940 |
-| PICOCALC_SD_DIAG | 2,772 | 1,928 | 1,928 | 2,700 | 652 |
-| PICOCALC_LEAN | 3,200 | 2,208 | 2,128 | 3,084 | 1,036 |
-| PICOCALC_LEAN_DIAG | 3,224 | 2,232 | 2,152 | 3,108 | 1,060 |
+| PICO | 2,924 | 2,200 | 1,952 | 2,676 | 628 |
+| PICO_UART | 2,924 | 2,208 | 1,960 | 2,676 | 628 |
+| PICO_DIAG | 2,948 | 2,224 | 1,976 | 2,700 | 652 |
+| PICOCALC | 3,244 | 2,216 | 2,104 | 3,060 | 1,012 |
+| PICOCALC_SD | 3,060 | 2,032 | 2,008 | 2,964 | 916 |
+| PICOCALC_SD_DIAG | 2,772 | 1,928 | 1,904 | 2,676 | 628 |
+| PICOCALC_LEAN | 3,200 | 2,208 | 2,096 | 3,052 | 1,004 |
+| PICOCALC_LEAN_DIAG | 3,224 | 2,232 | 2,120 | 3,076 | 1,028 |
 
 Every kernel is over its u area by this bound, six of them on the deepest
 chain before any interrupt. On the six kernels with a flash root the deepest
-open point is in `fl_setup`'s report through `printf`, 80 bytes short of the
-flash tail, so masking removes little. The render stack holds its bound:
+open point is in `fl_setup`'s report through `printf`, 248 bytes short of the
+flash tail on the Pico kernels and 112 on the PicoCalc ones. The render stack holds its bound:
 1,296 bytes on PICOCALC and the two Lean kernels, 1,320 on PICOCALC_SD and
 1,032 on PICOCALC_SD_DIAG.
 

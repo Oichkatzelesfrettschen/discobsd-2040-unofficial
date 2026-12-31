@@ -28,8 +28,9 @@ The fixture compiles the sources' own text: the stack switch and guard
 release of rp2040/panic.c, panic_body() of kern/subr_prf.c, boot() of
 rp2040/machdep.c and fl_panic_checkpoint() of dev/flash.c, around stubs for
 the console, the guards and the flash. Each panic is raised with 256 bytes of
-the render stack left, and printf() takes more than that. PRIMASK, exception
-entry and the real print depth are outside what qemu-user shows.
+the render stack left, and printf() takes more than that. PRIMASK is read from
+the built object; its effect, exception entry and the real print depth are
+outside what qemu-user shows.
 """
 
 import argparse
@@ -42,16 +43,21 @@ ROOT = Path(__file__).resolve().parents[2]
 # -Wno-address: the fixture links the checkpoint, so panic_body()'s weak-symbol
 # test is always true here.
 FLAGS = ("-std=gnu17", "-Wall", "-Wextra", "-Werror", "-Wno-address", "-ffreestanding",
-         "-fno-builtin", "-fno-strict-aliasing", "-mcpu=cortex-m0plus", "-mthumb", "-mfloat-abi=soft", "-Os")
+         "-fno-builtin", "-fno-strict-aliasing", "-mcpu=cortex-m0plus",
+         "-mthumb", "-mfloat-abi=soft", "-Os")
 
 # Exit status of the fixture, by the assertion that failed.
 REASONS = {0: "pass", 10: "panic message not printed", 11: "halted not printed",
-           12: "sync called", 13: "checkpoint count", 14: "guards not released",
+           12: "sync called", 13: "checkpoint count",
+           14: "guards not released before a print",
            15: "words below the stack overwritten", 16: "frame copy",
-           17: "restart point of a kernel without the panel"}
+           17: "restart point of a kernel without the panel",
+           18: "stack misaligned at a print", 19: "interrupts not masked at panic entry",
+           20: "checkpoint before the panic message",
+           21: "raising SP and LR not saved for the dump"}
 
 SCENARIOS = ("flash root, scratch free", "scratch owned", "root not flash",
-             "second panic", "kernel fault")
+             "second panic", "kernel fault", "flash map not ready", "swap unit root")
 
 PREFIX = r"""
 typedef unsigned int u_int;
@@ -100,6 +106,16 @@ void *const lcd_render_sp = &area.stack[WORDS];
 static char console[512];
 static u_int console_len;
 static int synced, checkpoints, released_usb, released_core1, released_lcd;
+static int flmap_ready;
+
+#define EIO 5
+#define DHARA_E_NONE 0
+#define STORAGE_CHECKPOINT_ATTEMPTS 0
+#define STORAGE_CHECKPOINT_ERRORS 1
+#define STORAGE_CHECKPOINT_SUCCESSES 2
+typedef int dhara_error_t;
+static int flmap;
+static void call_on(void *sp, void (*fn)(void), u_int a, u_int b);
 
 static __dead void
 leave(int code)
@@ -111,12 +127,20 @@ leave(int code)
     __builtin_unreachable();
 }
 
+static int printed(const char *want);
+
 /* The console: keeps the format strings, and runs deep like prf(). */
 static __attribute__((noinline)) void
 printf(const char *format, ...)
 {
     volatile char depth[1200];
-    u_int i;
+    u_int i, sp;
+
+    __asm__ volatile ("mov %0, sp" : "=r" (sp));
+    if (sp % 8 != 0)
+        leave(18);
+    if (!released_usb || !released_core1 || !released_lcd)
+        leave(14);
 
     for (i = 0; i < sizeof(depth); i++)
         depth[i] = 0;
@@ -140,7 +164,19 @@ printed(const char *want)
 
 static void flstrategy(struct buf *bp __unused) {}
 static void other(struct buf *bp __unused) {}
-static int fl_checkpoint(void) { checkpoints++; return 0; }
+static int splbio(void) { return 0; }
+static void splx(int s __unused) {}
+static void flscratch_take(int owner) { flscratch_owner = owner; }
+static void clock_catchup(void) {}
+static void storage_note(int counter __unused, int n __unused) {}
+static int
+dhara_map_sync(int *map __unused, dhara_error_t *err __unused)
+{
+    if (!printed("panic: %s\n"))
+        leave(20);
+    checkpoints++;
+    return 0;
+}
 static void rp2040_shutdown_sync(int howto __unused) { synced++; }
 void usbabandon(void) { released_usb = 1; }
 void core1_park(void) { released_core1 = 1; }
@@ -168,11 +204,14 @@ cngetc(void)
         leave(12);
     if (checkpoints != (SCENARIO == 0 || SCENARIO == 4))
         leave(13);
-    if (!released_usb || !released_core1 || !released_lcd)
-        leave(14);
+    /* panic() was entered at area.stack[64], from the 32 bytes of call_on(). */
+    if (SCENARIO != 4 && (area.stack[WORDS - 2] != (u_int)&area.stack[64] ||
+        area.stack[WORDS - 1] - (u_int)call_on >= 32))
+        leave(21);
     leave(0);
 }
 
+void panic_release(void);
 __dead void panic(char *s);
 __dead void boot(dev_t dev, int howto);
 __dead void panic_body(char *s);
@@ -223,8 +262,9 @@ main(void)
         area.stack[i] = PAINT;
     bdevsw[1].d_strategy = SCENARIO == 2 ? other : flstrategy;
     bdevsw[0].d_strategy = other;
-    rootdev = 1 << 8;
+    rootdev = 1 << 8 | (SCENARIO == 6 ? 8 : 0);
     flscratch_owner = SCENARIO == 1 ? FLS_MAP : FLS_FREE;
+    flmap_ready = SCENARIO != 5;
     if (SCENARIO == 3)
         panicstr = "first";
     if (SCENARIO == 4) {
@@ -308,25 +348,47 @@ def sources():
     prf = read("sys/kern/subr_prf.c")
     boot = cut(read("sys/arch/rp2040/rp2040/machdep.c"),
                "void\nboot(dev_t dev __unused", "\n}\n", "boot") + "\n}\n"
-    flash = cut(read("sys/arch/rp2040/dev/flash.c"), "void\nfl_panic_checkpoint(void)",
-                "\n}\n", "checkpoint") + "\n}\n"
+    disk = read("sys/arch/rp2040/dev/flash.c")
+    ready = cut(disk, "static int\nfl_checkpoint(void)\n{", "\n}\n", "map sync") + "\n}\n"
+    flash = cut(disk, "void\nfl_panic_checkpoint(void)", "\n}\n", "checkpoint") + "\n}\n"
     body = cut(prf, "/* dev/flash.c provides this", "#else\nvoid\npanic(", "panic_body")
     body = body.replace("__attribute__((__weak__))", "")
     switch = cut(read("sys/arch/rp2040/rp2040/panic.c"),
                  "__attribute__((used)) static u_int", None, "switch")
-    return {"switch": switch, "body": body, "boot": boot, "flash": flash}
+    return {"switch": switch, "body": body, "boot": boot, "ready": ready,
+            "flash": flash}
 
 
-# name, source, old, new, scenario, the status the mutant must give
+CHECKPOINT = "    if (first && fl_panic_checkpoint != NULL)\n        fl_panic_checkpoint();\n"
+MESSAGE = '    printf ("panic: %s\\n", s);\n'
+CPSID = '"\tcpsid\ti\t\t\\n\\t"\n'
+PUSH = '"\tpush\t{r5, r6}\t\\n\\t"\n'
+RELEASE = '"\tbl\tpanic_release\t\\n\\t"\n'
+
+# name, ((source, old, new), ...), scenario, the status the mutant must give
 MUTANTS = (
-    ("sync restored", "body", "RB_HALT | RB_DUMP | RB_NOSYNC", "RB_HALT | RB_DUMP", 0, 12),
-    ("checkpoint with the scratch owned", "flash", " || flscratch_owner != FLS_FREE",
-     "", 1, 13),
-    ("guard release dropped", "switch", '"\tbl\tpanic_release\t\\n\\t"\n', "", 0, 14),
-    ("second panic checkpoints", "body", "first && fl_panic_checkpoint",
-     "fl_panic_checkpoint", 3, 13),
-    ("restart dropped", "switch", '"\tmov\tsp, r0\t\t\\n\\t"\n"\tpush',
-     '"\tpush', 0, 15),
+    ("sync restored",
+     (("body", "RB_HALT | RB_DUMP | RB_NOSYNC", "RB_HALT | RB_DUMP"),), 0, 12),
+    ("checkpoint with the scratch owned",
+     (("flash", " || flscratch_owner != FLS_FREE", ""),), 1, 13),
+    ("swap unit checkpoints",
+     (("flash", "flunit(rootdev) != FL_UNIT_FS ||", ""),), 6, 13),
+    ("map not ready checkpoints",
+     (("ready", "\tif (!flmap_ready)\n\t\treturn 0;\n", ""),), 5, 13),
+    ("guard release dropped", (("switch", RELEASE, ""),), 0, 14),
+    ("guard release after the message",
+     (("switch", RELEASE, ""),
+      ("body", MESSAGE, MESSAGE + "    panic_release();\n")), 0, 14),
+    ("second panic checkpoints",
+     (("body", "first && fl_panic_checkpoint", "fl_panic_checkpoint"),), 3, 13),
+    ("checkpoint before the message",
+     (("body", MESSAGE + CHECKPOINT, CHECKPOINT + MESSAGE),), 0, 20),
+    ("restart dropped",
+     (("switch", '"\tmov\tsp, r0\t\t\\n\\t"\n' + PUSH, PUSH),), 0, 15),
+    ("stack misaligned",
+     (("switch", PUSH, PUSH + '"\tsub\tsp, #4\t\\n\\t"\n'),), 0, 18),
+    ("interrupts left unmasked", (("switch", CPSID, ""),), 0, 19),
+    ("raising SP and LR dropped", (("switch", PUSH, ""),), 0, 21),
 )
 
 
@@ -336,6 +398,8 @@ def main():
     parser.add_argument("--qemu", default="qemu-arm")
     args = parser.parse_args()
     good = sources()
+    objdump = subprocess.run([args.gcc, "-print-prog-name=objdump"], check=True,
+                             capture_output=True, text=True).stdout.strip()
     with tempfile.TemporaryDirectory(prefix="gizmobsd-panic-qemu-") as temporary:
         directory = Path(temporary)
         (directory / "start.S").write_text(START, encoding="utf-8")
@@ -348,8 +412,18 @@ def main():
                             "-Wl,--fatal-warnings", "-Wl,-Ttext=0x20000",
                             str(directory / "start.S"), str(directory / "panic.c"),
                             "-lgcc", "-o", str(binary)], check=True)
+            # qemu-user ignores CPSID, so the masking is read from the object.
+            if "PANIC_ENTRY" in text and not masked(binary):
+                return 19
             return subprocess.run([args.qemu, "-cpu", "cortex-m0", str(binary)],
                                   check=False, timeout=30).returncode
+
+        def masked(binary):
+            listing = subprocess.run(
+                [objdump, "-d", "--no-show-raw-insn", "--disassemble=panic", str(binary)],
+                check=True, capture_output=True, text=True).stdout
+            lines = listing.split("<panic>:\n", 1)[1].splitlines()
+            return lines[0].split(":", 1)[1].split() == ["cpsid", "i"]
 
         def panel(parts):
             defines = ("#define PICOCALC_ENABLED\n#define UARTUSB_ENABLED\n"
@@ -357,7 +431,7 @@ def main():
             # boot() is compiled without the USB console and with the key wait.
             return (PREFIX + "#define HALTREBOOT\n#define PICOCALC_ENABLED\n" +
                     parts["boot"] + defines + "#define PANIC_ENTRY\n" +
-                    parts["flash"] + parts["body"] + parts["switch"] + SUFFIX)
+                    parts["ready"] + parts["flash"] + parts["body"] + parts["switch"] + SUFFIX)
 
         def check(label, got, want):
             if got != want:
@@ -368,10 +442,12 @@ def main():
         for scenario, label in enumerate(SCENARIOS):
             check(label, run(panel(good), scenario), 0)
         check("restart point", run(PICO + good["switch"] + PICO_MAIN, 0), 0)
-        for name, part, old, new, scenario, want in MUTANTS:
-            if good[part].count(old) != 1:
-                raise SystemExit(f"FAIL panic-qemu: mutant {name}: boundary")
-            mutant = dict(good, **{part: good[part].replace(old, new, 1)})
+        for name, edits, scenario, want in MUTANTS:
+            mutant = dict(good)
+            for part, old, new in edits:
+                if mutant[part].count(old) != 1:
+                    raise SystemExit(f"FAIL panic-qemu: mutant {name}: boundary")
+                mutant[part] = mutant[part].replace(old, new, 1)
             check(f"mutant {name}", run(panel(mutant), scenario), want)
             print(f"rejected: {name}: {REASONS[want]}")
     print("PASS panic-qemu: scenarios and mutants")

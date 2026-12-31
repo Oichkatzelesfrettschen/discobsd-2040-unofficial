@@ -105,9 +105,12 @@ there, since its address is taken and no site names it.
 The result is a bound under the model, not a measurement. It leaves out
 what the model's "excluded" entries name.
 
-Interrupts. Each handler root declares the NVIC priority byte that stacks
-it ("priority"; -2 is NMI), and "priority_source" holds that to the source:
-a pattern the file must match ("require") or must not ("absent"). ARMv6-M
+Interrupts. Each handler root takes its NVIC priority byte from the source
+("priority_source"): a "require" pattern captures the IPL name the file
+passes, which the tool turns into the byte through the model's
+"ipl_header", and an "absent" pattern holds a file to setting none, which
+leaves the reset byte 0. A "priority" stated beside a source must agree
+with it; stated alone it must be negative (-2 is NMI). ARMv6-M
 preempts only on a numerically lower value, so one handler per priority,
 the deepest, is added. A root with an "option" counts only where the
 build's Config declares it, and the image must agree: without the option
@@ -146,6 +149,9 @@ INDIRECT = "__indirect_call"
 # PRIMASK. An unmask, or the function's opening brace, ends the search.
 MASK_RE = re.compile(r"=\s*(?:spl(?:high|bio|clock|tty|net)|arm_intr_disable)\(\)")
 UNMASK_RE = re.compile(r"\b(?:splx|spl0|splsoftclock|arm_intr_enable|arm_intr_restore)\(")
+# IPLTOREG as machine/intr.h defines it, spaces removed.
+IPLTOREG_MACRO = ("#defineIPLTOREG(ipl)(u_char)(((ipl)>=IPL_HIGH?0U:((((IPL_HIGH-(ipl))*"
+                  "(NVIC_PRIO_LEVELS-1))/IPL_HIGH)<<IPL_BITS))&0xFFUL)")
 # Calls that run the process with interrupts open again before they return.
 UNMASKERS = frozenset(("sleep", "tsleep", "swtch"))
 
@@ -786,16 +792,73 @@ def gate_options(model, options, symbols):
     return {**model, "roots": kept}
 
 
-def check_priorities(model, read):
-    """Hold each interrupt root's priority to the source that sets it."""
+def priority_byte(header, level):
+    """The NVIC priority byte the named IPL takes, from intr.h's text."""
+    text = header.replace("\\\n", " ")
+    values = {name: re.sub(r"/\*.*?\*/", "", value).strip() for name, value in
+              re.findall(r"^#define[ \t]+(\w+)[ \t]+(.*)$", text, re.MULTILINE)}
+    # The arithmetic below is IPLTOREG's; a macro that reads otherwise, or a
+    # setter that stops using it, needs the arithmetic revised with it.
+    flat = re.sub(r"\s+", "", text)
+    for required in (IPLTOREG_MACRO, "prio_byte=(u_int)IPLTOREG(prio);"):
+        if required not in flat:
+            raise ModelError(f"the IPL header no longer holds {required}")
+
+    def value(name, seen=()):
+        if name not in values or name in seen:
+            raise ModelError(f"the IPL header does not define {name}")
+        expression = re.sub(
+            r"\b[A-Za-z_]\w*\b",
+            lambda match: str(value(match.group(0), (*seen, name))), values[name])
+        expression = re.sub(r"(\d)U\b", r"\1", expression)
+        if not re.fullmatch(r"[\d\s()+<-]+", expression):
+            raise ModelError(f"the IPL header's {name} is not a constant: "
+                             f"{values[name]}")
+        return eval(expression, {"__builtins__": {}})
+
+    ipl, high = value(level), value("IPL_HIGH")
+    bits = value("NVIC_PRIO_BITS")
+    if ipl >= high:
+        return 0
+    return (((high - ipl) * ((1 << bits) - 1) // high) << (8 - bits)) & 0xff
+
+
+def derive_priorities(model, read):
+    """Give each interrupt root the byte its source sets. A "require" pattern
+    captures the IPL name the source passes; an "absent" pattern holds the
+    source to setting none, which leaves the reset byte 0. A root without a
+    source may state only an architectural priority, which is negative."""
+    roots = []
     for root in model["roots"]:
+        if root["role"] != "interrupt":
+            roots.append(root)
+            continue
+        found = set()
         for rule in root.get("priority_source", ()):
-            found = re.search(rule.get("require", rule.get("absent")),
-                              read(rule["path"]))
-            if bool(found) != ("require" in rule):
-                raise ModelError(
-                    f"root {root['name']}: priority {root['priority']} does not "
-                    f"hold in {rule['path']}")
+            text = read(rule["path"])
+            if "absent" in rule:
+                if re.search(rule["absent"], text):
+                    raise ModelError(f"root {root['name']}: {rule['path']} sets a "
+                                     "priority where the model takes the reset one")
+                found.add(0)
+                continue
+            levels = re.findall(rule["require"], text)
+            if not levels:
+                raise ModelError(f"root {root['name']}: {rule['path']} no longer "
+                                 "sets its priority as the model reads it")
+            header = read(model["ipl_header"])
+            found.update(priority_byte(header, level) for level in levels)
+        if not found:
+            if root.get("priority", 0) >= 0:
+                raise ModelError(f"root {root['name']}: a priority needs a source")
+            found = {root["priority"]}
+        if len(found) != 1 or root.get("priority", min(found)) not in found:
+            stated = root.get("priority", "no")
+            raise ModelError(f"root {root['name']}: {stated} stated priority "
+                             f"disagrees with the source, which gives "
+                             f"{sorted(found)}")
+        roots.append({**root, "priority": found.pop()})
+    return {**model, "roots": roots}
 
 
 def check_layout(model, image):
@@ -881,7 +944,8 @@ def run(model_path, build_dir, objdump, extra=(), tables=(), config=None):
     check_layout(model, image)
     model = gate_options(model, config_options(
         (build / "Config").read_text(encoding="utf-8")), image.symbols)
-    check_priorities(model, lambda path: (build / path).read_text(encoding="utf-8"))
+    model = derive_priorities(
+        model, lambda path: (build / path).read_text(encoding="utf-8"))
     for leaf in model.get("leaves", ()):
         # It leaves this stack before it pushes or calls anything on it.
         if leaf["function"] not in image.listing:
@@ -1231,6 +1295,24 @@ def self_test():
     wakes = [("tail", "sleep")]
     lifts = {"sleep": {"frame": 8, "calls": set(), "flaw": None},
              "lift": {"frame": 8, "calls": set(), "flaw": None, "unmasks": True}}
+    intr = ("#define NVIC_PRIO_BITS 2U\n#define IPL_NONE 0 /* none */\n"
+            "#define IPL_SOFTCLOCK 1\n#define IPL_TTY 4\n#define IPL_CLOCK 5\n"
+            "#define IPL_HIGH 6\n#define IPL_SYSTICK IPL_CLOCK\n"
+            "#define IPLTOREG(ipl) \\\n (u_char)(((ipl) >= IPL_HIGH ? 0U \\\n"
+            " : ((((IPL_HIGH - (ipl)) * (NVIC_PRIO_LEVELS - 1)) / IPL_HIGH) \\\n"
+            " << IPL_BITS)) & 0xFFUL)\n prio_byte = (u_int)IPLTOREG(prio);\n")
+
+    def derived(level, header=intr, **stated):
+        root = {"name": "tick", "role": "interrupt", **stated, "priority_source": [
+            {"path": "t.c", "require": "set\\((IPL_\\w+)\\)"}]}
+        files = {"intr.h": header, "t.c": f"set({level})"}
+        return derive_priorities({"roots": [root], "ipl_header": "intr.h"},
+                                 files.get)["roots"][0]["priority"]
+
+    bytes_of = [derived(level) for level in
+                ("IPL_SYSTICK", "IPL_TTY", "IPL_SOFTCLOCK", "IPL_NONE")]
+    if bytes_of != [0, 64, 128, 192]:
+        raise ModelError(f"self-test: IPL names gave {bytes_of}")
     refusals.update({
         "masked call without a mask": lambda: masked_run(200, ("{", "x = 1;")),
         "masked call after an unmask": lambda: masked_run(
@@ -1242,13 +1324,19 @@ def self_test():
         "masked entry that matches no call": lambda: masked_run(200, callee="spare"),
         "interrupt root without a priority": lambda: attempt(
             nodes, edge_list, pair(None)),
-        "priority its source contradicts": lambda: check_priorities(
-            {"roots": [{"name": "tick", "priority": 0, "priority_source": [
-                {"path": "t.c", "require": "IPL_CLOCK"}]}]}, lambda path: "IPL_TTY"),
-        "priority set where the model has none": lambda: check_priorities(
-            {"roots": [{"name": "audio", "priority": 0, "priority_source": [
+        "priority that disagrees with the source": lambda: derived(
+            "IPL_TTY", priority=0),
+        "priority without a source": lambda: derive_priorities(
+            {"roots": [{"name": "tick", "role": "interrupt", "priority": 0}]},
+            {}.get),
+        "priority source that passes no level": lambda: derived("7"),
+        "IPL the header does not define": lambda: derived("IPL_NOWHERE"),
+        "IPLTOREG the tool does not read": lambda: derived(
+            "IPL_TTY", header=intr.replace("? 0U", "? 1U")),
+        "priority set where the model has none": lambda: derive_priorities(
+            {"roots": [{"name": "audio", "role": "interrupt", "priority_source": [
                 {"path": "t.c", "absent": "set_priority"}]}]},
-            lambda path: "set_priority(4, 1)"),
+            {"t.c": "set_priority(4, 1)"}.get),
     })
     for label, call in refusals.items():
         try:

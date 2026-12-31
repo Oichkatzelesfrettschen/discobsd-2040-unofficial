@@ -363,10 +363,10 @@ deepest chain. The current model differs in three rules.
   `splbio()` and `splx()`. No interrupt but NMI stacks on the flash tail,
   so the levels go on the deepest point reached with interrupts open.
 
-The model holds each rule to the build: a `priority_source` pattern for
-the file that sets a priority, the Config and the vector's handler for NMI,
-and for a masked call the source above it and the disassembly under it. The
-priority numbers themselves are read from `machine/intr.h` by hand.
+The model holds each rule to the build: the IPL name each file passes, which
+the tool turns into a priority byte through `machine/intr.h`; the Config and
+the vector's handler for NMI; and for a masked call the source around it and
+the disassembly under it.
 
 The u area of main at 5f09fedfa, built with arm-none-eabi-gcc 16.2.0, in
 bytes of 2,048. "Every handler added" is the sum under the earlier rules.

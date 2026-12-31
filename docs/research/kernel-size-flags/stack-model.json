@@ -9,6 +9,7 @@
   "PICOCALC_LEAN",
   "PICOCALC_LEAN_DIAG"
  ],
+ "ipl_header": "../../include/intr.h",
  "stacks": [
   {
    "name": "uarea",
@@ -78,11 +79,10 @@
    ],
    "role": "interrupt",
    "level": "clock",
-   "priority": 0,
    "priority_source": [
     {
      "path": "../../rp2040/machdep.c",
-     "require": "arm_set_exception_priority\\(EXC_SYSTICK, IPLTOREG\\(IPL_SYSTICK\\)\\)"
+     "require": "arm_set_exception_priority\\(EXC_SYSTICK, IPLTOREG\\((IPL_\\w+)\\)\\)"
     }
    ]
   },
@@ -95,11 +95,10 @@
    ],
    "role": "interrupt",
    "level": "tty",
-   "priority": 64,
    "priority_source": [
     {
      "path": "../../dev/usb.c",
-     "require": "arm_intr_set_priority\\(USBCTRL_IRQ, IPL_TTY\\)"
+     "require": "arm_intr_set_priority\\(USBCTRL_IRQ, (IPL_\\w+)\\)"
     }
    ]
   },
@@ -112,11 +111,10 @@
    ],
    "role": "interrupt",
    "level": "tty",
-   "priority": 64,
    "priority_source": [
     {
      "path": "../../dev/uart.c",
-     "require": "arm_intr_set_priority\\(uip->irq, IPL_TTY\\)"
+     "require": "arm_intr_set_priority\\(uip->irq, (IPL_\\w+)\\)"
     }
    ]
   },
@@ -129,11 +127,10 @@
    ],
    "role": "interrupt",
    "level": "tty",
-   "priority": 64,
    "priority_source": [
     {
      "path": "../../dev/uart.c",
-     "require": "arm_intr_set_priority\\(uip->irq, IPL_TTY\\)"
+     "require": "arm_intr_set_priority\\(uip->irq, (IPL_\\w+)\\)"
     }
    ]
   },
@@ -187,11 +184,10 @@
    "stack": "uarea",
    "role": "interrupt",
    "level": "render",
-   "priority": 128,
    "priority_source": [
     {
      "path": "../../dev/lcdcons.c",
-     "require": "arm_intr_set_priority\\(LCD_RENDER_IRQ, IPL_SOFTCLOCK\\)"
+     "require": "arm_intr_set_priority\\(LCD_RENDER_IRQ, (IPL_\\w+)\\)"
     }
    ],
    "configs": [
@@ -211,11 +207,10 @@
    ],
    "role": "interrupt",
    "level": "audio",
-   "priority": 0,
    "priority_source": [
     {
      "path": "../../dev/picopcm.c",
-     "absent": "set_priority\\s*\\("
+     "absent": "set_priority\\s*\\(|NVIC_IPR"
     }
    ],
    "configs": [

@@ -133,6 +133,7 @@ leave(int code)
 }
 
 static int printed(const char *want);
+static void painted(void);
 
 /* The console: keeps the format strings, and runs deep like prf(). */
 static __attribute__((noinline)) void
@@ -149,6 +150,7 @@ printf(const char *format, ...)
 
     for (i = 0; i < sizeof(depth); i++)
         depth[i] = 0;
+    painted();
     while (*format != '\0' && console_len < sizeof(console) - 1)
         console[console_len++] = *format++;
 }
@@ -167,11 +169,37 @@ printed(const char *want)
     return 0;
 }
 
+/*
+ * A panic that stayed on the stack it was raised on runs down through the
+ * painted words, and printf()'s deep frame carries the write past them into
+ * the console text the later checks read. printf() therefore asks this as
+ * soon as its frame is written, and every stub that gives a verdict asks
+ * it first.
+ */
+static void
+painted(void)
+{
+    /*
+     * The words change through the stack pointer, which the compiler does
+     * not see as a store into area; volatile makes it load each one.
+     */
+    const volatile u_int *guard = area.guard, *low = area.stack;
+    u_int i;
+
+    for (i = 0; i < GUARD; i++)
+        if (guard[i] != PAINT)
+            leave(15);
+    for (i = 0; i < LOW; i++)
+        if (low[i] != PAINT)
+            leave(15);
+}
+
 static int dumps;
 #ifdef SD_ENABLED
 static int
 dumpsys(dev_t dev __unused)
 {
+    painted();
     if (!printed("panic: %s\n") || printed("halted\n"))
         leave(22);
     dumps++;
@@ -192,6 +220,7 @@ static void storage_note(int counter __unused, int n __unused) {}
 static int
 dhara_map_sync(int *map __unused, dhara_error_t *err __unused)
 {
+    painted();
     if (!printed("panic: %s\n"))
         leave(20);
     checkpoints++;
@@ -221,14 +250,7 @@ static void (*rom_func_lookup(int code __unused))(u_int, u_int) { return NULL; }
 static int
 cngetc(void)
 {
-    u_int i;
-
-    for (i = 0; i < GUARD; i++)
-        if (area.guard[i] != PAINT)
-            leave(15);
-    for (i = 0; i < LOW; i++)
-        if (area.stack[i] != PAINT)
-            leave(15);
+    painted();
     if (!printed("panic: %s\n"))
         leave(10);
     if (!printed("halted\n"))

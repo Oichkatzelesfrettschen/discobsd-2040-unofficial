@@ -314,7 +314,7 @@ configuration or overlay the model does not name, and a linked function
 whose address an object file stores while no rule, root or exemption
 names it. That last check is what catches a callback registered in a file
 the model's author never read. `stack_chain.py --self-test` runs the
-analysis over synthetic graphs with hand-computed depths and requires 24
+analysis over synthetic graphs with hand-computed depths and requires 45
 malformed inputs to be refused; `bootrom_frames.py --self-test` does the
 same for the ROM walk with six. Run with the model of commit 1c087591,
 which has none of the entries added since, the tool reproduces that
@@ -326,11 +326,11 @@ commit's `mi` report byte for byte.
   other in the kernels it names.
 - **Roots.** `PendSV_Handler` (system calls), `main`, `HardFault_Handler`
   (a user fault that posts a signal) and `SVC_Handler` are the base
-  chains; `systick` at the clock level, the USB and UART handlers at the
-  terminal level, the PicoCalc audio handler and the core 1 probe's
-  `NMI_Handler` are added on top, each with a 36-byte exception frame,
-  whether or not the deepest point masks them. `panic` and `boot` are
-  reported alone.
+  chains. `systick` and the PicoCalc audio handler at priority byte 0, the
+  USB and UART handlers at 64, the render entry at 128 and, on a `CORE1`
+  kernel, the probe's `NMI_Handler` above them all are added on top, one
+  per priority, each with a 36-byte exception frame. `panic` and `boot`
+  are reported alone.
 - **Indirect calls.** 97 site rules. 66 read their targets from the linked
   image (`cdevsw`, `bdevsw`, `Fops`, `execsw`, `syscall_handlers`,
   `conf_service_init`, `flswap_ops`, `sd_ops`) through DWARF member
@@ -348,6 +348,54 @@ commit's `mi` report byte for byte.
   device (the nine that only read are also kept from the truncation and
   synchronous-write arms, and the tool checks `UIO_READ` at each of their
   calls), and a pipe's release, which has no indirect block.
+
+### Priorities, NMI and masked spans
+
+The tables above and the refresh below add every handler root on the
+deepest chain. The current model differs in three rules.
+
+- **One handler per priority.** ARMv6-M preempts only on a strictly higher
+  priority. The audio wrap interrupt keeps the reset priority, which is
+  SysTick's, so the two never stack and the deeper one is counted.
+- **NMI with its source.** Core 1's probe is the only NMI source, and only a
+  Config with `options CORE1` links it: PICO, PICO_UART and PICO_DIAG.
+  PICO_UART_XIP sets the option too. It and PICOCALC_PSRAM, which has left the
+  tree, are outside the eight kernels the model covers.
+- **Masked spans.** `flash.c` calls Dhara and the raw swap writers between
+  `splbio()` and `splx()`, and `uartputc()` and `usbputc()` hold `spltty()`
+  from entry to return. No interrupt but NMI stacks on what they call, so
+  the levels go on the deepest point reached with interrupts open.
+
+The model holds each rule to the build: the IPL name each file passes, which
+the tool turns into a priority byte through `machine/intr.h`; the Config and
+the vector's handler for NMI; and for a masked call the source around it and
+the disassembly under it. The source check is lexical: it does not see a
+`switch` case that jumps past the mask, or a macro or helper that unmasks in
+the calling function under another name.
+
+The u area of main at 5f09fedfa, built with arm-none-eabi-gcc 16.2.0, in
+bytes of 2,048. "Every handler added" is the sum under the earlier rules.
+
+| Kernel | Every handler added | Deepest chain | Deepest open point | Total | Over by |
+|---|---|---|---|---|---|
+| PICO | 2,924 | 2,200 | 1,952 | 2,676 | 628 |
+| PICO_UART | 2,924 | 2,208 | 1,960 | 2,676 | 628 |
+| PICO_DIAG | 2,948 | 2,224 | 1,976 | 2,700 | 652 |
+| PICOCALC | 3,244 | 2,216 | 2,104 | 3,060 | 1,012 |
+| PICOCALC_SD | 3,060 | 2,032 | 2,008 | 2,964 | 916 |
+| PICOCALC_SD_DIAG | 2,772 | 1,928 | 1,904 | 2,676 | 628 |
+| PICOCALC_LEAN | 3,200 | 2,208 | 2,096 | 3,052 | 1,004 |
+| PICOCALC_LEAN_DIAG | 3,224 | 2,232 | 2,120 | 3,076 | 1,028 |
+
+Every kernel is over its u area by this bound, six of them on the deepest
+chain before any interrupt. On the six kernels with a flash root the deepest
+open point is in `fl_setup`'s report through `printf`, 248 bytes short of the
+flash tail on the Pico kernels and 112 on the PicoCalc ones. The render stack holds its bound:
+1,296 bytes on PICOCALC and the two Lean kernels, 1,320 on PICOCALC_SD and
+1,032 on PICOCALC_SD_DIAG.
+
+The exit status of `stack_chain.py` reports whether the model covers a
+build; a stack over its budget is printed and not refused.
 
 ### Refresh at 4eb0f4eb3
 

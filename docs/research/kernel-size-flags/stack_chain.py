@@ -103,9 +103,28 @@ A callback registered in a file the model's author did not read is caught
 there, since its address is taken and no site names it.
 
 The result is a bound under the model, not a measurement. It leaves out
-what the model's "excluded" entries name, and it adds every interrupt
-level's deepest handler on top of the deepest process chain whether or not
-the kernel masks that level there.
+what the model's "excluded" entries name.
+
+Interrupts. Each handler root takes its NVIC priority byte from the source
+("priority_source"): a "require" pattern captures the IPL name the file
+passes, which the tool turns into the byte through the model's
+"ipl_header", and an "absent" pattern holds a file to setting none, which
+leaves the reset byte 0. A "priority" stated beside a source must agree
+with it; stated alone it must be negative (-2 is NMI). ARMv6-M
+preempts only on a numerically lower value, so one handler per priority,
+the deepest, is added. A root with an "option" counts only where the
+build's Config declares it, and the image must agree: without the option
+the vector is Default_Handler. A "masked" entry names a callee that the
+named file calls under PRIMASK, and a "caller" where only one function's
+calls are masked; the tool checks that the source sets the
+mask above each such call and that nothing under it sleeps, switches or
+executes cpsie. A stack's total is the larger of the deepest point reached
+with interrupts open under every priority, and the deepest chain under NMI
+alone.
+
+A total over its budget is printed, on the stack line and on an "exceeds its
+budget" line, and does not change the exit status. The status reports
+whether the model covers the build.
 """
 
 import argparse
@@ -127,6 +146,16 @@ INSN_RE = re.compile(r"^\s*[0-9a-f]+:\s+(?:[0-9a-f]{4}\s+){1,2}\s*(\S+)\s*(.*)$"
 # bytes when the interrupted stack pointer is not (ARMv6-M ARM B1.5.6, B1.5.7).
 EXCEPTION_FRAME = 32 + 4
 INDIRECT = "__indirect_call"
+# A call is masked when the nearest of these above it in its function sets
+# PRIMASK. An unmask, or the function's opening brace, ends the search.
+MASK_RE = re.compile(r"=\s*(?:spl(?:high|bio|clock|tty|net)|arm_intr_disable)\(\)")
+UNMASK_RE = re.compile(r"\b(?:splx|spl0|splsoftclock|arm_intr_enable|arm_intr_restore|"
+                       r"arm_set_primask)\(|\bcpsie\b")
+# IPLTOREG as machine/intr.h defines it, spaces removed.
+IPLTOREG_MACRO = ("#defineIPLTOREG(ipl)(u_char)(((ipl)>=IPL_HIGH?0U:((((IPL_HIGH-(ipl))*"
+                  "(NVIC_PRIO_LEVELS-1))/IPL_HIGH)<<IPL_BITS))&0xFFUL)")
+# Calls that run the process with interrupts open again before they return.
+UNMASKERS = frozenset(("sleep", "tsleep", "swtch"))
 
 
 class ModelError(ValueError):
@@ -166,13 +195,16 @@ def disassembly_frames(listing):
         match = FUNC_RE.match(line)
         if match:
             current = match.group(2)
-            result[current] = {"frame": 0, "calls": set(), "flaw": None}
+            result[current] = {"frame": 0, "calls": set(), "flaw": None,
+                               "unmasks": False}
             continue
         match = INSN_RE.match(line)
         if not match or current is None:
             continue
         op, args = match.groups()
         entry = result[current]
+        if op == "cpsie":
+            entry["unmasks"] = True
         if op == "push":
             entry["frame"] += 4 * len(args.strip("{}").split(","))
         elif op.startswith("sub") and args.startswith("sp, #"):
@@ -441,7 +473,32 @@ def analyze(frames, edges, sites, model, live, listing, table_targets, source_li
                 raise ModelError(f"guard {entry['caller']} -> {entry['callee']} does "
                                  f"not hold at {path}:{line}: {text.strip()}")
 
-    memo, active, banned = {}, [], []
+    masked = set()
+    for entry in model.get("masked", ()):
+        found = False
+        for (caller, callee), spots in sorted((places or {}).items()):
+            if (callee != entry["callee"] or caller not in live or
+                    entry.get("caller", caller) != caller):
+                continue
+            mine = {spot for spot in spots
+                    if spot[0].rsplit("/", 1)[-1] == entry["file"]}
+            if not mine:
+                continue
+            if mine != spots:
+                raise ModelError(f"masked {caller} -> {callee} is also called "
+                                 f"outside {entry['file']}")
+            for path, line in sorted(mine):
+                fault = mask_fault(source_line, path, line)
+                if fault:
+                    raise ModelError(f"masked {caller} -> {callee} {fault} at "
+                                     f"{path}:{line}")
+            masked.add((caller, callee))
+            found = True
+        if not found:
+            raise ModelError(f"masked entry {entry['callee']} in {entry['file']} "
+                             "matches no call")
+
+    memo, active, banned, cleared = {}, [], [], set()
 
     def shape(title):
         """A function's own frame and the callees its body names."""
@@ -462,19 +519,36 @@ def analyze(frames, edges, sites, model, live, listing, table_targets, source_li
             raise ModelError(f"{name}: disassembly has {entry['flaw']}")
         return entry["frame"], set(entry["calls"]) | calls.get(title, set())
 
+    def hold_masked(start):
+        """Refuse a masked call whose callee can open interrupts again."""
+        pending = [start]
+        while pending:
+            title = pending.pop()
+            name = bare(title)
+            if title in cleared or name in excluded:
+                continue
+            cleared.add(title)
+            if name in UNMASKERS or listing.get(name, {}).get("unmasks"):
+                raise ModelError(f"masked call of {bare(start)} reaches {name}, "
+                                 "which opens interrupts")
+            pending.extend(node(callee, title) for callee in shape(title)[1])
+
     def depth(title):
+        """The deepest chain from title, and the deepest one that ends where
+        interrupts are open: bytes, path, open bytes, open path."""
         name = bare(title)
         frame, callees = shape(title)
         if title in active and name in reentry:
             reentry[name] += 1
-            return (frame, [(name + " (re-entered)", frame)])
+            own = [(name + " (re-entered)", frame)]
+            return (frame, own, frame, own)
         later = None
         if name in nesting:
             entered = active.count(title) + nesting[name].get("entered", 0)
             if entered >= nesting[name]["depth"]:
                 # The bound's reason says this entry cannot happen.
                 stopped[name] += 1
-                return (0, [])
+                return (0, [], 0, [])
             if entered:
                 again[name] += 1
                 later = frozenset(nesting[name].get("then_without", ()))
@@ -503,7 +577,7 @@ def analyze(frames, edges, sites, model, live, listing, table_targets, source_li
         active.append(title)
         if later:
             banned.append(later)
-        best = (0, [])
+        best, open_best = (0, []), (0, [])
         for callee in sorted(callees):
             callee_name = bare(callee)
             if callee_name == name and name in recursion:
@@ -519,15 +593,22 @@ def analyze(frames, edges, sites, model, live, listing, table_targets, source_li
                 # functions, here and in everything it calls.
                 guard[1] += 1
                 banned.append(guard[0])
-            result = depth(node(callee, title))
+            child = node(callee, title)
+            result = depth(child)
             if guard:
                 banned.pop()
             if result[0] > best[0]:
-                best = result
+                best = result[:2]
+            if (name, callee_name) in masked:
+                # An interrupt arrives on the caller's side of the mask.
+                hold_masked(child)
+            elif result[2] > open_best[0]:
+                open_best = result[2:]
         active.pop()
         if later:
             banned.pop()
-        memo[key] = (frame + best[0], [(name, frame), *best[1]])
+        memo[key] = (frame + best[0], [(name, frame), *best[1]],
+                     frame + open_best[0], [(name, frame), *open_best[1]])
         return memo[key]
 
     results = []
@@ -535,16 +616,20 @@ def analyze(frames, edges, sites, model, live, listing, table_targets, source_li
         if root["entry"] is None:
             # A handler in assembly that leaves this stack before it calls
             # anything: the root costs what the entry itself pushes here.
-            total, path = 0, []
+            total, path, unmasked, open_path = 0, [], 0, []
         else:
             found = titles.get(root["entry"], [root["entry"]])
-            total, path = depth(found[0])
+            total, path, unmasked, open_path = depth(found[0])
         if root.get("pushed"):
             total, path = total + root["pushed"], [("entry", root["pushed"]), *path]
+            unmasked += root["pushed"]
+            open_path = [("entry", root["pushed"]), *open_path]
         stacks = root["stack"] if isinstance(root["stack"], list) else [root["stack"]]
         results.append({"name": root["name"], "entry": root["entry"],
                         "stacks": stacks, "role": root["role"],
-                        "level": root.get("level"), "bytes": total, "path": path,
+                        "level": root.get("level"),
+                        "priority": root.get("priority"), "bytes": total,
+                        "path": path, "open": unmasked, "open_path": open_path,
                         "requested": root.get("requested", False)})
     unused = [f"{caller} -> {callee}" for (caller, callee), count in cuts.items()
               if not count]
@@ -571,60 +656,175 @@ def analyze(frames, edges, sites, model, live, listing, table_targets, source_li
     return results
 
 
-def overlay_total(mine, base, levels, name):
+def code_of(text):
+    """A source line without its comments."""
+    text = re.sub(r"/\*.*?\*/", "", text)
+    if re.match(r"\s*\*(\s|/|$)", text):
+        return ""
+    return re.sub(r"(/\*|//).*$", "", text)
+
+
+def mask_fault(source_line, path, line):
+    """Why the call on this line can run with PRIMASK clear, or None.
+
+    The mask is the nearest one above the call. The masked span runs from it
+    to the call, on to the close of any loop opened under the mask around the
+    call, and on to any later goto that jumps back into it."""
+    mask = None
+    for number in range(line - 1, 0, -1):
+        text = code_of(source_line(path, number))
+        if MASK_RE.search(text):
+            mask = number
+            break
+        if UNMASK_RE.search(text) or text.startswith("{"):
+            break
+    if mask is None:
+        return "is not under a mask"
+    # The function's text above the mask, and the statement the mask is in.
+    first = mask
+    while first > 1 and not source_line(path, first - 1).startswith("{"):
+        first -= 1
+    above = [code_of(source_line(path, number)) for number in range(first, mask)]
+    statement, parens = "", 0
+    for text in [*above, MASK_RE.split(code_of(source_line(path, mask)))[0]]:
+        if text.lstrip().startswith("#"):
+            continue
+        for char in text:
+            parens += (char == "(") - (char == ")")
+            statement = "" if char in ";{}" and not parens else statement + char
+        statement += " "
+    depth = 0
+    for number in range(mask + 1, line + 1):
+        for char in code_of(source_line(path, number)):
+            depth += (char == "{") - (char == "}")
+            if depth < 0:
+                break
+        if depth < 0:
+            break
+    if depth < 0 or re.search(r"\b(if|else|for|while|switch)\b", statement):
+        return f"follows a mask on line {mask} that not every path takes"
+    # Blocks opened under the mask: True marks a loop body.
+    blocks, header, outer, end, number = [], "", None, line, mask
+    while number < line or outer is not None:
+        number += 1
+        text = code_of(source_line(path, number))
+        if text.startswith("}"):
+            break
+        for char in text:
+            if char == "{":
+                blocks.append(bool(re.search(r"\b(for|while|do)\b", header)))
+                header = ""
+            elif char == "}":
+                if blocks:
+                    blocks.pop()
+                header = ""
+            else:
+                header += char
+            if outer is not None and len(blocks) <= outer:
+                outer = None
+        if number == line:
+            outer = next((index for index, loop in enumerate(blocks) if loop), None)
+        end = max(end, number)
+    labels, number = set(), mask
+    while True:
+        number += 1
+        raw = source_line(path, number)
+        text = code_of(raw)
+        label = re.match(r"\s*(\w+):", text)
+        if label and number <= end:
+            labels.add(label.group(1))
+        if any(target in labels for target in re.findall(r"\bgoto\s+(\w+)", text)):
+            end = max(end, number)
+        if raw.startswith("}") or (not raw and number > end + 400):
+            break
+    entries = {match.group(1) for number in range(mask + 1, end + 1) if (
+        match := re.match(r"\s*(\w+):", code_of(source_line(path, number))))}
+    for text in above:
+        if entries.intersection(re.findall(r"\bgoto\s+(\w+)", text)):
+            return f"can be reached by a goto past the mask on line {mask}"
+    for number in range(mask + 1, end + 1):
+        if UNMASK_RE.search(code_of(source_line(path, number))):
+            return f"is under a mask that line {number} lifts"
+    return None
+
+
+def levels_of(mine):
+    """The deepest handler of each priority. A handler preempts only one of
+    a numerically higher priority, so handlers that share a priority never
+    stack on each other and the deepest of them stands for all."""
+    levels = {}
+    for result in mine:
+        if result["role"] != "interrupt":
+            continue
+        if result.get("priority") is None:
+            raise ModelError(f"interrupt root {result['name']} declares no priority")
+        best = levels.get(result["priority"])
+        if best is None or result["bytes"] > best["bytes"]:
+            levels[result["priority"]] = result
+    return levels
+
+
+def stacked(levels, field="bytes"):
+    """Exception frames and handlers of the given priority levels."""
+    return sum(EXCEPTION_FRAME + r.get(field, r["bytes"]) for r in levels.values())
+
+
+def overlay_total(mine, name):
     """One stack's total with an overlay counted."""
-
-    def worst(field, role, level=None):
-        return max((r["overlays"][name].get(field, r["overlays"][name]["bytes"])
-                    for r in mine if r["role"] == role and r["level"] == level),
-                   default=0)
-
-    def above(skip, field):
-        return sum(EXCEPTION_FRAME + worst(field, "interrupt", level)
-                   for level in levels if level != skip)
-
+    views = [{**r, **r["overlays"][name], "later":
+              r["overlays"][name].get("later", r["overlays"][name]["bytes"])}
+             for r in mine]
+    levels = levels_of(views)
+    bases = [r for r in views if r["role"] == "base"]
     if not any("later" in r["overlays"][name] for r in mine):
         # Every chain can meet the overlay: all are counted with it.
-        return worst("bytes", "base") + above(None, "bytes")
+        nmi = {key: r for key, r in levels.items() if key < 0}
+        return max(max(r.get("open", r["bytes"]) + stacked(levels),
+                       r["bytes"] + stacked(nmi)) for r in bases)
     # The overlay's callee is entered afresh once. Either the base chain
     # enters it and every handler above runs after that, or one handler
     # enters it over an untouched base chain while the other handlers may
-    # run after it.
-    return max([worst("bytes", "base") + above(None, "later")] +
-               [base["bytes"] + EXCEPTION_FRAME + worst("bytes", "interrupt", level) +
-                above(level, "later") for level in levels])
+    # run after it. Masked spans are not credited here.
+    first = max(r["bytes"] for r in bases)
+    plain = max(r["bytes"] for r in mine if r["role"] == "base")
+    return max([first + stacked(levels, "later")] +
+               [plain + EXCEPTION_FRAME + one["bytes"] +
+                stacked({k: r for k, r in levels.items() if k != key}, "later")
+                for key, one in levels.items()])
 
 
 def totals(results, model):
-    """Each stack's base chain plus one exception frame and handler per level."""
+    """Each stack's total: the deeper of the deepest interruptible base chain
+    under every priority level and the deepest base chain under NMI alone,
+    which PRIMASK does not hold off."""
     summary = []
     for stack in model["stacks"]:
         mine = [r for r in results if stack["name"] in r["stacks"]]
-        base = max((r for r in mine if r["role"] == "base"), key=lambda r: r["bytes"])
-        levels = {}
-        for result in mine:
-            if result["role"] == "interrupt":
-                best = levels.get(result["level"])
-                if best is None or result["bytes"] > best["bytes"]:
-                    levels[result["level"]] = result
-        nested = sum(EXCEPTION_FRAME + r["bytes"] for r in levels.values())
-        # An overlay's total takes every chain with the overlay counted,
-        # since a base chain and a handler above it can each meet it.
-        over = {name: overlay_total(mine, base, levels, name) for name in sorted(
+        levels = levels_of(mine)
+        nmi = {key: r for key, r in levels.items() if key < 0}
+        bases = [r for r in mine if r["role"] == "base"]
+        choices = [(r.get("open", r["bytes"]), r, levels, False) for r in bases]
+        choices += [(r["bytes"], r, nmi, True) for r in bases]
+        size, base, counted, held = max(
+            choices, key=lambda item: item[0] + stacked(item[2]))
+        total = size + stacked(counted)
+        over = {name: overlay_total(mine, name) for name in sorted(
             set().union(*(r.get("overlays", {}) for r in mine)))}
         summary.append({"overlays": over, "stack": stack["name"],
-                        "budget": stack["bytes"],
-                        "base": base["name"], "base_bytes": base["bytes"],
-                        "levels": {level: {"root": r["name"],
-                                           "bytes": EXCEPTION_FRAME + r["bytes"]}
-                                   for level, r in sorted(levels.items())},
-                        "total": base["bytes"] + nested,
-                        "free": stack["bytes"] - base["bytes"] - nested})
+                        "budget": stack["bytes"], "masked": held,
+                        "base": base["name"], "base_bytes": size,
+                        "deepest": max(r["bytes"] for r in bases),
+                        "interruptible": max(r.get("open", r["bytes"])
+                                             for r in bases),
+                        "levels": {r["level"]: {"root": r["name"],
+                                                "bytes": EXCEPTION_FRAME + r["bytes"]}
+                                   for _, r in sorted(counted.items())},
+                        "total": total, "free": stack["bytes"] - total})
     return summary
 
 
 MODEL_LISTS = ("stacks", "roots", "sites", "cuts", "recursion", "nesting", "reentry",
-               "guards", "exempt", "excluded")
+               "guards", "masked", "exempt", "excluded")
 
 
 def select(model, config):
@@ -649,6 +849,101 @@ def select(model, config):
             kept.append(entry)
         chosen[key] = kept
     return chosen
+
+
+def config_options(text):
+    """The option names a kernel Config file declares."""
+    return set(re.findall(r'^options\s+"?(\w+)', text, re.MULTILINE))
+
+
+def gate_options(model, options, symbols):
+    """Drop each root whose "option" the Config lacks, holding the choice to
+    the image: without the option the vector is the default handler."""
+    kept = []
+    default = symbols.get("Default_Handler", (None,))[0]
+    for root in model["roots"]:
+        if "option" in root:
+            present = root["option"] in options
+            entry = symbols.get(root["entry"], (default,))[0]
+            if present == (entry == default):
+                raise ModelError(
+                    f"root {root['name']}: {root['entry']} is "
+                    f"{'the default' if entry == default else 'its own'} handler "
+                    f"and the Config {'has' if present else 'lacks'} "
+                    f"{root['option']}")
+            if not present:
+                continue
+        kept.append(root)
+    return {**model, "roots": kept}
+
+
+def priority_byte(header, level):
+    """The NVIC priority byte the named IPL takes, from intr.h's text."""
+    text = header.replace("\\\n", " ")
+    values = {name: re.sub(r"/\*.*?\*/", "", value).strip() for name, value in
+              re.findall(r"^#define[ \t]+(\w+)[ \t]+(.*)$", text, re.MULTILINE)}
+    # The arithmetic below is IPLTOREG's; a macro that reads otherwise, or a
+    # setter that stops using it, needs the arithmetic revised with it.
+    flat = re.sub(r"\s+", "", text)
+    for required in (IPLTOREG_MACRO, "prio_byte=(u_int)IPLTOREG(prio);"):
+        if required not in flat:
+            raise ModelError(f"the IPL header no longer holds {required}")
+
+    def value(name, seen=()):
+        if name not in values or name in seen:
+            raise ModelError(f"the IPL header does not define {name}")
+        expression = re.sub(
+            r"\b[A-Za-z_]\w*\b",
+            lambda match: str(value(match.group(0), (*seen, name))), values[name])
+        expression = re.sub(r"(\d)U\b", r"\1", expression)
+        if not re.fullmatch(r"[\d\s()+<-]+", expression):
+            raise ModelError(f"the IPL header's {name} is not a constant: "
+                             f"{values[name]}")
+        return eval(expression, {"__builtins__": {}})
+
+    ipl, high = value(level), value("IPL_HIGH")
+    bits = value("NVIC_PRIO_BITS")
+    if ipl >= high:
+        return 0
+    return (((high - ipl) * ((1 << bits) - 1) // high) << (8 - bits)) & 0xff
+
+
+def derive_priorities(model, read):
+    """Give each interrupt root the byte its source sets. A "require" pattern
+    captures the IPL name the source passes; an "absent" pattern holds the
+    source to setting none, which leaves the reset byte 0. A root without a
+    source may state only an architectural priority, which is negative."""
+    roots = []
+    for root in model["roots"]:
+        if root["role"] != "interrupt":
+            roots.append(root)
+            continue
+        found = set()
+        for rule in root.get("priority_source", ()):
+            text = read(rule["path"])
+            if "absent" in rule:
+                if re.search(rule["absent"], text):
+                    raise ModelError(f"root {root['name']}: {rule['path']} sets a "
+                                     "priority where the model takes the reset one")
+                found.add(0)
+                continue
+            levels = re.findall(rule["require"], text)
+            if not levels:
+                raise ModelError(f"root {root['name']}: {rule['path']} no longer "
+                                 "sets its priority as the model reads it")
+            header = read(model["ipl_header"])
+            found.update(priority_byte(header, level) for level in levels)
+        if not found:
+            if root.get("priority", 0) >= 0:
+                raise ModelError(f"root {root['name']}: a priority needs a source")
+            found = {root["priority"]}
+        if len(found) != 1 or root.get("priority", min(found)) not in found:
+            stated = root.get("priority", "no")
+            raise ModelError(f"root {root['name']}: {stated} stated priority "
+                             f"disagrees with the source, which gives "
+                             f"{sorted(found)}")
+        roots.append({**root, "priority": found.pop()})
+    return {**model, "roots": roots}
 
 
 def check_layout(model, image):
@@ -732,6 +1027,10 @@ def run(model_path, build_dir, objdump, extra=(), tables=(), config=None):
     frames, edges, sites, places = load_graph(texts)
     image = Image(build / "unix.elf", objdump)
     check_layout(model, image)
+    model = gate_options(model, config_options(
+        (build / "Config").read_text(encoding="utf-8")), image.symbols)
+    model = derive_priorities(
+        model, lambda path: (build / path).read_text(encoding="utf-8"))
     for leaf in model.get("leaves", ()):
         # It leaves this stack before it pushes or calls anything on it.
         if leaf["function"] not in image.listing:
@@ -764,7 +1063,7 @@ def run(model_path, build_dir, objdump, extra=(), tables=(), config=None):
         for result, other in zip(results, chains(overlay["name"])):
             result.setdefault("overlays", {})[overlay["name"]] = {
                 "label": overlay["label"], "bytes": other["bytes"],
-                "path": other["path"]}
+                "path": other["path"], "open": other["open"]}
         if overlay.get("once"):
             for result, other in zip(results, chains(overlay["name"], True)):
                 result["overlays"][overlay["name"]]["later"] = other["bytes"]
@@ -778,17 +1077,28 @@ def report(result):
         print(f"{root['name']} {root['bytes']}")
         print("    " + (" -> ".join(f"{name}[{size}]" for name, size in root["path"])
                         or "(no compiled entry on this stack)"))
+        if root["open"] != root["bytes"]:
+            print(f"{root['name']}, interruptible {root['open']}")
+            print("    " + " -> ".join(f"{name}[{size}]"
+                                       for name, size in root["open_path"]))
         for over in root.get("overlays", {}).values():
             if over["bytes"] != root["bytes"]:
                 print(f"{root['name']}, {over['label']} {over['bytes']}")
                 print("    " + " -> ".join(f"{name}[{size}]"
                                            for name, size in over["path"]))
     for stack in result["stacks"]:
-        parts = [f"{stack['base']} {stack['base_bytes']}"]
+        parts = [f"{stack['base']}{' masked' if stack['masked'] else ''} "
+                 f"{stack['base_bytes']}"]
         parts += [f"{level} {entry['root']} {entry['bytes']}"
                   for level, entry in stack["levels"].items()]
         print(f"stack {stack['stack']}: {' + '.join(parts)} = {stack['total']} "
               f"of {stack['budget']}, {stack['free']} free")
+        print(f"stack {stack['stack']}: deepest chain {stack['deepest']}, "
+              f"deepest interruptible point {stack['interruptible']}")
+        if stack["free"] < 0:
+            # The exit status does not carry the budget; this line does.
+            print(f"stack {stack['stack']}: exceeds its budget by "
+                  f"{-stack['free']} bytes (reported, not refused)")
         for name, total in stack["overlays"].items():
             print(f"stack {stack['stack']}, overlay {name}: {total} "
                   f"of {stack['budget']}")
@@ -812,7 +1122,7 @@ def self_test():
         "stacks": [{"name": "s", "bytes": 512}],
         "roots": [{"name": "base", "entry": "root", "stack": "s", "role": "base"},
                   {"name": "tick", "entry": "irq", "stack": "s",
-                   "role": "interrupt", "level": "clock"}],
+                   "role": "interrupt", "level": "clock", "priority": 0}],
         "sites": [{"function": "mid", "text": "fn(", "targets": ["cb"]}],
     }
     listing = {"helper": {"frame": 12, "calls": set(), "flaw": None}}
@@ -951,7 +1261,7 @@ def self_test():
         {**model["roots"][1], "stack": ["s", "t"]},
         {"name": "side", "entry": "leaf", "pushed": 8, "stack": "t", "role": "base"},
         {"name": "door", "entry": None, "stack": "s", "role": "interrupt",
-         "level": "side"}]})
+         "level": "side", "priority": 64}]})
     # s: 140 + tick 76 + the door's exception frame 36 = 252. t: 8 pushed at
     # entry + leaf 8 + helper 12 = 28, + tick 76 = 104.
     if [entry["total"] for entry in two] != [252, 104]:
@@ -962,6 +1272,7 @@ def self_test():
         if later is not None:
             over["later"] = later
         return {"name": name, "stacks": ["s"], "role": role, "level": level,
+                "priority": {None: None, "a": 0, "b": 64}[level],
                 "bytes": size, "overlays": {"p": over}}
 
     stack_model = {"stacks": [{"name": "s", "bytes": 512}]}
@@ -1012,6 +1323,149 @@ def self_test():
         "nesting bound the image contradicts": lambda: check_layout(
             {"stacks": [], "nesting": [{**sized["nesting"][0], "depth": 8}]}, Layout),
     }
+    # Two handlers at one priority never stack on each other: 140 + 36 + 40,
+    # the deeper one, and not 36 + 4 more. Apart, both count.
+    def pair(priority):
+        return {**model, "roots": model["roots"] + [
+            {"name": "tock", "entry": "spare", "stack": "s", "role": "interrupt",
+             "level": "audio", "priority": priority}]}
+
+    shared = [attempt(nodes, edge_list, pair(value))[0]["total"] for value in (0, 64)]
+    if shared != [216, 256]:
+        raise ModelError(f"self-test: equal priorities summed: {shared}")
+
+    nmi_root = {"name": "nmi", "entry": "spare", "stack": "s", "role": "interrupt",
+                "level": "nmi", "priority": -2, "option": "CORE1"}
+    probed = {**model, "roots": model["roots"] + [nmi_root]}
+    default = {"Default_Handler": (16, 0), "spare": (16, 0)}
+    own = {"Default_Handler": (16, 0), "spare": (32, 0)}
+    without = gate_options(probed, set(), default)["roots"]
+    if [root["name"] for root in without] != ["base", "tick"]:
+        raise ModelError(f"self-test: NMI counted without CORE1: {without}")
+    if len(gate_options(probed, {"CORE1"}, own)["roots"]) != 3:
+        raise ModelError("self-test: NMI of a CORE1 Config was dropped")
+    refusals["NMI handler of its own without its option"] = (
+        lambda: gate_options(probed, set(), own))
+    refusals["default NMI handler with its option"] = (
+        lambda: gate_options(probed, {"CORE1"}, default))
+
+    # top -> drv -> tail, where drv calls tail under splbio(). Every edge of
+    # these graphs is labeled f.c line 7.
+    def driver(tail):
+        return [("top", 16, "static"), ("drv", 24, "static"),
+                ("tail", tail, "static"), ("irq", 40, "static"),
+                ("spare", 4, "static")]
+
+    def masked_run(tail, text=("{", "s = splbio();"), edges_in=(), extra=None,
+                   callee="tail"):
+        lines = text if isinstance(text, dict) else {
+            5: text[0], 6: text[1], 7: "tail();"}
+        under = {"stacks": model["stacks"], "roots": [
+            {"name": "base", "entry": "top", "stack": "s", "role": "base"},
+            model["roots"][1], nmi_root],
+            "masked": [{"callee": callee, "file": "f.c", "reason": "none"}]}
+        frames, edges, sites, places = load_graph(
+            [ci(driver(tail), [("top", "drv"), ("drv", "tail"), *edges_in])])
+        results = analyze(frames, edges, sites, under,
+                          {"top", "drv", "tail", "irq", "spare", "sleep", "lift"},
+                          extra or {}, lambda rule: set(),
+                          lambda path, line: lines.get(line, ""), (), places)
+        return totals(results, under)[0]
+
+    # Masked: 16 + 24 + 200 = 240 under NMI alone (40) = 280, over the 40 of
+    # the interruptible point under tick (76) and NMI. A shallow masked tail
+    # leaves that point the deeper: 40 + 116 = 156, over 80 + 40.
+    held = [masked_run(tail) for tail in (200, 40)]
+    if [(one["total"], one["masked"]) for one in held] != [(280, True), (156, False)]:
+        raise ModelError(f"self-test: masked span treated as open: {held}")
+    # The call is on line 7, inside a loop the mask covers.
+    loop = {3: "{", 4: "s = splbio();", 6: "for (;;) {", 7: "tail();",
+            8: "\t/* splx(s) in a comment */", 9: "\t}", 10: "splx(s);", 11: "}"}
+    if masked_run(200, loop)["total"] != 280:
+        raise ModelError("self-test: a mask around a loop was refused")
+    jump = {3: "{", 4: "s = splbio();", 6: "again:", 7: "tail();", 8: "splx(s);",
+            9: "goto again;", 10: "}"}
+    # A second caller outside the mask: the entry that names drv covers its
+    # call alone, and the other call keeps the callee's depth open.
+    edges = [("top", "drv"), ("drv", "tail"), ("top", "tail")]
+    frames, found, sites, places = load_graph([ci(driver(200), edges)])
+    scoped_mask = {"stacks": model["stacks"], "roots": [
+        {"name": "base", "entry": "top", "stack": "s", "role": "base"}],
+        "masked": [{"caller": "drv", "callee": "tail", "file": "f.c"}]}
+    one = analyze(frames, found, sites, scoped_mask, {"top", "drv", "tail"}, {},
+                  lambda rule: set(),
+                  lambda path, line: {5: "{", 6: "s = splbio();"}.get(line, ""),
+                  (), places)[0]
+    if (one["bytes"], one["open"]) != (240, 216):
+        raise ModelError(f"self-test: a caller's mask gave {one}")
+    # A goto from above the mask to a label past the unmask skips both.
+    past = {3: "{", 4: "goto done;", 5: "s = splbio();", 8: "splx(s);",
+            9: "done:", 10: "}"}
+    if masked_run(200, past)["total"] != 280:
+        raise ModelError("self-test: a goto around the masked span was refused")
+    wakes = [("tail", "sleep")]
+    lifts = {"sleep": {"frame": 8, "calls": set(), "flaw": None},
+             "lift": {"frame": 8, "calls": set(), "flaw": None, "unmasks": True}}
+    intr = ("#define NVIC_PRIO_BITS 2U\n#define IPL_NONE 0 /* none */\n"
+            "#define IPL_SOFTCLOCK 1\n#define IPL_TTY 4\n#define IPL_CLOCK 5\n"
+            "#define IPL_HIGH 6\n#define IPL_SYSTICK IPL_CLOCK\n"
+            "#define IPLTOREG(ipl) \\\n (u_char)(((ipl) >= IPL_HIGH ? 0U \\\n"
+            " : ((((IPL_HIGH - (ipl)) * (NVIC_PRIO_LEVELS - 1)) / IPL_HIGH) \\\n"
+            " << IPL_BITS)) & 0xFFUL)\n prio_byte = (u_int)IPLTOREG(prio);\n")
+
+    def derived(level, header=intr, **stated):
+        root = {"name": "tick", "role": "interrupt", **stated, "priority_source": [
+            {"path": "t.c", "require": "set\\((IPL_\\w+)\\)"}]}
+        files = {"intr.h": header, "t.c": f"set({level})"}
+        return derive_priorities({"roots": [root], "ipl_header": "intr.h"},
+                                 files.get)["roots"][0]["priority"]
+
+    bytes_of = [derived(level) for level in
+                ("IPL_SYSTICK", "IPL_TTY", "IPL_SOFTCLOCK", "IPL_NONE")]
+    if bytes_of != [0, 64, 128, 192]:
+        raise ModelError(f"self-test: IPL names gave {bytes_of}")
+    refusals.update({
+        "masked call without a mask": lambda: masked_run(200, ("{", "x = 1;")),
+        "masked call after an unmask": lambda: masked_run(
+            200, ("s = splbio();", "splx(s);")),
+        "unmask later in the masked loop": lambda: masked_run(
+            200, {**loop, 8: "splx(s);"}),
+        "cpsie later in the masked loop": lambda: masked_run(
+            200, {**loop, 8: '__asm volatile("cpsie i");'}),
+        "unmask before a jump back to the masked call": lambda: masked_run(
+            200, jump),
+        "mask under a condition": lambda: masked_run(
+            200, {3: "{", 6: "\tif (unit == 0) s = splbio();"}),
+        "mask in a block closed before the call": lambda: masked_run(
+            200, {3: "{", 4: "if (unit == 0) {", 5: "\ts = splbio();", 6: "}"}),
+        "goto from above the mask into the masked span": lambda: masked_run(
+            200, {3: "{", 4: "goto in;", 5: "s = splbio();", 6: "in:"}),
+        "masked callee that sleeps": lambda: masked_run(
+            200, edges_in=wakes, extra=lifts),
+        "masked callee with cpsie": lambda: masked_run(
+            200, edges_in=[("tail", "lift")], extra=lifts),
+        "masked entry that matches no call": lambda: masked_run(200, callee="spare"),
+        "interrupt root without a priority": lambda: attempt(
+            nodes, edge_list, pair(None)),
+        "priority that disagrees with the source": lambda: derived(
+            "IPL_TTY", priority=0),
+        "priority without a source": lambda: derive_priorities(
+            {"roots": [{"name": "tick", "role": "interrupt", "priority": 0}]},
+            {}.get),
+        "priority source that passes no level": lambda: derived("7"),
+        "IPL the header does not define": lambda: derived("IPL_NOWHERE"),
+        "IPLTOREG the tool does not read": lambda: derived(
+            "IPL_TTY", header=intr.replace("? 0U", "? 1U")),
+        "priority set where the model has none": lambda: derive_priorities(
+            {"roots": [{"name": "audio", "role": "interrupt", "priority_source": [
+                {"path": "t.c", "absent": "set_priority"}]}]},
+            {"t.c": "set_priority(4, 1)"}.get),
+    })
+    refusals["masked entry naming a caller that does not call"] = lambda: analyze(
+        frames, found, sites,
+        {**scoped_mask, "masked": [{**scoped_mask["masked"][0], "caller": "irq"}]},
+        {"top", "drv", "tail"}, {}, lambda rule: set(), lambda path, line: "", (),
+        places)
     for label, call in refusals.items():
         try:
             call()
@@ -1032,7 +1486,7 @@ def self_test():
         raise ModelError(f"self-test: cut graph gave {cut}")
     sample = ("00000010 <f>:\n  10:\tb5f0      \tpush\t{r4, r5, r6, r7, lr}\n"
               "  12:\tb083      \tsub\tsp, #12\n  14:\tf000 f800 \tbl\t40 <g>\n"
-              "00000040 <g>:\n  40:\t449d      \tadd\tsp, r3\n")
+              "00000040 <g>:\n  40:\t449d      \tadd\tsp, r3\n  42:\tb662      \tcpsie\ti\n")
     parsed = disassembly_frames(sample)
     returns = disassembly_frames(
         "00000010 <h>:\n  10:\tbc0e      \tpop\t{r1, r2, r3}\n"
@@ -1041,7 +1495,9 @@ def self_test():
         "  22:\t4613      \tmov\tr3, r2\n  24:\t4718      \tbx\tr3\n")
     if returns["h"]["flaw"] or not returns["i"]["flaw"]:
         raise ModelError(f"self-test: return parse gave {returns}")
-    if parsed["f"]["frame"] != 32 or parsed["f"]["calls"] != {"g"} or not parsed["g"]["flaw"]:
+    if parsed["f"]["frame"] != 32 or parsed["f"]["calls"] != {"g"} or \
+            not parsed["g"]["flaw"] or parsed["f"]["unmasks"] or \
+            not parsed["g"]["unmasks"]:
         raise ModelError(f"self-test: disassembly parse gave {parsed}")
     print("PASS known-good graph: 140 base, 216 total, 296 free; guard, frames, "
           "cut and disassembly cases agree")

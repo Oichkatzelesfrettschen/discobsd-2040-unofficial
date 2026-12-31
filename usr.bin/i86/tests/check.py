@@ -149,7 +149,12 @@ PIT_MUTANTS = [
         "struct pit *p = &pit[n];\n\tuint32_t now = pit_view(c);",
         "struct pit *p = &pit[n];\n\tuint32_t now = ((void)c, pit_now());",
     ),
-    ("status", "pc.c", "(pit_out(k, now) << 7", "(pit_out(k, pit_now()) << 7"),
+    (
+        "status",
+        "pc.c",
+        "\tunsigned n = v >> 6, k, mode;\n\tuint32_t now = pit_view(c);",
+        "\tunsigned n = v >> 6, k, mode;\n\tuint32_t now = ((void)pit_view(c), pit_now());",
+    ),
     (
         "gate",
         "pc.c",

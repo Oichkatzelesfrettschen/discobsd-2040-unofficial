@@ -227,6 +227,14 @@ ram_case(void)
 	    " str r3, [sp, #0]\n bl ram_frame\n ldr r3, [r0]\n blx r3\n"
 	    " add sp, #8\n pop {pc}\n .ltorg");
 }
+#elif defined(BAD_NEW_ACCESS)
+/* The pointer comes from memory, so the walk cannot compute its value. */
+NAKED void
+ram_case(void)
+{
+	__asm__("ldr r0, =unknown_call\n ldr r0, [r0]\n ldr r0, [r0]\n bx lr\n"
+	    " .ltorg");
+}
 #elif defined(BAD_STORE_SLOT)
 NAKED void
 ram_case(void)

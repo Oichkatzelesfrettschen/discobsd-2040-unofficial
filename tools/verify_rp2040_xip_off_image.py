@@ -60,13 +60,21 @@ to return with XIP either way.  The findings are
 
 A call into flash made while XIP is on is admitted and not followed.
 
-The walk takes these as given and does not judge them: a data address it
-never held, such as a pointer read from memory or handed over by a caller in
-flash (--sites lists those accesses and the PASS line counts them); a value
-carried through memory other than the stack; the registers
-r4 to r11 across a call, and the words push saved; a write through an unknown
-pointer reaches the current frame only after a stack address has been in a
-register; interrupts, faults and the boot ROM routines.
+An access through a pointer whose value the walk cannot compute is admitted
+and enumerated: a pointer read from memory, or handed over by a caller in
+flash.  --sites lists these accesses beside the sites a rule admits, and the
+PASS line counts them.  --pin FILE compares the list, as function and
+instruction text per compiler and kernel, with a tracked expectation and
+fails on a site that appears (new-site) or disappears (site-gone).  When the
+list changes, check by hand that every value the pointer can take is in SRAM
+or is a peripheral register, then rewrite the file with --update-pin.
+
+Also unchecked: a value carried through memory other than the stack; the
+registers r4 to r11 across a call, and the words push saved; a write through
+an unknown pointer into a frame whose address has not been in a register;
+interrupts and faults taken while XIP is off; the boot ROM routines; and the
+boot2-copy, hook-fire and ring-handler rules, which admit a call by the name
+of the function that makes it.
 
 The exit status is 0 when every image holds, 1 on a finding and 2 when an
 image cannot be judged or a rule's source line cannot be read.
@@ -75,8 +83,10 @@ image cannot be judged or a rule's source line cannot be read.
 from __future__ import annotations
 
 import argparse
+import re
 import struct
 import sys
+from collections import Counter
 from pathlib import Path
 
 from verify_rp2040_core1_image import (
@@ -344,6 +354,8 @@ class Walk:
         self.memo: dict[tuple, Summary] = {}
         # Accesses with XIP off through an address the walk never held.
         self.unjudged: dict[int, str] = {}
+        # Function and instruction text of each address walked.
+        self.seen: dict[int, tuple[str, str]] = {}
         self.took_down = False
 
     def finding(self, reason: str, path: tuple, address: int, what: str) -> None:
@@ -394,6 +406,7 @@ class Walk:
                 self.finding("outside-code", path, address, "undecodable instruction")
                 continue
             self.visited.add(address)
+            self.seen[address] = (name, f"{insn.mnemonic} {insn.op_str}".strip())
             for target in self.step(insn, state, start, path, result):
                 old = states.get(target)
                 new = state if old is None else old.join(state)
@@ -769,12 +782,60 @@ class Walk:
         return found
 
 
+def sites(walk: Walk) -> list[str]:
+    """The admitted sites without addresses, so a relink leaves them alone."""
+    admitted = [(rule, address) for rule, address in walk.admitted]
+    admitted += [("unjudged", address) for address in walk.unjudged]
+    return sorted("\t".join((rule, *walk.seen[address])) for rule, address in admitted)
+
+
+def compiler(path: Path) -> str:
+    """The GCC major versions in .comment: instruction choice follows them."""
+    with path.open("rb") as stream:
+        section = ELFFile(stream).get_section_by_name(".comment")
+        text = section.data().decode("ascii", "replace") if section else ""
+    majors = sorted(set(re.findall(r"GCC: \([^)]*\) (\d+)\.", text)))
+    if not majors:
+        raise ImageError(f"{path}: .comment names no GCC version")
+    return "gcc" + "+".join(majors)
+
+
+def read_pin(pin: Path) -> list[list[str]]:
+    text = pin.read_text(encoding="utf-8")
+    return [line.split("\t", 2) for line in text.splitlines()]
+
+
+def compare_pin(pin: Path, path: Path, found: list[str]) -> list[str]:
+    """Findings for sites the expectation lacks or names and the image lacks."""
+    key = [compiler(path), path.resolve().parent.name]
+    want = Counter(row[2] for row in read_pin(pin) if row[:2] == key)
+    where = " ".join(key)
+    refresh = f"refresh {pin.name} with --update-pin"
+    if not want:
+        return [f"no-expectation: {pin.name} has no sites for {where}; {refresh}"]
+    have = Counter(found)
+    new = [
+        f"new-site: {line.replace(chr(9), ' | ')} ({where}); check the pointer, then {refresh}"
+        for line in sorted((have - want).elements())
+    ]
+    gone = [
+        f"site-gone: {line.replace(chr(9), ' | ')} ({where}); {refresh}"
+        for line in sorted((want - have).elements())
+    ]
+    return new + gone
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("elf", nargs="+", type=Path)
     parser.add_argument(
         "--sites", action="store_true", help="list each admitted site with its rule"
     )
+    pinning = parser.add_mutually_exclusive_group()
+    pinning.add_argument(
+        "--pin", type=Path, help="fail when the admitted sites differ from this file"
+    )
+    pinning.add_argument("--update-pin", type=Path, help="rewrite these images' rows in this file")
     arguments = parser.parse_args()
     status = 0
     try:
@@ -790,9 +851,22 @@ def main() -> int:
                     print(f"site {path}: {address:#x} {rule} {target} ({rules[rule]})")
                 for address, name in sorted(walk.unjudged.items()):
                     print(f"site {path}: {address:#x} unjudged data address in {name}")
-            if walk.findings:
+            findings = list(walk.findings.values())
+            if arguments.pin:
+                findings += compare_pin(arguments.pin, path, sites(walk))
+            elif arguments.update_pin and not findings:
+                pin = arguments.update_pin
+                key = [compiler(path), path.resolve().parent.name]
+                rows = read_pin(pin) if pin.exists() else []
+                rows = [row for row in rows if row[:2] != key]
+                rows += [[*key, line] for line in sites(walk)]
+                pin.write_text(
+                    "".join("\t".join(row) + "\n" for row in sorted(rows)),
+                    encoding="utf-8",
+                )
+            if findings:
                 status = 1
-                for finding in walk.findings.values():
+                for finding in findings:
                     print(f"FAIL xip-off-image {path}: {finding}")
                 continue
             print(

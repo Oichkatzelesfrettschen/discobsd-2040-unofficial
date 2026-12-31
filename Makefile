@@ -1994,6 +1994,7 @@ check-xip-off-image: check-python .WAIT picocalc-sd-kernel .WAIT \
 		PYTHON=${PYTHON:Q} GCCPREFIX=${GCCPREFIX:Q} \
 		    sh tests/rp2040/xip_off_image/check.sh
 		${PYTHON} tools/verify_rp2040_xip_off_image.py \
+		    --pin tests/rp2040/xip_off_image/sites.tsv \
 		    ${MACHINE_KERNEL_CONFIGS:@c@sys/arch/rp2040/compile/${c}/unix.elf@} \
 		    sys/arch/rp2040/compile/PICOCALC_SD/unix.elf \
 		    sys/arch/rp2040/compile/PICOCALC_SD_DIAG/unix.elf \

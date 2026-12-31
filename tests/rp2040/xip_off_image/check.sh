@@ -149,6 +149,37 @@ reject boot2 BAD_BOOT2 ram_case ': indirect-call: .*ram_case, '
 reject dup BAD_DUP helper ': xip-call: .*helper.*<flash_note>$' \
     "$work/dup-unit.o"
 
+# The admitted sites are pinned: an access through a pointer the walk cannot
+# compute passes alone and fails against the list the clean fixture gives.
+# differ NAME PIN PATTERN
+differ()
+{
+	_rc=0
+	"$PYTHON" "$verifier" --pin "$work/$2" "$work/$1.elf" \
+	    >"$work/$1.pin.out" 2>&1 || _rc=$?
+	if [ "$_rc" -ne 1 ] || [ "$(wc -l <"$work/$1.pin.out")" -ne 1 ] ||
+	    ! grep -q "$3" "$work/$1.pin.out"; then
+		echo "xip-off-image: pin of $1 against $2 gave exit $_rc" >&2
+		cat "$work/$1.pin.out" >&2
+		exit 1
+	fi
+	sed 's/^FAIL xip-off-image [^ ]* /xip-off-image: rejected: /' \
+	    "$work/$1.pin.out"
+}
+
+link new-access BAD_NEW_ACCESS
+"$PYTHON" "$verifier" "$work/new-access.elf" >"$work/new-access.out"
+"$PYTHON" "$verifier" --update-pin "$work/clean.pin" "$work/clean.elf" \
+    >/dev/null
+"$PYTHON" "$verifier" --update-pin "$work/new.pin" "$work/new-access.elf" \
+    >/dev/null
+"$PYTHON" "$verifier" --pin "$work/clean.pin" "$work/clean.elf" >/dev/null
+: >"$work/empty.pin"
+differ new-access clean.pin \
+    ': new-site: unjudged | ram_case | ldr r0, \[r0\] '
+differ clean new.pin ': site-gone: unjudged | ram_case | .*--update-pin$'
+differ clean empty.pin ': no-expectation: '
+
 # An image the verifier cannot judge is an error, exit 2, never a pass.
 # unreadable NAME PATTERN
 unreadable()
@@ -177,4 +208,4 @@ printf '%s\n' 'const int word __attribute__((section(".ramfunc"))) = 1;' \
 unreadable no-function 'holds no function'
 
 echo "xip-off-image: clean fixture passed, $rejected defects rejected," \
-    "4 unreadable images refused"
+    "4 unreadable images refused, 3 site-list differences reported"

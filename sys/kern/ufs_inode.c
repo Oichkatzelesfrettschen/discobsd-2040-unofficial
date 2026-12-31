@@ -614,6 +614,34 @@ indirtrunc(struct inode *ip, daddr_t bn, daddr_t lastbn, int level, int aflags)
 }
 
 /*
+ * The addresses itrunc() releases, taken before the inode is shortened.
+ * The frees read them after the shortened inode is written, so they live in
+ * a copy: the native layout keeps the seven addresses alone, and V7FS keeps
+ * a whole inode, because v7_addr_get() reads through one.
+ */
+#ifdef V7FS
+#define ITRUNC_SAVE(ip)         (tip = *(ip))
+#define ITRUNC_FREE_INODE(ip)   (&tip)
+#define SAVED_IB(l)             IADDR_IB(&tip, (l))
+#define SAVED_IB_CLEAR(l)       IADDR_IB_SET(&tip, (l), 0)
+#define SAVED_DB(i)             IADDR_DB(&tip, (i))
+#define SAVED_DB_CLEAR(i)       IADDR_DB_SET(&tip, (i), 0)
+#else
+#define ITRUNC_SAVE(ip) do { \
+        int n; \
+        for (n = 0; n < NIADDR; n++) \
+            saved_ib[n] = IADDR_IB((ip), n); \
+        for (n = 0; n < NDADDR; n++) \
+            saved_db[n] = IADDR_DB((ip), n); \
+    } while (0)
+#define ITRUNC_FREE_INODE(ip)   (ip)
+#define SAVED_IB(l)             saved_ib[l]
+#define SAVED_IB_CLEAR(l)       (saved_ib[l] = 0)
+#define SAVED_DB(i)             saved_db[i]
+#define SAVED_DB_CLEAR(i)       (saved_db[i] = 0)
+#endif
+
+/*
  * Truncate the inode ip to at most
  * length size.  Free affected disk
  * blocks -- the blocks of the file
@@ -630,7 +658,11 @@ itrunc(register struct inode *oip, off_t length, int ioflags)
     daddr_t bn, lastiblock[NIADDR];
     struct buf *bp;
     int offset, level;
-    struct inode tip;
+#ifdef V7FS
+    struct inode tip;       /* v7_addr_get() takes an inode */
+#else
+    daddr_t saved_ib[NIADDR], saved_db[NDADDR];
+#endif
     int aflags;
 
     if (length < 0) {
@@ -722,7 +754,7 @@ itrunc(register struct inode *oip, off_t length, int ioflags)
      * lastiblock values are also normalized to -1
      * for calls to indirtrunc below.
      */
-    tip = *oip;
+    ITRUNC_SAVE(oip);
     oip->i_size = length;
     for (level = TRIPLE; level >= SINGLE; level--)
         if (lastiblock[level] < 0) {
@@ -739,8 +771,8 @@ itrunc(register struct inode *oip, off_t length, int ioflags)
      * the free list may already hold or have handed out again.  ICHG|IUPD
      * make iupdat() write, since it returns at once on clean flags, and a
      * waitfor of 1 submits the write through bwrite() whatever MNT_ASYNC
-     * says.  The frees change only the copy in tip, so no second write
-     * follows them.
+     * says.  The frees change only the saved addresses, so no second
+     * write follows them.
      *
      * When the write fails nothing is freed.  The inode stays shortened
      * and dirty in core, and the blocks stay allocated with no owner in
@@ -760,13 +792,13 @@ itrunc(register struct inode *oip, off_t length, int ioflags)
     /*
      * Indirect blocks first.
      */
-    ip = &tip;
+    ip = ITRUNC_FREE_INODE(oip);
     for (level = TRIPLE; level >= SINGLE; level--) {
-        bn = IADDR_IB(ip, level);
+        bn = SAVED_IB(level);
         if (bn != 0) {
             indirtrunc(ip, bn, lastiblock[level], level, aflags);
             if (lastiblock[level] < 0) {
-                IADDR_IB_SET(ip, level, 0);
+                SAVED_IB_CLEAR(level);
                 free(ip, bn);
             }
         }
@@ -778,10 +810,10 @@ itrunc(register struct inode *oip, off_t length, int ioflags)
      * All whole direct blocks.
      */
     for (i = FS_NDADDR(INODE_FILESYSTEM(ip)) - 1; i > lastblock; i--) {
-        bn = IADDR_DB(ip, i);
+        bn = SAVED_DB(i);
         if (bn == 0)
             continue;
-        IADDR_DB_SET(ip, i, 0);
+        SAVED_DB_CLEAR(i);
         free(ip, bn);
     }
     if (lastblock < 0)
@@ -791,10 +823,10 @@ done:
 #if defined(DIAGNOSTIC) && !defined(V7FS)
 /* BEGIN PARANOIA */
     for (level = SINGLE; level <= TRIPLE; level++)
-        if (ip->i_ib[level] != oip->i_ib[level])
+        if (saved_ib[level] != oip->i_ib[level])
             panic("K46");
     for (i = 0; i < NDADDR; i++)
-        if (ip->i_db[i] != oip->i_db[i])
+        if (saved_db[i] != oip->i_db[i])
             panic("K47");
 /* END PARANOIA */
 #endif

@@ -30,6 +30,7 @@ config          unix    root on fl0a
                         swap on fl1
                         dumps on none          # A dump would overwrite the live swap; sys/arch/rp2040/include/dump.h.
 
+options         FLASH_ROOT_FTL              # Flash filesystem unit on Dhara (STORAGE.md).
 options         "NFL=2"                     # fl0 root, fl1 swap.
 options         "NMOUNT=1"                  # One UFS root; fl1 is raw swap.
 options         SINGLE_UFS_ROOT             # Derive inode and root mount identity.

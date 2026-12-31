@@ -24,13 +24,13 @@ HEADER_MUTANTS = (
     ),
     (
         "core dump for any signal",
-        "(__WAIT_AS_UNION(x).w_coredump + 0)",
+        "(__WAIT_AS_UNION(x).w_coredump)",
         "(__WAIT_AS_UNION(x).w_termsig != 0)",
         "WCOREDUMP(NOCORE) on an int rvalue",
     ),
     (
         "exit status masked to seven bits",
-        "(__WAIT_AS_UNION(x).w_retcode + 0)",
+        "(__WAIT_AS_UNION(x).w_retcode)",
         "(__WAIT_AS_UNION(x).w_retcode & 0x7f)",
         "WEXITSTATUS(EXITMAX) on an int rvalue",
     ),
@@ -42,7 +42,7 @@ HEADER_MUTANTS = (
     ),
     (
         "core bit kept in the signal",
-        "(__WAIT_AS_UNION(x).w_termsig + 0)",
+        "(__WAIT_AS_UNION(x).w_termsig)",
         "(__WAIT_AS_UNION(x).w_status & 0xff)",
         "WTERMSIG(SIGNALED) on an int rvalue",
     ),
@@ -80,9 +80,7 @@ probe(int s, union wait u)
 def mutate_header(header, directory, anchor, replacement):
     require(header.count(anchor) == 1, f"wait.h anchor differs: {anchor}")
     (directory / "sys").mkdir(parents=True)
-    (directory / "sys/wait.h").write_text(
-        header.replace(anchor, replacement), encoding="utf-8"
-    )
+    (directory / "sys/wait.h").write_text(header.replace(anchor, replacement), encoding="utf-8")
     return directory
 
 
@@ -104,10 +102,7 @@ def accepted_assignments(compiler, includes, source):
     return [
         name
         for name in ACCESSORS
-        if syntax_check(
-            compiler, flags + [f"-DASSIGN={name}"], includes, source
-        ).returncode
-        == 0
+        if syntax_check(compiler, flags + [f"-DASSIGN={name}"], includes, source).returncode == 0
     ]
 
 
@@ -119,9 +114,7 @@ def check_header(root, compiler, directory, status_source, test_source, waitpid_
         mutant = directory / f"header{number}"
         mutate_header(header, mutant, anchor, replacement)
         status_object = mutant / "wait_status_contract.o"
-        result = compile_source(
-            root, compiler, status_source, status_object, first_include=mutant
-        )
+        result = compile_source(root, compiler, status_source, status_object, first_include=mutant)
         require(result.returncode == 0, result.stdout + result.stderr)
         executable = mutant / "contract"
         result = link_test(compiler, test_source, waitpid_object, status_object, executable)
@@ -138,21 +131,16 @@ def check_header(root, compiler, directory, status_source, test_source, waitpid_
     assign.write_text(ASSIGN_UNIT, encoding="utf-8")
     accepted = accepted_assignments(compiler, [include], assign)
     require(not accepted, f"assignment to {accepted} compiles")
-    for name in ACCESSORS:
-        field = {
-            "WEXITSTATUS": "w_retcode",
-            "WTERMSIG": "w_termsig",
-            "WCOREDUMP": "w_coredump",
-            "WSTOPSIG": "w_stopsig",
-        }[name]
-        mutant = mutate_header(
-            header,
-            directory / f"lvalue-{name}",
-            f"(__WAIT_AS_UNION(x).{field} + 0)",
-            f"(__WAIT_AS_UNION(x).{field})",
-        )
-        accepted = accepted_assignments(compiler, [mutant, include], assign)
-        require(accepted == [name], f"{name} lvalue mutant accepted {accepted}")
+    # The union a function returns has no assignable field; a compound
+    # literal is an object, and each accessor on it takes an assignment.
+    mutant = mutate_header(
+        header,
+        directory / "lvalue",
+        "#define __WAIT_AS_UNION(x) __wait_as_union(__WAIT_STATUS(x))",
+        "#define __WAIT_AS_UNION(x) ((union wait){ .w_status = __WAIT_STATUS(x) })",
+    )
+    accepted = accepted_assignments(compiler, [mutant, include], assign)
+    require(accepted == list(ACCESSORS), f"lvalue mutant accepted {accepted}")
 
     pedantic = directory / "pedantic.c"
     pedantic.write_text(PEDANTIC_UNIT, encoding="utf-8")
@@ -160,13 +148,28 @@ def check_header(root, compiler, directory, status_source, test_source, waitpid_
     flags.append("-ffreestanding")
     result = syntax_check(compiler, flags, [include], pedantic)
     require(result.returncode == 0, result.stdout + result.stderr)
-    mutant = mutate_header(
-        header, directory / "pedantic", "__extension__ _Generic", "_Generic"
-    )
+    mutant = mutate_header(header, directory / "pedantic", "__extension__ _Generic", "_Generic")
     result = syntax_check(compiler, flags, [mutant, include], pedantic)
     require(
         result.returncode != 0 and "_Generic" in result.stderr,
         "c99 pedantic mutant was not rejected at _Generic",
+    )
+
+    # A C90 unit takes the header: the helper builds its union by assignment.
+    ansi = ["-ansi", "-pedantic-errors", "-Wall", "-Wextra", "-Werror"]
+    ansi.append("-ffreestanding")
+    result = syntax_check(compiler, ansi, [include], pedantic)
+    require(result.returncode == 0, result.stdout + result.stderr)
+    mutant = mutate_header(
+        header,
+        directory / "ansi",
+        "    union wait __u;\n\n    __u.w_status = __s;\n",
+        "    union wait __u = { .w_status = __s };\n\n",
+    )
+    result = syntax_check(compiler, ansi, [mutant, include], pedantic)
+    require(
+        result.returncode != 0 and "C90" in result.stderr,
+        "C90 pedantic mutant was not rejected at the designated initializer",
     )
 
 
@@ -252,16 +255,11 @@ def main():
         old_style.write_text(
             source.replace(
                 signature,
-                "waitpid(pid, istat, options)\n"
-                "\tpid_t pid;\n"
-                "\tint *istat;\n"
-                "\tint options;",
+                "waitpid(pid, istat, options)\n\tpid_t pid;\n\tint *istat;\n\tint options;",
             ),
             encoding="utf-8",
         )
-        result = compile_source(
-            root, compiler, old_style, directory / "waitpid_old_style.o"
-        )
+        result = compile_source(root, compiler, old_style, directory / "waitpid_old_style.o")
         require(result.returncode != 0, "waitpid old-style mutant was accepted")
 
         wrong_selector = directory / "waitpid_wrong_selector.c"
@@ -279,9 +277,7 @@ def main():
         result = compile_source(root, compiler, status_source, status_object)
         require(result.returncode == 0, result.stdout + result.stderr)
         executable = directory / "waitpid_wrong_selector"
-        result = link_test(
-            compiler, test_source, mutant_object, status_object, executable
-        )
+        result = link_test(compiler, test_source, mutant_object, status_object, executable)
         require(result.returncode == 0, result.stdout + result.stderr)
         result = subprocess.run(executable, capture_output=True, text=True)
         require(result.returncode == 1, "waitpid selector mutant was accepted")
@@ -301,8 +297,8 @@ def main():
 
     print(
         "PASS waitpid contract: old-style and selector mutants, "
-        f"{len(HEADER_MUTANTS)} W* value mutants, {len(ACCESSORS)} lvalue mutants "
-        "and the c99 pedantic mutant rejected"
+        f"{len(HEADER_MUTANTS)} W* value mutants, the lvalue mutant "
+        "and the c99 and C90 pedantic mutants rejected"
     )
 
 

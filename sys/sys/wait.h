@@ -65,26 +65,34 @@ union wait  {
  * it once. __wait_status_i and __wait_status_u reduce either type to its int
  * status word; _Generic selects one by the argument type. __extension__ and
  * __inline__ let -std=c99 -pedantic-errors and -ansi units take the
- * selection and the helpers. Every result is an rvalue: the + 0 on a field
- * of the temporary union makes an assignment to it a compile error.
+ * selection and the helpers; __wait_as_union builds the union by assignment,
+ * which C90 units also take. Every result is an rvalue: a field of the union
+ * a function returns cannot be assigned to.
  */
 static __inline__ int __wait_status_i(int __s) { return __s; }
 static __inline__ int __wait_status_u(union wait __u) { return __u.w_status; }
 #define __WAIT_STATUS(x) __extension__ _Generic((x), \
                         union wait: __wait_status_u, \
                         default: __wait_status_i)(x)
-#define __WAIT_AS_UNION(x) ((union wait){ .w_status = __WAIT_STATUS(x) })
+static __inline__ union wait __wait_as_union(int __s)
+{
+    union wait __u;
+
+    __u.w_status = __s;
+    return __u;
+}
+#define __WAIT_AS_UNION(x) __wait_as_union(__WAIT_STATUS(x))
 
 /* WIFSIGNALED and WIFEXITED read two fields of one argument. */
 static __inline__ int __wait_signaled(int __s)
 {
-    union wait __u = { .w_status = __s };
+    union wait __u = __wait_as_union(__s);
 
     return __u.w_stopval != WSTOPPED && __u.w_termsig != 0;
 }
 static __inline__ int __wait_exited(int __s)
 {
-    union wait __u = { .w_status = __s };
+    union wait __u = __wait_as_union(__s);
 
     return __u.w_stopval != WSTOPPED && __u.w_termsig == 0;
 }
@@ -92,10 +100,10 @@ static __inline__ int __wait_exited(int __s)
 #define WIFSTOPPED(x)   (__WAIT_AS_UNION(x).w_stopval == WSTOPPED)
 #define WIFSIGNALED(x)  __wait_signaled(__WAIT_STATUS(x))
 #define WIFEXITED(x)    __wait_exited(__WAIT_STATUS(x))
-#define WEXITSTATUS(x)  (__WAIT_AS_UNION(x).w_retcode + 0)
-#define WTERMSIG(x)     (__WAIT_AS_UNION(x).w_termsig + 0)
-#define WCOREDUMP(x)    (__WAIT_AS_UNION(x).w_coredump + 0)
-#define WSTOPSIG(x)     (__WAIT_AS_UNION(x).w_stopsig + 0)
+#define WEXITSTATUS(x)  (__WAIT_AS_UNION(x).w_retcode)
+#define WTERMSIG(x)     (__WAIT_AS_UNION(x).w_termsig)
+#define WCOREDUMP(x)    (__WAIT_AS_UNION(x).w_coredump)
+#define WSTOPSIG(x)     (__WAIT_AS_UNION(x).w_stopsig)
 
 #define W_STOPCODE(sig)     ((sig << 8) | WSTOPPED)
 #define W_EXITCODE(ret,sig) ((ret << 8) | (sig))

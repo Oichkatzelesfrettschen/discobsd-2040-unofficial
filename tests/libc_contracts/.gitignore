@@ -248,6 +248,9 @@ sleep_unmasked_bad_test
 byte_search_test
 byte_search_test32
 byte_search_test_san
+asprintf_contract_test
+asprintf_contract_test32
+asprintf_*.mutant.*
 character_io_test
 character_io_test32
 character_io_test_san

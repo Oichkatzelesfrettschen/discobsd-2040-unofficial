@@ -173,6 +173,7 @@ closure ridge needs closure lcdgfx
 #
 cost coremark 15 1
 cost benchsuite 116 9
+cost cliffordt 8 1
 cost as 25 1
 cost ld 18 1
 cost smlrc 42 1
@@ -252,3 +253,8 @@ profile matezinho games puzzles calc sdcard lcdgfx backlight matezinho
 # through cm-O3ltou from one source tree), opt-in: PROFILE=benchsuite or
 # IMAGE_WITH=benchsuite. The closure stands alone and needs zero nodes.
 profile benchsuite coremark benchsuite
+
+# cliffordt, the exact two-qubit Clifford+T simulator, opt-in: PROFILE=cliffordt
+# or IMAGE_WITH=cliffordt. The closure stands alone and needs zero nodes.
+closure cliffordt needs path /usr/bin/cliffordt
+profile cliffordt cliffordt

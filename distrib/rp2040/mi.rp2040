@@ -307,6 +307,9 @@ pack /sbin/mkfs
 #endclosure psramtmp
 
 pack /usr/bin/awk
+#closure cliffordt
+pack /usr/bin/cliffordt
+#endclosure cliffordt
 #closure coremark
 pack /usr/bin/coremark
 #endclosure coremark

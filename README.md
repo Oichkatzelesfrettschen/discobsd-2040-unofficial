@@ -185,11 +185,6 @@ moment it is plugged in.
        gizmobsd-term --probe
        gizmobsd-term
 
-The `gizmobsd-host-macos.zip` on the release page holds the same four
-programs as Apple silicon executables for a terminal (`./gizmobsd-term`
-in the extracted folder); Gatekeeper refuses them from the Finder, and
-an Intel Mac needs the pipx install.
-
 #### Arch Linux, CachyOS
 
     sudo pacman -U gizmobsd-host-<version>-1-any.pkg.tar.zst
@@ -352,8 +347,8 @@ Build the host tools from source
 `distrib/rp2040/host` is the `gizmobsd-host` Python package behind the
 commands above. Its README covers development, the tests, and the
 packaging (a PKGBUILD, a `debian/` tree, and a PyInstaller spec).
-`.github/workflows/host.yml` tests the package on Linux, Windows, and
-macOS and builds and smoke-installs every artifact; `host-release.yml`
+`.github/workflows/host.yml` tests the package on Linux and Windows
+and builds and smoke-installs every artifact; `host-release.yml`
 attaches them to a GitHub release on a `host-v*` tag.
 
     cd distrib/rp2040/host
@@ -410,7 +405,7 @@ root Makefile target, grouped into tiers by what the host needs:
     bmake MACHINE=rp2040 check-architecture-isolation
 
 sys/arch/rp2040/doc/TESTING.md is the matrix: each gate, what it
-proves, and which tiers CI runs on Linux and macOS. On-board tests live
+proves, and which tiers CI runs. On-board tests live
 in `tests/rp2040`; each has a host driver that flashes, logs in over the
 USB console, and checks the result.
 

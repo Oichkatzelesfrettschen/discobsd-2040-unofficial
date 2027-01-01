@@ -37,6 +37,18 @@ MUTANTS = [
      "return swapram_pool_free(mp, off + keep, had - keep);",
      "return had - keep > SWAPRAM_GRAIN ? swapram_pool_free(mp, "
      "off + keep + SWAPRAM_GRAIN, had - keep - SWAPRAM_GRAIN) : 0;"),
+    ("pool-free-wrap", "pool", "test_pool_props.py",
+     "if (size == 0 || off % SWAPRAM_GRAIN != 0 || off > mp->p_size ||\n"
+     "        size > mp->p_size - off)\n        return -1;\n"
+     "    want = roundgrain(size);",
+     "want = roundgrain(size);\n"
+     "    if (want == 0 || off % SWAPRAM_GRAIN != 0 || "
+     "off + want > mp->p_size)\n        return -1;"),
+    ("pool-trim-wrap", "pool", "test_pool_props.py",
+     "    if (off % SWAPRAM_GRAIN != 0 || off > mp->p_size ||\n"
+     "        oldsize > mp->p_size - off || newsize > mp->p_size - off)\n"
+     "        return -1;\n",
+     ""),
     ("append-erases-wrong-page", "flash_swap", "test_flash_swap_props.py",
      "if ((offset & (FLASH_SECTOR_BYTES - 1)) == 0 &&",
      "if ((offset & (FLASH_SECTOR_BYTES - 1)) == FLASH_PROG_BYTES &&"),

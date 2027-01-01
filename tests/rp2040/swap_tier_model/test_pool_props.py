@@ -9,6 +9,7 @@ comment states, so the reference keeps such a range allocated.
 """
 
 import hypothesis.strategies as st
+import pytest
 from hypothesis.stateful import Bundle, RuleBasedStateMachine, consumes, invariant, rule
 
 from swap_tier_model.engine import GRAIN, Pool, roundgrain
@@ -167,6 +168,27 @@ def test_alloc_takes_a_run_of_exactly_its_size():
     assert whole.alloc(64) == 0, "an empty pool holds one request of its size"
     assert whole.segments() == [] and whole.avail() == 0
     assert whole.alloc(1) is None
+
+
+@pytest.mark.parametrize(("operation", "args"), [
+    ("alloc", (0xffffffff,)),
+    ("free", (0xfffffffc, 8)),
+    ("trim", (0, 16, 0xffffffff)),
+    ("trim", (0, 0xffffffff, 0)),
+    ("trim", (0xfffffffc, 8, 4)),
+    ("trim", (64, 8, 8)),
+    ("trim", (1, 8, 8)),
+])
+def test_outside_pool_rejected_without_mutation(operation, args):
+    pool = Pool(64, 17)
+    assert pool.alloc(16) == 0
+    payload = bytes(range(16))
+    pool.write(0, payload)
+    result = getattr(pool, operation)(*args)
+    assert result is None if operation == "alloc" else result is False
+    assert pool.segments() == [(16, 48)]
+    assert pool.avail() == pool.largest() == 48
+    assert pool.read(0, 16) == payload
 
 
 class CompactionMachine(RuleBasedStateMachine):

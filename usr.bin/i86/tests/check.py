@@ -1079,9 +1079,12 @@ def test_interactive(binary, work):
                     time.sleep(0.3)
                 os.write(master, steps[step][1])
                 step += 1
-        status = child.wait(timeout=5) if step == len(steps) else None
-    except subprocess.TimeoutExpired:
         status = None
+        if step == len(steps):
+            # The screen drawn on leaving may still be unread, or the child
+            # blocked writing it, when the last key has been typed.
+            more, status = ptywait.wait_draining(child, master, 5)
+            seen += more
     finally:
         if child.poll() is None:
             child.kill()
@@ -1478,13 +1481,11 @@ def pit_mutant(src, tree, work, cc, number):
 
 
 def clocked(failure):
-    """Whether failure came from a wait on the host's clock."""
+    """Whether failure came from a check that measures the host's clock. The
+    other waits are deadlines of seconds on work that takes a fraction of
+    one, which the unmutated emulator meets with a dozen copies running."""
     frames = {frame.name for frame in traceback.extract_tb(failure.__traceback__)}
-    return (
-        isinstance(failure, subprocess.TimeoutExpired)
-        or bool(frames & {"test_speed", "test_oversleep", "host_clock_irqs"})
-        or re.search(r"timeout|runs on|processor time|did not end", str(failure)) is not None
-    )
+    return bool(frames & {"test_speed", "test_oversleep", "host_clock_irqs"})
 
 
 def i86_mutant(src, tree, work, cc, number):
@@ -1565,9 +1566,9 @@ def one_mutant(src, kind, number, cache):
 def run_mutants(src, work, kind, count):
     """Every mutant of one list, each in a process of its own, as many at a
     time as the host has processors; I86_TEST_JOBS overrides the count. A
-    loaded host can fail a check that waits on the clock, or lengthen sleeps
+    loaded host can fail a check that measures the clock, or lengthen sleeps
     until test_oversleep reports NOT RUN, so a mutant rejected by such a
-    wait, or surviving, runs again with nothing else running and that run is
+    check, or surviving, runs again with nothing else running and that run is
     its verdict."""
     if hasattr(os, "sched_getaffinity"):
         processors = len(os.sched_getaffinity(0))
@@ -1582,6 +1583,7 @@ def run_mutants(src, work, kind, count):
 
     alone = []
     bad = []
+    start = time.monotonic()
     with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
         running = [pool.submit(one, number) for number in range(1, count + 1)]
         for future in concurrent.futures.as_completed(running):
@@ -1592,11 +1594,17 @@ def run_mutants(src, work, kind, count):
             print(done.stdout + done.stderr, end="", flush=True)
             if done.returncode != REJECTED:
                 bad.append(number)
+    together = time.monotonic() - start
     for number in sorted(alone):
         _, done = one(number)
         print(done.stdout + done.stderr, end="", flush=True)
         if done.returncode not in (REJECTED, CLOCKED):
             bad.append(number)
+    print(
+        "%s: %d mutants, %d at a time, in %.0f s; %d alone in %.0f s"
+        % (kind, count, jobs, together, len(alone), time.monotonic() - start - together),
+        flush=True,
+    )
     if bad:
         raise Failure("%s mutants not rejected: %s" % (kind, sorted(bad)))
 
@@ -2227,14 +2235,9 @@ def test_exit_store_failure(binary, work):
                 raise Failure("page store failure at exit: no page file to cut")
             os.kill(child.pid, signal.SIGTERM)
             os.kill(child.pid, signal.SIGCONT)
-            deadline = time.time() + 5
-            while time.time() < deadline and child.poll() is None:
-                ready, _, _ = select.select([master], [], [], 0.05)
-                if ready:
-                    seen += os.read(master, 4096)
-            ready, _, _ = select.select([master], [], [], 0.1)
-            if ready:
-                seen += os.read(master, 4096)
+            # The restore sequence ends the output, so the read runs to
+            # the last byte the child wrote.
+            seen += ptywait.wait_draining(child, master, 5)[0]
         finally:
             if child.poll() is None:
                 child.kill()

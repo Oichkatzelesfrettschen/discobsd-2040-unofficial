@@ -414,8 +414,8 @@ no-op trims for valid ranges. The allocator is not an ownership ledger:
 a free into a different live allocation still cannot be identified from
 the free list alone.
 
-The production caller audit found no external route to those extreme
-arguments: `sys/kern/exec_subr.c` counts strings under NCARGS (5120 bytes,
+The inspected production callers bound their arguments well below those
+extremes: `sys/kern/exec_subr.c` counts strings under NCARGS (5120 bytes,
 plus two-byte prefixes), while `sys/kern/vm_swap.c` takes bounded resident
 process extents and USIZE. The pool offsets originate from reservations.
 These are allocator contract repairs, not a demonstrated unprivileged

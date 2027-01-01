@@ -397,3 +397,42 @@ normal operands:
 
     /* single/double: {a_bits, b_bits, OP_*, expected_bits} via memcpy punning
        and the host's own +,-,*,/ on float/double. */
+
+
+## SwapRAM unsigned range contract and decoder caller audit
+
+Against base e22eebcbb, a 4096-byte pool accepted an aligned free at
+`UINT_MAX - 3` of length 8 because the end calculation wrapped to 4.
+The resulting free-list segment lay outside the pool. A trim with new size
+`UINT_MAX` rounded to zero, permitting a valid allocation to be returned;
+an invalid old size could round to zero and be accepted as a no-op.
+Allocation alone already rejected the zero rounded result. Bound raw
+lengths before rounding against the grain-aligned remaining pool extent:
+the rounding and following sums then remain representable. Preserve
+first-fit, coalescing, zero-byte allocation/free refusal, and same-grain
+no-op trims for valid ranges. The allocator is not an ownership ledger:
+a free into a different live allocation still cannot be identified from
+the free list alone.
+
+The inspected production callers bound their arguments well below those
+extremes: `sys/kern/exec_subr.c` counts strings under NCARGS (5120 bytes,
+plus two-byte prefixes), while `sys/kern/vm_swap.c` takes bounded resident
+process extents and USIZE. The pool offsets originate from reservations.
+These are allocator contract repairs, not a demonstrated unprivileged
+kernel exploit. The direct host pool test reproduced failure before the
+change and passes after it; `check-swap-tier-model` exercises fresh
+independent malformed cases and two restored-boundary mutants.
+
+The `hsx_dec_run` state relies on its caller contract in
+`machine/hsx_decoder.h`. `hsx_expand` fixes lookahead to 3, validates the
+packed header through its loader and limits output to the user window;
+`sr_expand` uses lookahead 8 and bounded compressed reservations, with
+ring runs limited to the ring and block ends. The refill shifts are at
+most 24, token shifts at most 18, pending match length at most 256,
+and distance at most 512. No production route to a four-gigabyte stream
+position, invalid lookahead or invalid ring bound was established. The
+overflow probe beyond the promised linear output may read unused ring
+bytes but unconditionally rejects any produced byte; the Unicorn
+contract explicitly permits only that probe (`prop_expand`).
+The decoder remains unchanged. Hardware observation and a complete
+aggregate test run are distinct from host and cross evidence.

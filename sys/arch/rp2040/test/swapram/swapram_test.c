@@ -16,6 +16,7 @@
 #include <string.h>
 #include <time.h>
 #include <stdint.h>
+#include <limits.h>
 
 #include "heatshrink_encoder.h"
 #include "heatshrink_decoder.h"
@@ -267,6 +268,22 @@ pooltest(void)
     CHECK(swapram_pool_free(&pool, 8192, 16) == -1);  /* outside */
     CHECK(swapram_pool_trim(&pool, 0, 16, 32) == -1); /* grows */
 
+    /* Reject malformed ranges without changing any free-list state. */
+    CHECK(swapram_pool_alloc(&pool, 16, &a) == 0);
+    CHECK(a == 0);
+    b = UINT_MAX;
+    CHECK(swapram_pool_alloc(&pool, UINT_MAX, &b) == -1);
+    CHECK(b == UINT_MAX);
+    CHECK(swapram_pool_free(&pool, UINT_MAX - 3, 8) == -1);
+    CHECK(swapram_pool_trim(&pool, a, 16, UINT_MAX) == -1);
+    CHECK(swapram_pool_trim(&pool, a, UINT_MAX, 0) == -1);
+    CHECK(swapram_pool_trim(&pool, UINT_MAX - 3, 8, 4) == -1);
+    CHECK(swapram_pool_trim(&pool, 4096, 8, 8) == -1);
+    CHECK(swapram_pool_trim(&pool, 1, 8, 8) == -1);
+    CHECK(pool.p_used == 1);
+    CHECK(seg[0].s_off == 16 && seg[0].s_size == 4080);
+    CHECK(swapram_pool_free(&pool, a, 16) == 0);
+
     /* Sizes round to the grain, so a request of 1 costs SWAPRAM_GRAIN. */
     CHECK(swapram_pool_alloc(&pool, 1, &a) == 0);
     CHECK(swapram_pool_avail(&pool) == 4096 - SWAPRAM_GRAIN);
@@ -290,7 +307,7 @@ pooltest(void)
     }
 #undef CHECK
     if (!fail)
-        printf("pool: 26 checks pass\n");
+        printf("pool: allocation, coalescing and invalid-range checks pass\n");
     return fail;
 }
 

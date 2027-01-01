@@ -14,7 +14,10 @@
 
 #include <machine/swapram.h>
 
-/* Round up to SWAPRAM_GRAIN, which every offset and size is a multiple of. */
+/*
+ * Round up after checking the size against the grain-aligned pool bound.
+ * The greatest aligned unsigned value leaves room for the rounding addition.
+ */
 static unsigned int
 roundgrain(unsigned int n)
 {
@@ -51,10 +54,11 @@ int
 swapram_pool_alloc(struct swapram_pool *mp, unsigned int size,
     unsigned int *offp)
 {
-    unsigned int i, want = roundgrain(size);
+    unsigned int i, want;
 
-    if (want == 0 || want > mp->p_size)
+    if (size == 0 || size > mp->p_size)
         return -1;
+    want = roundgrain(size);
     for (i = 0; i < mp->p_used; i++) {
         if (mp->p_seg[i].s_size < want)
             continue;
@@ -81,10 +85,12 @@ int
 swapram_pool_free(struct swapram_pool *mp, unsigned int off,
     unsigned int size)
 {
-    unsigned int i, j, want = roundgrain(size);
+    unsigned int i, j, want;
 
-    if (want == 0 || off % SWAPRAM_GRAIN != 0 || off + want > mp->p_size)
+    if (size == 0 || off % SWAPRAM_GRAIN != 0 || off > mp->p_size ||
+        size > mp->p_size - off)
         return -1;
+    want = roundgrain(size);
 
     /* Locate the first free segment that starts at or after off. */
     for (i = 0; i < mp->p_used && mp->p_seg[i].s_off < off; i++)
@@ -135,8 +141,13 @@ int
 swapram_pool_trim(struct swapram_pool *mp, unsigned int off,
     unsigned int oldsize, unsigned int newsize)
 {
-    unsigned int keep = roundgrain(newsize), had = roundgrain(oldsize);
+    unsigned int keep, had;
 
+    if (off % SWAPRAM_GRAIN != 0 || off > mp->p_size ||
+        oldsize > mp->p_size - off || newsize > mp->p_size - off)
+        return -1;
+    keep = roundgrain(newsize);
+    had = roundgrain(oldsize);
     if (keep > had)
         return -1;
     if (keep == had)

@@ -4,7 +4,7 @@ import re
 import sys
 from pathlib import Path
 
-EXPECTED_JOBS = {"rp2040", "i86-host", "stm32", "posix-sh", "flash-id"}
+EXPECTED_JOBS = {"rp2040", "renode", "i86-host", "stm32", "posix-sh", "flash-id"}
 EXPECTED_LABELS = {
     "linux-board-build",
     "linux-build",
@@ -26,7 +26,9 @@ EXPECTED_LABELS = {
     "linux-panel-programs",
     "linux-qemu",
     "linux-renode",
+    "linux-renode-build",
     "linux-renode-capacity",
+    "linux-renode-flash",
     "linux-renode-preempt",
     "linux-renode-identity",
     "linux-renode-picocalc",
@@ -77,6 +79,8 @@ EXPECTED_COMMANDS = {
     "linux-core1-emulation": "bmake MACHINE=rp2040 check-core1-emulation",
     "linux-cycle-model": "bmake MACHINE=rp2040 check-picocalc-cycle-model",
     "linux-renode": "bmake MACHINE=rp2040 check-renode",
+    "linux-renode-build": 'bmake -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 build',
+    "linux-renode-flash": 'bmake -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 flash',
     "linux-renode-capacity": "bmake MACHINE=rp2040 check-renode-capacity",
     "linux-renode-preempt": "bmake MACHINE=rp2040 check-renode-preempt",
     "linux-renode-identity": "bmake MACHINE=rp2040 check-renode-identity",

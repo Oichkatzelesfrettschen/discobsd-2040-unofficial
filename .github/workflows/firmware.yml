@@ -59,19 +59,11 @@ jobs:
   rp2040:
     name: rp2040 kernel, flash image and gates
     runs-on: ubuntu-24.04
-    # A full run on main measured about 65 minutes; the asynchronous system
-    # trap tier adds 10.1. Hosted runners vary by about 25 percent between
-    # runs (the same steps took 899 and 1,098 seconds in the host tier), so
-    # the limit covers a slow runner's 94 minutes with margin, plus the
-    # qemu tier's C17 math family, which adds up to 25 more. On 2026-11-21 the
-    # host tier alone took 36 minutes (run 44844712110) and every later tier
-    # took 85 minutes in a run that skipped the host tier (44849576870, its SD
-    # system tier ended by the idle timeout after 13 of up to 24 minutes), so a
-    # passing run needs about 130 minutes or more. The first fully passing run,
-    # dispatch 44895879561, took 148 minutes (host tier 2,490 s, asynchronous
-    # system trap tier 690 s, SD system tier 1,083 s). Runner variance adds to
-    # that, and the host tier grows with the i86 mutant lists, so the bound is
-    # 210.
+    # The last fully passing run with one job (dispatch 52988904303) took 156
+    # minutes: host tier 4,303 s, qemu 792 s, cross 446 s. Without the i86
+    # host tests and the Renode tiers past the UART0 boot this job is about 72
+    # minutes by the same figures. Hosted runners vary by about 25 percent, and
+    # the bound keeps the earlier margin until a run measures the split.
     timeout-minutes: 210
     steps:
       - uses: actions/checkout@v4
@@ -549,114 +541,6 @@ jobs:
             --status .build-logs/linux-renode.status.json \
             --idle-timeout-seconds 300 --timeout-seconds 840 \
             -- bmake MACHINE=rp2040 check-renode
-      - name: Run the Renode table exhaustion tier
-        if: env.FULL_GATES == 'true'
-        timeout-minutes: 15
-        run: |
-          "$PYTHON" tools/run_logged_gate.py \
-            --label linux-renode-capacity \
-            --log .build-logs/linux-renode-capacity.log \
-            --status .build-logs/linux-renode-capacity.status.json \
-            --idle-timeout-seconds 300 --timeout-seconds 840 \
-            -- bmake MACHINE=rp2040 check-renode-capacity
-      - name: Run the Renode asynchronous system trap tier
-        if: env.FULL_GATES == 'true'
-        timeout-minutes: 22
-        run: |
-          "$PYTHON" tools/run_logged_gate.py \
-            --label linux-renode-preempt \
-            --log .build-logs/linux-renode-preempt.log \
-            --status .build-logs/linux-renode-preempt.status.json \
-            --idle-timeout-seconds 300 --timeout-seconds 1200 \
-            -- bmake MACHINE=rp2040 check-renode-preempt
-      - name: Run the Renode image identity tier
-        if: env.FULL_GATES == 'true'
-        timeout-minutes: 15
-        run: |
-          "$PYTHON" tools/run_logged_gate.py \
-            --label linux-renode-identity \
-            --log .build-logs/linux-renode-identity.log \
-            --status .build-logs/linux-renode-identity.status.json \
-            --idle-timeout-seconds 300 --timeout-seconds 840 \
-            -- bmake MACHINE=rp2040 check-renode-identity
-      - name: Run the Renode PicoCalc tier
-        if: env.FULL_GATES == 'true'
-        timeout-minutes: 15
-        run: |
-          "$PYTHON" tools/run_logged_gate.py \
-            --label linux-renode-picocalc \
-            --log .build-logs/linux-renode-picocalc.log \
-            --status .build-logs/linux-renode-picocalc.status.json \
-            --idle-timeout-seconds 300 --timeout-seconds 840 \
-            -- bmake MACHINE=rp2040 check-renode-picocalc
-      - name: Boot the expanded PicoCalc SD system
-        if: env.FULL_GATES == 'true'
-        timeout-minutes: 32
-        run: |
-          "$PYTHON" tools/run_logged_gate.py \
-            --label linux-renode-picocalc-sd-system \
-            --log .build-logs/linux-renode-picocalc-sd-system.log \
-            --status .build-logs/linux-renode-picocalc-sd-system.status.json \
-            --idle-timeout-seconds 300 --timeout-seconds 1800 \
-            -- bmake MACHINE=rp2040 check-renode-picocalc-sd-system
-
-      # savecore ships in the picocalc profile, so the crash-dump tier boots
-      # the PICOCALC board's root image.
-      - name: Build the PicoCalc flash image
-        if: env.FULL_GATES == 'true'
-        timeout-minutes: 15
-        run: |
-          "$PYTHON" tools/run_logged_gate.py \
-            --label linux-flash-picocalc \
-            --log .build-logs/linux-flash-picocalc.log \
-            --status .build-logs/linux-flash-picocalc.status.json \
-            --idle-timeout-seconds 300 --timeout-seconds 600 \
-            -- bmake -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 \
-            BOARD=PICOCALC flash
-      - name: Run the Renode PicoCalc crash-dump tier
-        if: env.FULL_GATES == 'true'
-        timeout-minutes: 25
-        run: |
-          "$PYTHON" tools/run_logged_gate.py \
-            --label linux-renode-picocalc-dump \
-            --log .build-logs/linux-renode-picocalc-dump.log \
-            --status .build-logs/linux-renode-picocalc-dump.status.json \
-            --idle-timeout-seconds 300 --timeout-seconds 1440 \
-            -- bmake MACHINE=rp2040 check-renode-picocalc-dump
-      - name: Run the Renode union kernel tier
-        if: env.FULL_GATES == 'true'
-        timeout-minutes: 15
-        run: |
-          "$PYTHON" tools/run_logged_gate.py \
-            --label linux-renode-union \
-            --log .build-logs/linux-renode-union.log \
-            --status .build-logs/linux-renode-union.status.json \
-            --idle-timeout-seconds 300 --timeout-seconds 840 \
-            -- bmake MACHINE=rp2040 check-renode-union
-      # The full PicoCalc kernel serves kern.capacity; PICOCALC_LEAN omits
-      # CAPACITY_STATS, so its tier asserts the refusal.
-      - name: Run the Renode lean union kernel tier
-        if: env.FULL_GATES == 'true'
-        timeout-minutes: 15
-        run: |
-          "$PYTHON" tools/run_logged_gate.py \
-            --label linux-renode-union-lean \
-            --log .build-logs/linux-renode-union-lean.log \
-            --status .build-logs/linux-renode-union-lean.status.json \
-            --idle-timeout-seconds 300 --timeout-seconds 840 \
-            -- bmake MACHINE=rp2040 check-renode-union-lean
-      # PICOCALC_LEAN_DIAG adds SYSTRACE and CAPACITY_STATS to the lean
-      # kernel and serves the kern.capacity record again.
-      - name: Run the Renode diagnostic lean union kernel tier
-        if: env.FULL_GATES == 'true'
-        timeout-minutes: 15
-        run: |
-          "$PYTHON" tools/run_logged_gate.py \
-            --label linux-renode-union-diag \
-            --log .build-logs/linux-renode-union-diag.log \
-            --status .build-logs/linux-renode-union-diag.status.json \
-            --idle-timeout-seconds 300 --timeout-seconds 840 \
-            -- bmake MACHINE=rp2040 check-renode-union-diag
       - name: Retain the Renode logs and transcripts
         if: always() && github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
@@ -723,6 +607,311 @@ jobs:
   # (WARNERR in share/mk/warnings.mk) and the kernel Makefiles carry
   # -Wall -Werror. A kernel link that fails stops the build, and any
   # warning line in the log fails the job.
+  # The Renode tiers past the UART0 boot, which the rp2040 job keeps for a
+  # push. Each boots images this job builds itself, so it runs beside the
+  # rp2040 job rather than after its host, cross and qemu tiers.
+  renode:
+    name: Renode tiers past the UART0 boot
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The relocation verifier resolves every origin blob at the pinned
+          # pre-migration revision, so a one-commit checkout cannot run it.
+          fetch-depth: 0
+      # bmake drives the tree; share/mk/sys.mk picks byacc over bison on
+      # Linux, flex as LEX, mandoc for the manual pages and "vim -es -u
+      # NONE" where no ex is installed, and pulls the BSD string and
+      # arc4random functions from libbsd-overlay through pkg-config.
+      # sys/arch/renode/test/swapram's Makefile is written for GNU make,
+      # which check-swapram-evac invokes directly.
+      # tools/fsutil/mount.c includes fuse.h and its Makefile asks
+      # pkg-config for the fuse flags, so libfuse-dev is a build dependency
+      # of the host tools the kernel build runs first.
+      # The tiers add: shellcheck and ruff (check-lint), qemu-user for
+      # qemu-arm and libnewlib-arm-none-eabi for the C library the qemu-arm
+      # test programs link (check-qemu: libcalc, libbn, calc, dc), which
+      # gcc-arm-none-eabi does not depend on, and capstone and pyelftools
+      # for the divider verifier (check-cross). ruff comes through pipx: Ubuntu 24.04
+      # packages no ruff and pip refuses the system interpreter. gcc-multilib
+      # gives check-storage-correctness the -m32 build its wall clock cases
+      # need. The 32-bit shell conformance run is the posix-sh job below.
+      # cffi, hypothesis and pytest run check-swap-tier-model in the host
+      # tier, which prints a SKIP without them.
+      - name: Select the apt cache week
+        id: apt-week-renode
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - name: Cache the apt archives
+        uses: actions/cache@v4
+        with:
+          path: ~/apt-archives/*.deb
+          key: apt-renode-${{ steps.apt-week-renode.outputs.week }}-${{ hashFiles('.github/workflows/firmware.yml') }}
+          restore-keys: |
+            apt-renode-
+      - name: Install the host toolchain
+        timeout-minutes: 20
+        run: |
+          CI_APT_ARCHIVES="$HOME/apt-archives" sh tools/ci_apt_install.sh \
+            bmake make build-essential cmake git clang cflow cscope ripgrep jq \
+            gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi \
+            byacc bison flex libbsd-dev libfuse-dev pkg-config mandoc vim \
+            python3 python3-pil libusb-1.0-0-dev \
+            shellcheck pipx qemu-user python3-capstone python3-pyelftools \
+            python3-unicorn gcc-multilib strace \
+            python3-cffi python3-hypothesis python3-pytest
+          pipx install ruff
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "PYTHON=$(command -v python3)" >> "$GITHUB_ENV"
+      # Ubuntu 24.04 packages no picotool, and the kernel and flash image
+      # rules call "picotool uf2 convert", which arrived in picotool 2.
+      # The build is the upstream one: picotool links against the pico-sdk
+      # at the matching tag. A default install lands the binary in
+      # ${prefix}/bin; PICOTOOL_FLAT_INSTALL moves the whole set under
+      # ${prefix}/picotool instead and is left off.
+      - name: Cache picotool
+        if: github.event_name != 'pull_request'
+        id: picotool-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/picotool-install
+          key: picotool-${{ env.PICOTOOL_VERSION }}-ubuntu-24.04
+      - name: Build picotool
+        if: github.event_name != 'pull_request' && steps.picotool-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/picotool-src"
+          cd "$HOME/picotool-src"
+          git clone --depth 1 --branch "$PICOTOOL_VERSION" \
+            --recurse-submodules --shallow-submodules \
+            https://github.com/raspberrypi/pico-sdk.git pico-sdk
+          git clone --depth 1 --branch "$PICOTOOL_VERSION" \
+            https://github.com/raspberrypi/picotool.git picotool
+          cmake -S picotool -B picotool/build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DPICO_SDK_PATH="$HOME/picotool-src/pico-sdk" \
+            -DCMAKE_INSTALL_PREFIX="$HOME/picotool-install"
+          cmake --build picotool/build --parallel "$(nproc)"
+          cmake --install picotool/build
+      - name: Put picotool on PATH
+        if: github.event_name != 'pull_request'
+        run: |
+          echo "$HOME/picotool-install/bin" >> "$GITHUB_PATH"
+      - name: Report the toolchain
+        run: |
+          cc --version | head -1
+          arm-none-eabi-gcc --version | head -1
+          qemu-arm --version | head -1
+          shellcheck --version | sed -n 2p
+          ruff --version
+          bmake -V MACHINE 2>/dev/null || true
+          # A pull request installs no picotool: its steps need none.
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            picotool version
+          fi
+      # The logged-gate runner streams combined output, writes an atomic
+      # status receipt, emits heartbeats during quiet work, and terminates
+      # the complete process group at the idle or hard deadline. GitHub's
+      # step and job deadlines remain independent outer bounds.
+      # tools/online-cpus.sh resolves getconf, BSD sysctl and GNU nproc in
+      # that order, then returns one when a host exposes none of them; on
+      # Linux it bounds the count by affinity and the cgroup CPU quota.
+      # Measured on a 12-thread host: the kernel alone
+      # 8.07 s to 1.55 s, the whole world 136.94 s to 31.10 s. Two -j runs
+      # of the world differ from each other in 9 of 3736 artifacts, all of
+      # them timestamps -- seven .a archives, whose member mtimes the
+      # tree's ar records and cannot suppress, and pdc, which prints
+      # __DATE__ and __TIME__; the 1286 library objects those archives
+      # wrap are identical, as is every kernel object.
+      - name: Build the kernel and the userland
+        if: github.event_name != 'pull_request'
+        timeout-minutes: 25
+        run: |
+          "$PYTHON" tools/run_logged_gate.py \
+            --label linux-renode-build \
+            --log .build-logs/linux-renode-build.log \
+            --status .build-logs/linux-renode-build.status.json \
+            --idle-timeout-seconds 600 --timeout-seconds 1200 \
+            -- bmake -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 build
+      - name: Build the flash image
+        if: github.event_name != 'pull_request'
+        timeout-minutes: 15
+        run: |
+          "$PYTHON" tools/run_logged_gate.py \
+            --label linux-renode-flash \
+            --log .build-logs/linux-renode-flash.log \
+            --status .build-logs/linux-renode-flash.status.json \
+            --idle-timeout-seconds 300 --timeout-seconds 600 \
+            -- bmake -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 flash
+      # The Renode tiers reuse the PICO_UART and PICOCALC kernels and the
+      # flash image built above. Renode needs a dotnet runtime and the
+      # fetched peripheral models are a dotnet build, so setup-dotnet
+      # provides the 8.0 SDK for the net8.0 target the fetch script retargets
+      # the models to, the framework Renode.runtimeconfig.json names; models
+      # built for a newer framework fail to load when Renode runs on 8.0. The
+      # Renode archive is unpacked under /opt/renode
+      # because Peripherals.csproj references /opt/renode/bin; the launcher
+      # resolves bin/ beside itself, so the directory goes on PATH rather
+      # than a symlink to the launcher.
+      - uses: actions/setup-dotnet@v4
+        if: github.event_name != 'pull_request'
+        with:
+          dotnet-version: '8.0.x'
+      - name: Install the pinned Renode release
+        if: github.event_name != 'pull_request'
+        run: |
+          archive="$RUNNER_TEMP/renode-$RENODE_VERSION.linux.tar.gz"
+          curl --fail --location --retry 3 --output "$archive" \
+            "https://github.com/renode/renode/releases/download/v$RENODE_VERSION/renode-$RENODE_VERSION.linux.tar.gz"
+          printf '%s  %s\n' "$RENODE_SHA256" "$archive" | sha256sum --check
+          sudo mkdir -p /opt/renode
+          sudo tar -xzf "$archive" --strip-components=1 -C /opt/renode
+          echo /opt/renode >> "$GITHUB_PATH"
+      # VERIFIED_RENODE in the two gate scripts names the build the gates
+      # were last checked against and only notes a mismatch; here a
+      # different build fails the job, so the pinned release and the
+      # recorded build cannot drift apart.
+      - name: Confirm the Renode build the gates were verified against
+        if: github.event_name != 'pull_request'
+        run: sh tools/renode/check-renode-pin.sh
+      # The fetch script requires the register description archive's
+      # SHA-256 whether it comes from this cache or from the vendor's
+      # server, and the script's own text is the key, so a moved pin misses
+      # the cache and downloads the new file.
+      - name: Cache the RP2040 register description archive
+        if: github.event_name != 'pull_request'
+        uses: actions/cache@v4
+        with:
+          path: tools/renode/vendor/RP2040.svd.gz
+          key: renode-rp2040-svd-${{ hashFiles('tools/renode/fetch-renode-rp2040.sh') }}
+      - name: Fetch and build the Renode RP2040 models
+        if: github.event_name != 'pull_request'
+        timeout-minutes: 10
+        run: sh tools/renode/fetch-renode-rp2040.sh
+      - name: Run the Renode table exhaustion tier
+        if: env.FULL_GATES == 'true'
+        timeout-minutes: 15
+        run: |
+          "$PYTHON" tools/run_logged_gate.py \
+            --label linux-renode-capacity \
+            --log .build-logs/linux-renode-capacity.log \
+            --status .build-logs/linux-renode-capacity.status.json \
+            --idle-timeout-seconds 300 --timeout-seconds 840 \
+            -- bmake MACHINE=rp2040 check-renode-capacity
+      - name: Run the Renode asynchronous system trap tier
+        if: env.FULL_GATES == 'true'
+        timeout-minutes: 22
+        run: |
+          "$PYTHON" tools/run_logged_gate.py \
+            --label linux-renode-preempt \
+            --log .build-logs/linux-renode-preempt.log \
+            --status .build-logs/linux-renode-preempt.status.json \
+            --idle-timeout-seconds 300 --timeout-seconds 1200 \
+            -- bmake MACHINE=rp2040 check-renode-preempt
+      - name: Run the Renode image identity tier
+        if: env.FULL_GATES == 'true'
+        timeout-minutes: 15
+        run: |
+          "$PYTHON" tools/run_logged_gate.py \
+            --label linux-renode-identity \
+            --log .build-logs/linux-renode-identity.log \
+            --status .build-logs/linux-renode-identity.status.json \
+            --idle-timeout-seconds 300 --timeout-seconds 840 \
+            -- bmake MACHINE=rp2040 check-renode-identity
+      - name: Run the Renode PicoCalc tier
+        if: env.FULL_GATES == 'true'
+        timeout-minutes: 15
+        run: |
+          "$PYTHON" tools/run_logged_gate.py \
+            --label linux-renode-picocalc \
+            --log .build-logs/linux-renode-picocalc.log \
+            --status .build-logs/linux-renode-picocalc.status.json \
+            --idle-timeout-seconds 300 --timeout-seconds 840 \
+            -- bmake MACHINE=rp2040 check-renode-picocalc
+      - name: Boot the expanded PicoCalc SD system
+        if: env.FULL_GATES == 'true'
+        timeout-minutes: 32
+        run: |
+          "$PYTHON" tools/run_logged_gate.py \
+            --label linux-renode-picocalc-sd-system \
+            --log .build-logs/linux-renode-picocalc-sd-system.log \
+            --status .build-logs/linux-renode-picocalc-sd-system.status.json \
+            --idle-timeout-seconds 300 --timeout-seconds 1800 \
+            -- bmake MACHINE=rp2040 check-renode-picocalc-sd-system
+      # savecore ships in the picocalc profile, so the crash-dump tier boots
+      # the PICOCALC board's root image.
+      - name: Build the PicoCalc flash image
+        if: env.FULL_GATES == 'true'
+        timeout-minutes: 15
+        run: |
+          "$PYTHON" tools/run_logged_gate.py \
+            --label linux-flash-picocalc \
+            --log .build-logs/linux-flash-picocalc.log \
+            --status .build-logs/linux-flash-picocalc.status.json \
+            --idle-timeout-seconds 300 --timeout-seconds 600 \
+            -- bmake -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 \
+            BOARD=PICOCALC flash
+      - name: Run the Renode PicoCalc crash-dump tier
+        if: env.FULL_GATES == 'true'
+        timeout-minutes: 25
+        run: |
+          "$PYTHON" tools/run_logged_gate.py \
+            --label linux-renode-picocalc-dump \
+            --log .build-logs/linux-renode-picocalc-dump.log \
+            --status .build-logs/linux-renode-picocalc-dump.status.json \
+            --idle-timeout-seconds 300 --timeout-seconds 1440 \
+            -- bmake MACHINE=rp2040 check-renode-picocalc-dump
+      - name: Run the Renode union kernel tier
+        if: env.FULL_GATES == 'true'
+        timeout-minutes: 15
+        run: |
+          "$PYTHON" tools/run_logged_gate.py \
+            --label linux-renode-union \
+            --log .build-logs/linux-renode-union.log \
+            --status .build-logs/linux-renode-union.status.json \
+            --idle-timeout-seconds 300 --timeout-seconds 840 \
+            -- bmake MACHINE=rp2040 check-renode-union
+      # The full PicoCalc kernel serves kern.capacity; PICOCALC_LEAN omits
+      # CAPACITY_STATS, so its tier asserts the refusal.
+      - name: Run the Renode lean union kernel tier
+        if: env.FULL_GATES == 'true'
+        timeout-minutes: 15
+        run: |
+          "$PYTHON" tools/run_logged_gate.py \
+            --label linux-renode-union-lean \
+            --log .build-logs/linux-renode-union-lean.log \
+            --status .build-logs/linux-renode-union-lean.status.json \
+            --idle-timeout-seconds 300 --timeout-seconds 840 \
+            -- bmake MACHINE=rp2040 check-renode-union-lean
+      # PICOCALC_LEAN_DIAG adds SYSTRACE and CAPACITY_STATS to the lean
+      # kernel and serves the kern.capacity record again.
+      - name: Run the Renode diagnostic lean union kernel tier
+        if: env.FULL_GATES == 'true'
+        timeout-minutes: 15
+        run: |
+          "$PYTHON" tools/run_logged_gate.py \
+            --label linux-renode-union-diag \
+            --log .build-logs/linux-renode-union-diag.log \
+            --status .build-logs/linux-renode-union-diag.status.json \
+            --idle-timeout-seconds 300 --timeout-seconds 840 \
+            -- bmake MACHINE=rp2040 check-renode-union-diag
+      - name: Retain the Renode logs and transcripts
+        if: always() && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: renode-full-results
+          path: tools/renode/vendor/results/
+          include-hidden-files: true
+          if-no-files-found: warn
+      - name: Retain build and gate logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: renode-full-build-logs
+          path: .build-logs/
+          include-hidden-files: true
+          if-no-files-found: warn
+
   # check-i86-host is the part of check-host the rp2040 job leaves out: one
   # process per mutant, as many at a time as the runner has processors, so it
   # takes a runner of its own and runs beside the other tiers.
@@ -1106,7 +1295,7 @@ jobs:
   nightly-report:
     name: Report the nightly result
     if: always() && github.event_name == 'schedule'
-    needs: [rp2040, i86-host, stm32, posix-sh, flash-id, graph-layout-model, graph-layout-arm, pq-release-proofs, pq-release-hybrid]
+    needs: [rp2040, renode, i86-host, stm32, posix-sh, flash-id, graph-layout-model, graph-layout-arm, pq-release-proofs, pq-release-hybrid]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

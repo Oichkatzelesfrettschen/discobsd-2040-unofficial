@@ -273,6 +273,7 @@ MUTANTS = [
     ("pc.c", "} else\n\t\t\t\tknown = 0;", "}"),
     ("pc.c", "oputc(*s >= 0x20 && *s < 0x7f ? *s : '?');", "oputc(*s);"),
     ("pc.c", "pic_aeoi = v >> 1 & 1;", "pic_aeoi = 0;"),
+    # Fails test_pic, at ISR.
     ("pc.c", "pic_irr = pic_isr = imask = pic_aeoi = 0;", "pic_irr = pic_isr = imask = 0;"),
     ("pc.c", "(c->irq && (c->fl & F_IF)))\n\t\t\tbreak;", "c->irq)\n\t\t\tbreak;"),
     (
@@ -289,6 +290,7 @@ MUTANTS = [
     ("pc.c", "c->r[R_BX] = d->spt == 36 ? 6 : d->spt == 18 ?", "c->r[R_BX] = d->spt == 18 ?"),
     ("pc.c", "kb_put(scan | 0x80, 0);", ";"),
     ("pc.c", "pic_isr &= (uint8_t)(pic_isr - 1);", "pic_isr &= 0xFF;"),
+    # Fails test_pic, at SPUR.
     (
         "pc.c",
         "c->irq = (pic_irr & ~(unsigned)imask & above) != 0;",
@@ -297,6 +299,7 @@ MUTANTS = [
     ("pc.c", "flags &= ~(unsigned)mod[i + 1];", "flags &= ~0u;"),
     ("pc.c", "if (key & K_SHIFT)\n\t\tkb_put(0x2a, 0);", ";"),
     ("pc.c", "mem_ww(4 * 9, ROM_OFF + ROM_KEY);", ";"),
+    # Fails test_pic, at KEY.
     ("pc.c", "if (kb_n == 0 || kb_full || ((pic_irr | pic_isr) & 2))", "if (kb_n == 0)"),
     ("main.c", "signal(SIGPIPE, on_signal);", ";"),
     (
@@ -309,6 +312,7 @@ MUTANTS = [
     ("pc.c", "if (cf.quiet)\n\t\t\t\thost_exit(0);\n\t\t\tmenu();", "menu();"),
     ("pc.c", "disks[i] = old;\n\t\t\t\tdisk_path[i] = slash;", "disk_path[i] = slash;"),
     ("pc.c", "if (ch == 'q' || ch < 0)\n\t\thost_exit(0);\n}", "}"),
+    # Fails test_menu_edges, at the screen drawn after the menu.
     ("pc.c", "\t\ttx = ty = tattr = -1;\n\t}\n\tif (ch == 'q'", "\t}\n\tif (ch == 'q'"),
     ("pc.c", 'if (n) {\n\t\t\t\tn--;\n\t\t\t\toputs("\\b \\b");\n\t\t\t}', ";"),
     ("pc.c", "(name[n - 3] | 0x20) == 'i'", "(name[n - 3] | 0x20) == 'j'"),
@@ -1433,6 +1437,20 @@ def pit_run(binary, work, args):
     return done.stdout.decode("latin-1").split()
 
 
+def test_pic(binary, work):
+    """The interrupt controller and the keyboard latch, through the guest of
+    tests/pic.asm: a masked request raises no interrupt, an initialization
+    without a fourth word ends automatic end of interrupt, and port 60h
+    holds a byte until the guest takes it."""
+    cmd = [binary, "-d", "-T", "-s", os.path.join(work, "page")]
+    cmd += ["-a", os.path.join(work, "pic.img"), "-k", "a"]
+    done = subprocess.run(cmd, capture_output=True, timeout=10, check=False)
+    got = [line.rstrip() for line in done.stdout.decode("latin-1").split("\n")]
+    got = [line for line in got if line]
+    if done.returncode != 0 or got != ["SPUR 00", "ISR 10", "KEY 1E"]:
+        raise Failure("interrupt controller: exit %d, screen %r" % (done.returncode, got))
+
+
 def test_clock(clocktest):
     """clock.c's steps from one host clock reading to the next, through
     tests/clocktest.c: a clock set back, set forward and wrapping."""
@@ -2057,6 +2075,20 @@ def test_menu_edges(binary, work):
     if status != 0 or b"bad?[7mz.img" not in seen or b"bad\x1b" in seen:
         raise Failure("file name with an escape sequence: exit %r, listed raw" % status)
     shutil.rmtree(odd)
+    # Leaving the menu draws the screen with its own cursor address and
+    # color, not those the terminal had before the menu. The guest prints Z
+    # and waits, so every cell has the one attribute.
+    plain = os.path.join(work, "plain.img")
+    code = bytes.fromhex("b85a0e bb0700 cd10 31c0 cd16 ebfa")
+    with open(plain, "wb") as handle:
+        handle.write(code + bytes(510 - len(code)) + b"\x55\xaa")
+        handle.truncate(360 * 1024)
+    steps = [(b"Z", b"\x1d"), (b"quit", b"x"), (b"Z", b"\x1d"), (b"quit", b"q")]
+    seen, status, restored = menu_session(binary, work, plain, steps)
+    redrawn = seen[seen.find(b"back") :]
+    if status != 0 or b"\x1b[2J\x1b[1;1H\x1b[0;37;40mZ" not in redrawn:
+        raise Failure("after the menu: exit %r, redrawn as %r" % (status, redrawn[:48]))
+    os.remove(plain)
 
 
 def check_screen(lines, cpu, kbytes, what):
@@ -2377,6 +2409,7 @@ def make_images(src, work):
         ("mouse", mouse_image(src, os.path.join(work, "mouse.img"))),
         ("ems", boot_image(src, "ems", os.path.join(work, "ems.img"))),
         ("pit", boot_image(src, "pit", os.path.join(work, "pit.img"))),
+        ("pic", boot_image(src, "pic", os.path.join(work, "pic.img"))),
     )
 
 
@@ -2418,6 +2451,7 @@ def test(binary, work):
     test_mouse(binary, work)
     test_ems(binary, work)
     test_pit(binary, work)
+    test_pic(binary, work)
     test_speed(binary, work)
     # A write-protected image refuses the guest's sector write.
     out, _ = run(binary, work, ["-d", "-r", "-f", "64"])

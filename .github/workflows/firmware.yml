@@ -5,8 +5,9 @@
 #
 # A push to main runs the rp2040 job's fixed short set: the warning-free
 # build, the kernel headroom, the flash image, the UF2 validation, the lint
-# tier, the changed-comment and changed-text checks and the Renode UART0
-# boot. A pull request runs the part of that set that takes seconds: the
+# tier and the changed-comment and changed-text checks; the renode job adds
+# the SD protocol check and the Renode UART0 boot on its own runner. A pull
+# request runs the part of the rp2040 set that takes seconds: the
 # toolchain install, the lint tier and the changed-comment and changed-text
 # checks; the build, the headroom, the flash image, the UF2 validation, the
 # panel program replay and the Renode boot wait for the merge to main, and
@@ -17,10 +18,11 @@
 # (FULL_GATES); a scheduled run that fails opens or updates one issue (the
 # nightly-report job).
 #
-# Every job runs on a self-hosted runner that carries the label
-# gizmo-ubuntu-24.04: an Ubuntu 24.04 container, so the apt steps install the
-# same arm-none-eabi-gcc 13.2.1 a hosted ubuntu-24.04 runner did. One runner
-# takes one job at a time. Artifact uploads are continue-on-error: the
+# Every job runs on a self-hosted runner in an Ubuntu 24.04 container, so
+# the apt steps install the same arm-none-eabi-gcc 13.2.1 a hosted
+# ubuntu-24.04 runner did. The renode job takes the runner labeled
+# gizmo-renode and every other job the one labeled gizmo-ubuntu-24.04; each
+# runner takes one job at a time. Artifact uploads are continue-on-error: the
 # account's artifact storage quota can be full, and the logs of a failed
 # gate are also in the job log. The repository is public, so the repository
 # setting that holds workflows from every outside contributor for approval
@@ -75,7 +77,7 @@ jobs:
     runs-on: [self-hosted, gizmo-ubuntu-24.04]
     # The last fully passing run with one job (dispatch 52988904303) took 156
     # minutes: host tier 4,303 s, qemu 792 s, cross 446 s. Without the i86
-    # host tests and the Renode tiers past the UART0 boot this job is about 72
+    # host tests and the Renode tiers this job is about 72
     # minutes by the same figures. Hosted runners vary by about 25 percent, and
     # the bound keeps the earlier margin until a run measures the split.
     timeout-minutes: 210
@@ -493,80 +495,6 @@ jobs:
             --idle-timeout-seconds 120 --timeout-seconds 240 \
             -- bmake -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 check-panel-gfx-ext
 
-      # The Renode tiers reuse the PICO_UART and PICOCALC kernels and the
-      # flash image built above. Renode needs a dotnet runtime and the
-      # fetched peripheral models are a dotnet build, so setup-dotnet
-      # provides the 8.0 SDK for the net8.0 target the fetch script retargets
-      # the models to, the framework Renode.runtimeconfig.json names; models
-      # built for a newer framework fail to load when Renode runs on 8.0. The
-      # Renode archive is unpacked under /opt/renode
-      # because Peripherals.csproj references /opt/renode/bin; the launcher
-      # resolves bin/ beside itself, so the directory goes on PATH rather
-      # than a symlink to the launcher.
-      - uses: actions/setup-dotnet@v4
-        if: github.event_name != 'pull_request'
-        with:
-          dotnet-version: '8.0.x'
-      - name: Install the pinned Renode release
-        if: github.event_name != 'pull_request'
-        run: |
-          archive="$RUNNER_TEMP/renode-$RENODE_VERSION.linux.tar.gz"
-          curl --fail --location --retry 3 --output "$archive" \
-            "https://github.com/renode/renode/releases/download/v$RENODE_VERSION/renode-$RENODE_VERSION.linux.tar.gz"
-          printf '%s  %s\n' "$RENODE_SHA256" "$archive" | sha256sum --check
-          sudo mkdir -p /opt/renode
-          sudo tar -xzf "$archive" --strip-components=1 -C /opt/renode
-          echo /opt/renode >> "$GITHUB_PATH"
-      # VERIFIED_RENODE in the two gate scripts names the build the gates
-      # were last checked against and only notes a mismatch; here a
-      # different build fails the job, so the pinned release and the
-      # recorded build cannot drift apart.
-      - name: Confirm the Renode build the gates were verified against
-        if: github.event_name != 'pull_request'
-        run: sh tools/renode/check-renode-pin.sh
-      - name: Check file-backed SD against production SPI protocol
-        if: github.event_name != 'pull_request'
-        timeout-minutes: 10
-        run: |
-          "$PYTHON" tools/run_logged_gate.py \
-            --label linux-matezinho-sd \
-            --log .build-logs/linux-matezinho-sd.log \
-            --status .build-logs/linux-matezinho-sd.status.json \
-            --idle-timeout-seconds 300 --timeout-seconds 540 \
-            -- bmake MACHINE=rp2040 check-matezinho-sd
-      # The fetch script requires the register description archive's
-      # SHA-256 whether it comes from this cache or from the vendor's
-      # server, and the script's own text is the key, so a moved pin misses
-      # the cache and downloads the new file.
-      - name: Cache the RP2040 register description archive
-        if: github.event_name != 'pull_request'
-        uses: actions/cache@v4
-        with:
-          path: tools/renode/vendor/RP2040.svd.gz
-          key: renode-rp2040-svd-${{ hashFiles('tools/renode/fetch-renode-rp2040.sh') }}
-      - name: Fetch and build the Renode RP2040 models
-        if: github.event_name != 'pull_request'
-        timeout-minutes: 10
-        run: sh tools/renode/fetch-renode-rp2040.sh
-      - name: Run the Renode UART0 boot tier
-        if: github.event_name != 'pull_request'
-        timeout-minutes: 15
-        run: |
-          "$PYTHON" tools/run_logged_gate.py \
-            --label linux-renode \
-            --log .build-logs/linux-renode.log \
-            --status .build-logs/linux-renode.status.json \
-            --idle-timeout-seconds 300 --timeout-seconds 840 \
-            -- bmake MACHINE=rp2040 check-renode
-      - name: Retain the Renode logs and transcripts
-        if: always() && github.event_name != 'pull_request'
-        uses: actions/upload-artifact@v4
-        continue-on-error: true
-        with:
-          name: renode-results
-          path: tools/renode/vendor/results/
-          include-hidden-files: true
-          if-no-files-found: warn
 
       - name: Confirm the images exist
         if: github.event_name != 'pull_request'
@@ -627,13 +555,16 @@ jobs:
   # (WARNERR in share/mk/warnings.mk) and the kernel Makefiles carry
   # -Wall -Werror. A kernel link that fails stops the build, and any
   # warning line in the log fails the job.
-  # The Renode tiers past the UART0 boot, which the rp2040 job keeps for a
-  # push. Each boots images this job builds itself, so it runs beside the
-  # rp2040 job rather than after its host, cross and qemu tiers.
+  # The Renode tiers. A push to main runs the UART0 boot; the schedule and a
+  # manual dispatch run every tier. Each boots images this job builds
+  # itself, so it runs beside the rp2040 job. The job has its own runner,
+  # labeled gizmo-renode, on a host where Renode keeps the pace the step
+  # limits were sized for: on the gizmo-ubuntu-24.04 runner's host the UART0
+  # boot needed more than 1,260 s against its 840 s limit.
   renode:
-    name: Renode tiers past the UART0 boot
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: [self-hosted, gizmo-ubuntu-24.04]
+    name: Renode tiers
+    if: github.event_name != 'pull_request'
+    runs-on: [self-hosted, gizmo-renode]
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
@@ -811,6 +742,28 @@ jobs:
         if: github.event_name != 'pull_request'
         timeout-minutes: 10
         run: sh tools/renode/fetch-renode-rp2040.sh
+      # The SD protocol check is a dotnet program, so it runs where the
+      # Renode steps have installed the SDK.
+      - name: Check file-backed SD against production SPI protocol
+        if: github.event_name != 'pull_request'
+        timeout-minutes: 10
+        run: |
+          "$PYTHON" tools/run_logged_gate.py \
+            --label linux-matezinho-sd \
+            --log .build-logs/linux-matezinho-sd.log \
+            --status .build-logs/linux-matezinho-sd.status.json \
+            --idle-timeout-seconds 300 --timeout-seconds 540 \
+            -- bmake MACHINE=rp2040 check-matezinho-sd
+      - name: Run the Renode UART0 boot tier
+        if: github.event_name != 'pull_request'
+        timeout-minutes: 15
+        run: |
+          "$PYTHON" tools/run_logged_gate.py \
+            --label linux-renode \
+            --log .build-logs/linux-renode.log \
+            --status .build-logs/linux-renode.status.json \
+            --idle-timeout-seconds 300 --timeout-seconds 840 \
+            -- bmake MACHINE=rp2040 check-renode
       - name: Run the Renode table exhaustion tier
         if: env.FULL_GATES == 'true'
         timeout-minutes: 15

@@ -2536,11 +2536,22 @@ def main(argv):
             print("i86 panel display test passed")
             if "--no-mutants" in argv:
                 return 0
-            run_mutants(src, work, "pit", len(PIT_MUTANTS))
-            run_mutants(src, work, "i86", len(MUTANTS))
-            print("%d mutants rejected" % len(MUTANTS))
-            run_mutants(src, work, "panel", len(panel.MUTANTS))
-            print("%d mutants fail the panel display test" % len(panel.MUTANTS))
+            # Every list runs, so one run names every mutant not rejected.
+            failed = []
+            for kind, count, passed in (
+                ("pit", len(PIT_MUTANTS), None),
+                ("i86", len(MUTANTS), "%d mutants rejected"),
+                ("panel", len(panel.MUTANTS), "%d mutants fail the panel display test"),
+            ):
+                try:
+                    run_mutants(src, work, kind, count)
+                except Failure as failure:
+                    failed.append(str(failure))
+                    continue
+                if passed:
+                    print(passed % count)
+            if failed:
+                raise Failure("; ".join(failed))
         except (Failure, subprocess.TimeoutExpired, subprocess.CalledProcessError) as failure:
             sys.stderr.write("i86 check: %s\n" % failure)
             return 1

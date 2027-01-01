@@ -706,6 +706,32 @@ chain_reads(void)
 	return 0;
 }
 
+/* After a reset at every cut the free list on the device walks to its end. */
+static void
+check_chain_cuts(void)
+{
+	int cut, i, bad = 0;
+
+	for (cut = 0; cut <= nlog; cut++) {
+		tf_restore();
+		for (i = 0; i < cut; i++) {
+			if (reqlog[i].kind == REQ_WRITE)
+				HK_CHECK(tf_write((unsigned)reqlog[i].blkno,
+				    reqlog[i].data) == 0);
+			else
+				HK_CHECK(tf_ioctl(DIOCTRIM, &reqlog[i].blkno, 0) == 0);
+		}
+		HK_CHECK(checkpoint() == 0);
+		tf_reset();
+		if (!chain_reads()) {
+			if (bad++ == 0)
+				hk_note("cut %d of %d: the free list does not walk",
+				    cut, nlog);
+		}
+	}
+	HK_CHECK(bad == 0);
+}
+
 /*
  * j. On an MNT_ASYNC mount one file takes the chain block that empties the
  * in-core list, and two large truncates free that block and enough others to
@@ -719,7 +745,6 @@ test_async_chain(void)
 {
 	struct inode *ip, *filler;
 	daddr_t lbn, chain;
-	int cut, i, bad = 0;
 
 	fresh(1);
 	ip = make_file(1);
@@ -746,24 +771,64 @@ test_async_chain(void)
 	log_on = 0;
 	HK_CHECK(u.u_error == 0);
 	HK_CHECK(first_index(REQ_TRIM, chain) >= 0);
-	for (cut = 0; cut <= nlog; cut++) {
-		tf_restore();
-		for (i = 0; i < cut; i++) {
-			if (reqlog[i].kind == REQ_WRITE)
-				HK_CHECK(tf_write((unsigned)reqlog[i].blkno,
-				    reqlog[i].data) == 0);
-			else
-				HK_CHECK(tf_ioctl(DIOCTRIM, &reqlog[i].blkno, 0) == 0);
-		}
-		HK_CHECK(checkpoint() == 0);
-		tf_reset();
-		if (!chain_reads()) {
-			if (bad++ == 0)
-				hk_note("cut %d of %d: the free list does not walk",
-				    cut, nlog);
-		}
+	check_chain_cuts();
+}
+
+/* Whether the buffer cache holds a delayed write of blkno. */
+static int
+write_delayed(daddr_t blkno)
+{
+	struct buf *bp;
+
+	for (bp = buf; bp < &buf[NBUF]; bp++)
+		if (bp->b_dev == DEV && bp->b_blkno == fsbtodb(blkno) &&
+		    (bp->b_flags & (B_DELWRI | B_INVAL)) == B_DELWRI)
+			return 1;
+	return 0;
+}
+
+/*
+ * k. On an MNT_ASYNC mount one truncate writes two chain nodes, the younger
+ * with its last free, so the next allocation takes that node and writes a
+ * superblock that names the older one. The frees between the two nodes use
+ * no buffer, so nothing pushes the older one out of the cache.
+ */
+static void
+test_async_nodes(void)
+{
+	struct inode *ip, *big;
+	struct buf *bp;
+	daddr_t older, younger;
+	int frees = NDADDR + NINDIR + 1;	/* the indirect block too */
+
+	fresh(1);
+	ip = make_file(1);
+	big = make_file(NDADDR + NINDIR);
+	if (ip == NULL || big == NULL)
+		return;
+	/* The last of the frees is the one that writes the second node. */
+	while ((int)fs->fs_nfree != 2 * NICFREE + 1 - frees && u.u_error == 0) {
+		bp = balloc(ip, 0);
+		if (bp == NULL)
+			break;
+		brelse(bp);
 	}
-	HK_CHECK(bad == 0);
+	sync_root();
+	HK_CHECK(checkpoint() == 0);
+	tf_save();
+	nlog = 0;
+	log_on = 1;
+	itrunc(big, 0, 0);
+	HK_CHECK(u.u_error == 0 && fs->fs_nfree == 1);
+	younger = fs->fs_free[0];
+	bp = bread(DEV, younger);
+	older = ((daddr_t *)bp->b_addr)[1];
+	brelse(bp);
+	HK_CHECK(first_index(REQ_TRIM, older) >= 0);
+	HK_CHECK(!write_delayed(older));
+	HK_CHECK(bmap(ip, 1, B_WRITE, 0) == younger);
+	log_on = 0;
+	check_chain_cuts();
 }
 
 /* d. A trimmed block allocated again and written survives a reset. */
@@ -969,6 +1034,7 @@ main(int argc, char **argv)
 	test_chain(1);
 	test_release_size();
 	test_async_chain();
+	test_async_nodes();
 	test_reuse();
 	test_live_share();
 	test_unlink_open();

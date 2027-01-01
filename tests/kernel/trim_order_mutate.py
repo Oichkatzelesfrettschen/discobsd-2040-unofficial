@@ -55,6 +55,9 @@ REFILL = (
     "#ifndef TRIM_ON_FREE\n        if (fs->fs_flags & MNT_ASYNC)\n            bdwrite(bp);\n"
     "        else\n#endif\n            bwrite(bp);\n        }\n        fs->fs_flock = 0;"
 )
+NODE = (
+    "         * flushing the cache first.\n         */\n#ifndef TRIM_ON_FREE\n"
+)
 MAP_TRIM = "dhara_map_trim(&flmap, sector + i, &err) < 0"
 
 
@@ -94,6 +97,14 @@ MUTATIONS = {
         "sys/kern/ufs_alloc.c",
         [(REFILL, REFILL.replace("#ifndef TRIM_ON_FREE", "#if 1"))],
         "bad == 0",
+        "bad == 0",
+    ),
+    # free() delays the chain node on an MNT_ASYNC mount, so a refill writes a
+    # superblock that names a trimmed block.
+    "node-delayed": (
+        "sys/kern/ufs_alloc.c",
+        [(NODE, NODE.replace("#ifndef TRIM_ON_FREE", "#if 1"))],
+        "!write_delayed(older)",
         "bad == 0",
     ),
     # free() trims for every truncate, whatever it releases.

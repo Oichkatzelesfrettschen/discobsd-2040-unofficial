@@ -138,7 +138,8 @@ temporary files erase 4,968 and 2,784.
 
 In the same model, trimming only when one truncate releases 64 KB or more costs
 the temporaries nothing and keeps the whole gain after large deletes. `main`
-carries that policy, by the owner's ruling of 2027-01-01, with the refill
-written through (`STORAGE.md`, "Trim at free"). The chain node of `free()` stays
-delayed on an async mount: `ufs_sync()` flushes it before the superblock that
-names it. The policy has not run on a board.
+carries that policy, by the owner's ruling of 2027-01-01, with both
+write-throughs (`STORAGE.md`, "Trim at free"). The chain node needs its own: one
+truncate can write two nodes, and the next allocation then takes the younger
+and writes a superblock that names the older, which a delayed write would leave
+unmapped on the device. The policy has not run on a board.

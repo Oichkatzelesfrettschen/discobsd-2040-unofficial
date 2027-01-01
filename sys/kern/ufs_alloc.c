@@ -399,9 +399,16 @@ free(struct inode *ip, daddr_t bno)
         *fbp = *((FBLKP)&fs->fs_nfree);
         }
         fs->fs_nfree = 0;
+        /*
+         * Written through where free() trims: bno is unmapped until this
+         * write, and balloc() can write a superblock that names it without
+         * flushing the cache first.
+         */
+#ifndef TRIM_ON_FREE
         if (fs->fs_flags & MNT_ASYNC)
             bdwrite(bp);
         else
+#endif
             bwrite(bp);
         fs->fs_flock = 0;
         wakeup((caddr_t)&fs->fs_flock);

@@ -2358,11 +2358,11 @@ TRIM_ORDER_KERNEL_MUTANTS=	inode-after-frees ufs_inode \
 				inode-write-delayed ufs_inode \
 				trim-after-chain ufs_alloc trim-skipped ufs_alloc \
 				trim-error-dropped ufs_alloc refill-delayed ufs_alloc \
-				small-trimmed ufs_inode \
+				node-delayed ufs_alloc small-trimmed ufs_inode \
 				trim-refusal-latched ufs_alloc
 TRIM_ORDER_MUTANTS=	inode-after-frees inode-write-delayed \
 			trim-after-chain trim-skipped trim-error-dropped \
-			refill-delayed small-trimmed \
+			refill-delayed node-delayed small-trimmed \
 			trim-refusal-latched map-trim-skipped
 
 .for source in ${TRIM_ORDER_SOURCES}

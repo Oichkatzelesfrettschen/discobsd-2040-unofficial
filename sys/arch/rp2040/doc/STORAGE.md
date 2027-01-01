@@ -568,9 +568,10 @@ not latch: the driver answers it for a block or unit outside its map, before
 it writes to the flash.
 The shipped root is mounted `async` (`etc/fstab.rp2040`), and it trims too.
 `balloc()` takes a block off the free-list chain when the in-core list runs
-out, once per 200 blocks, and a kernel with the option writes the superblock
-through there on every mount. The superblock on the device then does not name
-a block that `free()` can trim. `check-trim-order` rebuilds every reset cut of a
+out, once per 200 blocks, and `free()` writes a block into the chain as often.
+A kernel with the option writes the superblock and the chain block through
+there on every mount. The superblock on the device then does not name a
+trimmed block. `check-trim-order` rebuilds every reset cut of a
 truncate, and `check-flash-checkpoint` covers the driver half.
 
 The size limit is a wear rule. A trim programs the flash as a write does, and

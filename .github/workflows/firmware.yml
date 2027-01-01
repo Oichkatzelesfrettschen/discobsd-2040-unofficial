@@ -163,11 +163,14 @@ jobs:
         with:
           path: ~/picotool-install
           key: picotool-${{ env.PICOTOOL_VERSION }}-ubuntu-24.04
+      # The sources go under RUNNER_TEMP, which the runner empties for each
+      # job: a runner that keeps its home directory between jobs would
+      # otherwise find the clones of the job before.
       - name: Build picotool
         if: github.event_name != 'pull_request' && steps.picotool-cache.outputs.cache-hit != 'true'
         run: |
-          mkdir -p "$HOME/picotool-src"
-          cd "$HOME/picotool-src"
+          mkdir "$RUNNER_TEMP/picotool-src"
+          cd "$RUNNER_TEMP/picotool-src"
           git clone --depth 1 --branch "$PICOTOOL_VERSION" \
             --recurse-submodules --shallow-submodules \
             https://github.com/raspberrypi/pico-sdk.git pico-sdk
@@ -175,7 +178,7 @@ jobs:
             https://github.com/raspberrypi/picotool.git picotool
           cmake -S picotool -B picotool/build \
             -DCMAKE_BUILD_TYPE=Release \
-            -DPICO_SDK_PATH="$HOME/picotool-src/pico-sdk" \
+            -DPICO_SDK_PATH="$RUNNER_TEMP/picotool-src/pico-sdk" \
             -DCMAKE_INSTALL_PREFIX="$HOME/picotool-install"
           cmake --build picotool/build --parallel "$(nproc)"
           cmake --install picotool/build
@@ -694,11 +697,14 @@ jobs:
         with:
           path: ~/picotool-install
           key: picotool-${{ env.PICOTOOL_VERSION }}-ubuntu-24.04
+      # The sources go under RUNNER_TEMP, which the runner empties for each
+      # job: a runner that keeps its home directory between jobs would
+      # otherwise find the clones of the job before.
       - name: Build picotool
         if: github.event_name != 'pull_request' && steps.picotool-cache.outputs.cache-hit != 'true'
         run: |
-          mkdir -p "$HOME/picotool-src"
-          cd "$HOME/picotool-src"
+          mkdir "$RUNNER_TEMP/picotool-src"
+          cd "$RUNNER_TEMP/picotool-src"
           git clone --depth 1 --branch "$PICOTOOL_VERSION" \
             --recurse-submodules --shallow-submodules \
             https://github.com/raspberrypi/pico-sdk.git pico-sdk
@@ -706,7 +712,7 @@ jobs:
             https://github.com/raspberrypi/picotool.git picotool
           cmake -S picotool -B picotool/build \
             -DCMAKE_BUILD_TYPE=Release \
-            -DPICO_SDK_PATH="$HOME/picotool-src/pico-sdk" \
+            -DPICO_SDK_PATH="$RUNNER_TEMP/picotool-src/pico-sdk" \
             -DCMAKE_INSTALL_PREFIX="$HOME/picotool-install"
           cmake --build picotool/build --parallel "$(nproc)"
           cmake --install picotool/build

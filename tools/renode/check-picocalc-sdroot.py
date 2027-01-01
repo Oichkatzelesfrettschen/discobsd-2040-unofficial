@@ -730,6 +730,24 @@ def case_tmp(renode_path, kernel, flash, root_img, outdir, start, reason):
             run.type_line("p2040/confcheck")
             run.wait_until(lambda: run.has_line("confcheck-pass"), "SD getconf",
                            "configuration values and symlink boundary", SD_BUDGET_SECONDS)
+            # Each answer occupies its own panel line and differs from
+            # every earlier answer. Keep commands within the keyboard FIFO.
+            run.type_line("echo pair > q")
+            run.wait_for_prompt("prompt after writing q", cp.KEY_BUDGET_SECONDS)
+            for command, answer in (
+                ("basename z/ab/", "ab"),
+                ("dirname xy/a/", "xy"),
+                ("fold -bw2 q", "ir"),
+            ):
+                run.type_line(command)
+                run.wait_for_line(answer, f"SD {command}", cp.KEY_BUDGET_SECONDS)
+            # Count output bytes because the panel strips leading tabs
+            # and a byte prefix can end before the first newline.
+            for command, output, count in (("comm -12 q q", "c", "5"), ("head -c2 q", "h", "2")):
+                run.type_line(f"{command}>{output}")
+                run.wait_for_prompt(f"prompt after {command}", cp.KEY_BUDGET_SECONDS)
+                run.type_line(f"wc -c < {output}")
+                run.wait_for_line(count, f"SD {command} byte count", cp.KEY_BUDGET_SECONDS)
             run.type_line("cut -b2- p")
             run.wait_until(lambda: run.has_line("k"), "SD cut open range",
                            "the second byte of ok", cp.KEY_BUDGET_SECONDS)

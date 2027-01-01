@@ -14,7 +14,7 @@ standardized page name, archive member for each edition and the resulting
 edition relationship. `sus-requirement-corpus.json` carries counts, hashes,
 requirement facets, tiny-system translation rules and bounded mappings to
 DiscoBSD evidence. `tools/check_sus_requirement_corpus.py` validates both
-files and cross-checks all 107 names in the selected-image utility ledger.
+files and cross-checks all 109 names in the selected-image utility ledger.
 
 The Issue 7 source and the original expanded ledgers came from XINIM commit
 `3fe10dee69d657aef405cf62644a77aceee0f9fc`. XINIM's 1,483 Base Definitions

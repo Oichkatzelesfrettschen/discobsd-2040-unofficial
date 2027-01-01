@@ -1,17 +1,10 @@
 TOPSRC!=cd ../..; pwd
 include ${TOPSRC}/share/mk/sys.mk
 
-CFLAGS	+= -Wall -I../textbox
 PROG	=  dirname
-OBJS	=  dirname.o eprintf.o fshut.o
+OBJS	=  dirname.o
 
 all:		${PROG}
-
-eprintf.o:	../textbox/eprintf.c
-		${CC} ${CFLAGS} -c -o $@ ../textbox/eprintf.c
-
-fshut.o:	../textbox/fshut.c
-		${CC} ${CFLAGS} -c -o $@ ../textbox/fshut.c
 
 ${PROG}:	${OBJS}
 		${CC} ${CFLAGS} ${LDFLAGS} -o $@.elf ${OBJS} ${LIBS}

@@ -25,7 +25,8 @@
         "unexpand",
         "uuencode",
         "uudecode",
-        "fold"
+        "fold",
+        "comm"
       ],
       "source_pattern": "usr.bin/{name}",
       "verification": "bounded-host-behavior"
@@ -39,7 +40,6 @@
       "names": [
         "tr",
         "uniq",
-        "head",
         "cmp",
         "printf",
         "xargs"
@@ -56,6 +56,8 @@
       "kind": "manifest",
       "manifest_target": "/usr/bin/utilbox",
       "names": [
+        "basename",
+        "head",
         "wc"
       ],
       "source_pattern": "usr.bin/{name}",

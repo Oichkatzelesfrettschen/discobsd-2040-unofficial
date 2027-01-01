@@ -41,7 +41,11 @@ concurrency facets retain independent deciding witnesses.
 | --- | --- | --- | --- | --- |
 | `cut` | [XCU `cut`](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/cut.html), Base, DESCRIPTION/OPTIONS | [XCU `cut`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/cut.html), Base; Issue 8 changes `NLSPATH` wording | `usr.bin/cut`, `/usr/bin/cut` to textbox, `check-textbox-host` | Native C-locale cases exercise space, comma and tab selection, open ranges and invalid endpoints. The configured SD-root gate checks a trailing open range and the diagnostic and exit status for a zero endpoint through the installed applet. Whole-page option and locale coverage remains open. |
 | `paste` | [XCU `paste`](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/paste.html), Base | [XCU `paste`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/paste.html), Base; Issue 8 changes `NLSPATH` wording | `usr.bin/paste`, textbox, `check-textbox-host` | Installed with bounded behavior evidence. |
-| `dirname` | [XCU `dirname`](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/dirname.html), Base | [XCU `dirname`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/dirname.html), Base; Issue 8 aligns DESCRIPTION with `dirname()` and encourages diagnostics for newline bytes in displayed pathnames | `usr.bin/dirname`, textbox, `check-textbox-host` | Installed; Issue 8 pathname and diagnostic delta remains unadmitted. |
+| `basename` | [Issue 7 XCU](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/basename.html), Base. Leaf and proper suffix | [Issue 8 XCU](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/basename.html), Base. Pathname display guidance | `usr.bin/basename`, utilbox, `check-textbox-host` | Empty, all slash, repeated separators and equal or longer suffixes. |
+| `dirname` | [Issue 7 XCU](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/dirname.html), Base. Lexical parent | [Issue 8 XCU](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/dirname.html), Base. Description aligns with dirname() and adds pathname guidance | `usr.bin/dirname`, textbox, `check-textbox-host` | Repeated separators, long parents and interior double dots. |
+| `comm` | [Issue 7 XCU](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/comm.html), Base. Three sorted columns | [Issue 8 XCU](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/comm.html), Base. Unequal strings tied by collation require byte ordering | `usr.bin/comm`, textbox, `check-textbox-host` | All eight masks, duplicates, long records, prefixes, high bytes and either stdin position in the C locale. |
+| `head` | [Issue 7 XCU](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/head.html), Base. Line counts | [Issue 8 XCU](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/head.html), Base. Adds -c for byte counts and pathname guidance | `usr.bin/head`, utilbox, `check-textbox-host` | Default, -n, -c, historical numeric form, binary prefixes, long lines and multiple files. |
+| `fold` | [Issue 7 XCU](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/fold.html), Base. Column, byte and blank modes | [Issue 8 XCU](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/fold.html), Base. NLSPATH wording changes | `usr.bin/fold`, textbox, `check-textbox-host` | Byte and column transitions only. The -s option remains open. |
 | `nl` | [XCU `nl`](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/nl.html), XSI, OPTIONS | [XCU `nl`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/nl.html), XSI; no functional Issue 8 delta beyond `NLSPATH` wording | `usr.bin/nl`, textbox; the host gate covers the default mode | Partial. `getlinetype()` rejects the required `p<BRE>` selectors, and no POSIX regex provider is linked. |
 | `wc` | [Issue 7 XCU](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/wc.html), Base | [Issue 8 XCU](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/wc.html), retained entity | `usr.bin/wc`, utilbox, `check-textbox-host` | [C-locale counts and field order](#wc-and-cksum-on-rp2040) have host witnesses. Full operand and locale coverage stays open. |
 | `cksum` | [XCU `cksum`](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/cksum.html), Base | [XCU `cksum`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/cksum.html), Base; Issue 8 adds pathname-output guidance | `usr.bin/cksum`, textbox, `check-textbox-host` | A [bitwise reference and length mutation](#wc-and-cksum-on-rp2040) cover byte content and length encoding. Pathname display and large streams stay open. |
@@ -53,6 +57,155 @@ concurrency facets retain independent deciding witnesses.
 | `command` | [XCU `command`](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/command.html), Base, DESCRIPTION | [XCU `command`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/command.html), Base; Issue 8 requires declaration-utility propagation and records the intrinsic requirement | `bin/sh` builtin, `check-posix-sh` on ILP32 | Command lookup, execution, error propagation and the null-builtin mutation have witnesses. Full declaration-utility semantics require separate evidence. |
 | `getopts` | [XCU `getopts`](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/getopts.html), Base, DESCRIPTION/EXIT STATUS | [XCU `getopts`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/getopts.html), Base; Issue 8 requires status one for end-of-options and greater than one for an error, and records the intrinsic requirement | `bin/sh` builtin, `check-posix-sh` on ILP32 | The gate exercises explicit arguments, clustered options, resets and end-of-options state. An incorrect OPTIND transition fails its mutation witness. |
 | `sh` | [XCU `sh`](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/sh.html), Base, plus XCU chapter 2 | [XCU `sh`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/sh.html), Base; Issue 8 marks only the `-h` option `OB` and applies multiple command-language clarifications | `bin/sh`; `check-posix-sh` runs ILP32 and records passing and expected-failure cases | Partial. Each expected failure remains an open behavior row; a shell name does not imply language closure. |
+
+## Path components and text streams on RP2040
+
+The utility contracts use the Issue 7 archive at XINIM
+`3fe10dee69d657aef405cf62644a77aceee0f9fc` (the digest in
+[sus-requirement-corpus.md](sus-requirement-corpus.md)) and the five Issue 8
+[utility pages](https://github.com/Oichkatzelesfrettschen/feuerbird_exokernel/tree/86be5802be0f04141d0360c126812b225d7c9626/doc/standards/susv5-html/utilities).
+The C code, host oracles and measured files live in this port.
+The five DPUCP utility rows remain partial. The two libgen interface rows
+retain their separate dispositions.
+
+### Where the bytes go
+
+The full build compiles each program under `usr.bin`. The rules in
+`sbin/textbox/Makefile` and `sbin/utilbox/Makefile` rebuild each applet,
+rename its entry point, localize its other definitions and link one libc
+closure per box. Both dispatchers call the selected function once and
+return its status. The full manifest packs each box and hard-links its
+names. Count each packed file once across its installed names.
+
+The local 2.11BSD tree at `0fe700318` carries the same backward suffix
+walk in `usr.bin/basename.c`, fixed records and writable prefixes in
+`usr.bin/comm.c`, and buffer counting in `ucb/head.c`. The 4.3BSD-Reno
+sources under `usr.bin` separate visible columns in comm 5.5 and count
+newlines in head 5.5. Reno still reads bounded chunks in comm and accepts
+the historical numeric syntax in head. The port keeps the independent
+column and newline decisions. The tests below supply the acceptance criteria.
+
+* **Paths.** Both utilities scan the writable argument from its end. A
+  cursor moves left only when it lies above the start. The final run of
+  slashes, the leaf and its separating runs each have one boundary.
+  `basename` compares a suffix of length S only when S is strictly less
+  than the leaf length. `dirname` keeps interior `..` components without a
+  filesystem lookup. Empty paths yield a dot and all slashes yield one
+  slash. Neither applet needs a second pathname buffer. The library's
+  `lib/libc/gen/dirname.c` can return NULL when the parent exceeds its
+  static buffer. The old utility passed that result to puts. Replacing
+  the utility operation leaves the public library ABI untouched.
+* **Sorted streams.** The column for each record follows a three-way
+  comparison. A negative result consumes the left input, a positive one
+  consumes the right and equality consumes one of each. At EOF the other
+  input wins until exhausted. The prefix length is the sum of visible
+  columns preceding the selected column. Each step consumes at least one
+  record, with at most N + M steps. Removing the record terminator before
+  comparing is essential because tab sorts before newline. The C locale
+  orders unsigned bytes (`lib/libc/arm/string/strcmp.S`, Thumb-1 LDRB).
+  Two reusable getline buffers replace two 256-byte arrays. Each starts
+  at 128 bytes and grows with its own longest line. Allocation failure
+  reaches a diagnostic even when the stream error bit stays clear.
+* **Prefixes.** For head the remaining count decreases by one exactly
+  when byte mode is active or the copied byte is a newline. The loop
+  tests the budget before reading. The loop needs constant storage regardless of
+  record length. File headings and read failures have independent
+  state. The host tests distinguish a short binary prefix from a line
+  and a 1,500-byte first line from a bufferful.
+* **Folding.** The column transition resets on newline, counts ordinary
+  bytes once and handles carriage return, saturating backspace and the
+  next multiple of eight in display mode. A wrap recomputes the position
+  from zero. Byte mode counts each control byte except newline as one.
+  A positive signed-long width and unsigned-long column leave room for
+  the largest tab step. Both modes stream one byte at a time.
+
+For the ILP32 tab calculation, Z3 5.3.3 returns unsat for a step outside
+1 through 8 or a nonmultiple of eight. The second query admits the
+wraparound counterexample outside the signed width domain. This check
+addresses arithmetic only. Feed the following to `z3 -in`.
+
+```smt2
+(set-logic QF_BV)
+(declare-const col (_ BitVec 32))
+(define-fun next () (_ BitVec 32) (bvand (bvadd col #x00000008) #xfffffff8))
+(define-fun bad () Bool (or (bvule next col) (bvugt (bvsub next col) #x00000008) (distinct (bvand next #x00000007) #x00000000)))
+(push)
+(assert (bvule col #x7fffffff))
+(assert bad)
+(check-sat)
+(pop)
+(assert (= col #xfffffff8))
+(assert bad)
+(check-sat)
+```
+
+### Cost and falsifiers
+
+The baseline is `ce93fa035`, with the documentation-only change through
+`62020475a` leaving all five build inputs unchanged. ARM GCC 16.2.0,
+Cortex-M0+, Thumb-1, GNU17, -Os and the full flash manifest give the
+following matched measurements. All columns except blocks count bytes.
+
+| Box | ELF text | Data | BSS | OMAGIC | Packed | Packed blocks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| textbox | 37693 to 37117 | 288 | 3202 to 2910 | 38016 to 37440 | 30754 to 30486 | 32 to 31 |
+| utilbox | 54354 to 54538 | 577 to 573 | 9917 to 9906 | 54965 to 55145 | 44876 to 45021 | 45 to 45 |
+
+Together the files shrink by 396 raw and 123 packed bytes. The textbox
+payload crosses 30 times 1024 bytes, from 34 bytes above the boundary to
+234 below it. The utilbox growth fits its existing allocation. Rebuilding
+partition 1 with the same manifest and staging tree, changing only the two
+boxes, raises free blocks from 228 to 229. The full flash build reports
+228 unwritten sectors and one retained free-list block. These counters
+answer different questions. The flash partition has a fixed extent.
+
+The five individual object text sizes sum to 1884 bytes before and 2047
+after. The linked text sum falls by 392 bytes. The dirname applet drops
+its private eprintf and fshut objects and its libgen call, and fold uses
+the strtol and byte I/O implementations shared with other applets.
+Inspect imports with `arm-none-eabi-nm -A -u sbin/textbox/*.tool.o`.
+The object sum misses the changes to support code and alignment. This is
+the whole-program measurement question raised by De Sutter et al.,
+*On the Side-Effects of Code Abstraction* (LCTES 2003), indexed in
+`discobsd-2040-notes` at `5872ead85`, `research/de-sutter-publications.tsv`.
+Throughput requires independent timing.
+
+The static applet frames through the deepest local path before libc calls
+fall from 1064 to 56 bytes in head and from 560 to 96 in comm. Basename
+moves from 16 to 32 bytes, dirname stays at 16 and fold stays at 48.
+Use the stack probe below with `basename dirname comm head fold`, GNU17 for
+the original definitions and C17 for their replacements. This excludes
+stdio frames, heap peaks and interrupt costs.
+
+### Reproduction and next measurements
+
+Use the build commands below in clean worktrees for each side. For the
+paired filesystem experiment copy `distrib/obj/destdir.rp2040` into a
+private stage and copy `distrib/rp2040/sdcard.img` for each run. Replace
+only `usr/bin/textbox` and `usr/bin/utilbox` in that stage with the raw
+box binaries of the chosen revision. Use the same generated
+`distrib/rp2040/_manifest` for both runs.
+
+```sh
+set -eu
+: "${PYTHON:?select the host interpreter}"
+export PYTHON
+bmake MACHINE=rp2040 logged-distribution
+bmake -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 logged-flash
+bmake MACHINE=rp2040 check-renode-picocalc-sd-system
+: "${image:?private copy of the image}" "${stage:?private stage}"
+tools/bin/rp2040/fsutil --new --partition=1 --inodes=128 \
+    --manifest=distrib/rp2040/_manifest "$image" "$stage"
+tools/bin/rp2040/fsutil -v --partition=1 "$image"
+```
+
+| Priority | Remaining question | Deciding test |
+| --- | --- | --- |
+| 1 | Does comm stay inside the process window when both records grow? | Inject allocation failure during first read and subsequent growth, measure heap and stack together on the target, and require a failing status with no false EOF. |
+| 2 | Can fold support -s with bounded storage? | Exercise delayed blank selection, tab replay, backspace and carriage return across segment boundaries. Reject a design that allocates the requested width on startup or silently splits characters. |
+| 3 | Which Issue 8 pathname displays require separate treatment? | Check newline-containing names, exact stderr, exit status and multi-file headings for basename, dirname, head, wc and cksum. Preserve the historical single-byte profile until locale witnesses exist. |
+| 4 | Does early head termination leave a seekable descriptor correctly positioned? | Observe the inherited offset after one byte and one line, including read-ahead, repeated stdin and short reads. Check the target ILP32 conversion limits. |
+| 5 | Which adjacent programs still split records? | Audit rev's 256-byte buffer and final fragment, then expand and unexpand after the last tab stop. Compare shared imports, stack, packed blocks and adversarial inputs before accepting each change. |
 
 ## wc and cksum on RP2040
 

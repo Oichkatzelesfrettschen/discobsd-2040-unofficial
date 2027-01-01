@@ -89,7 +89,7 @@
     "Require host behavior, ILP32 layout, ARMv6-M cross-linkage, Smaller C acceptance, and board evidence according to the claim being closed.",
     "Exclude standards archives from the repository. Commit source identities, structural entity keys, paraphrased contracts, and executable evidence only."
   ],
-  "selected_image_utility_count": 107,
+  "selected_image_utility_count": 109,
   "selected_image_extensions": [
     "ftp",
     "less",

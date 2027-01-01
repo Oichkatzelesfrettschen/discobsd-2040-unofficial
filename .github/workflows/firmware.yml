@@ -895,6 +895,18 @@ jobs:
             --status .build-logs/linux-renode-union-diag.status.json \
             --idle-timeout-seconds 300 --timeout-seconds 840 \
             -- bmake MACHINE=rp2040 check-renode-union-diag
+      # The tiers of this job and its PicoCalc flash build leave files of their
+      # own; the rp2040 job's residue check does not see them.
+      - name: Check that cleanall leaves no residue
+        if: env.FULL_GATES == 'true'
+        timeout-minutes: 10
+        run: |
+          "$PYTHON" tools/run_logged_gate.py \
+            --label linux-renode-clean-residue \
+            --log .build-logs/linux-renode-clean-residue.log \
+            --status .build-logs/linux-renode-clean-residue.status.json \
+            --idle-timeout-seconds 300 --timeout-seconds 540 \
+            -- bmake MACHINE=rp2040 check-clean-residue
       - name: Retain the Renode logs and transcripts
         if: always() && github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4

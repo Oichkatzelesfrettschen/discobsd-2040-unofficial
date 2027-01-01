@@ -592,7 +592,7 @@ the dated runs this document cites.
 | shell conformance | `check-posix-sh` | Linux x86-64 with 32-bit libraries | yes |
 | cross | `check-cross` | arm-none-eabi toolchain, capstone and pyelftools under `${PYTHON}`, a built tree | yes |
 | qemu | `check-qemu` | qemu-arm (qemu-user) | yes |
-| renode | `check-renode` | Renode, the fetched RP2040 models, a built tree | yes: the `firmware/rp2040` job installs the pinned Renode release, then fetches and builds the models |
+| renode | `check-renode` | Renode, the fetched RP2040 models, a built tree | yes: the `firmware/renode` job, on a push to `main` too, installs the pinned Renode release, then fetches and builds the models |
 | shared XIP libc processes | `check-renode-xip-process` | Native assembler, linker, packer, Renode models, compact slot ELF (`XIP_SLOT_ELF`), matched provider (`XIP_PROVIDER`) and partitioned 960 KiB root (`XIP_FILESYSTEM`) | The full cross tier builds the diagnostic kernel and verifies its flash layout. `xip-gate-inputs` builds the three inputs from the checkout after `logged-build` (`tools/xip_gate_inputs.sh`: a recorded clean libc build, its r9 PIC replay, the slot link and provider package, whose digests must equal `docs/research/xip-shared-libc/compact-provider.json`, and the shipped manifest in one 960 KiB partition), and the gate reads the newest set unless the three variables name other files. It cross-links the shipped `bin/echo/echo.c` and `tests/native_linker/xip_startup_test.c` against the provider through `lib/startup-arm/crt0-xip.S` and the shared-libc build of `crt0.c`, runs each in raw and packed form on the diagnostic kernel, and requires echo to print its argument and the startup test to exit 37 (argc, argv, environ, `__progname`, `getenv` and `sbrk`). A run without the argument must exit 1 and one with a wrong argument 2, which shows the test reads the argument vector the startup delivers; the gate does not build a mutant of the startup itself. Execution class: Renode, model time. The diagnostic kernel only is covered; selection of a production ABI is open. |
 | renode table exhaustion | `check-renode-capacity` | Renode, the fetched RP2040 models, a built PICO_DIAG kernel, the selected board's disk image (`${FSIMG}`), `fsutil` and `flashimg`, `${PYTHON}` | yes: the `firmware/renode` job, after the UART0 Renode step |
 | renode asynchronous system trap | `check-renode-preempt` | Renode, the fetched RP2040 models, a built PICO_UART kernel, the selected board's disk image (`${FSIMG}`), `fsutil` and `flashimg`, `${PYTHON}` | yes: the `firmware/renode` job, after the table exhaustion step |
@@ -970,11 +970,17 @@ pull request keeps that name. The set is the same for every change, so it
 skips selection; a newer push to a pull request or to `main` cancels the run
 in progress there.
 
-Every job of `firmware.yml` runs on a self-hosted runner labeled
-`gizmo-ubuntu-24.04`, an Ubuntu 24.04 container, so the workflow's apt steps
-install the compiler a hosted `ubuntu-24.04` runner did (arm-none-eabi-gcc
-13.2.1). One runner runs one job at a time, so the jobs of a full run queue
-in turn. The repository setting that holds workflows from every outside
+Every job of `firmware.yml` runs on a self-hosted runner in an Ubuntu 24.04
+container, so the workflow's apt steps install the compiler a hosted
+`ubuntu-24.04` runner did (arm-none-eabi-gcc 13.2.1). The `renode` job takes
+the runner labeled `gizmo-renode` and every other job the runner labeled
+`gizmo-ubuntu-24.04`. The two sit on different hosts: on the second one's
+host the UART0 boot needed more than 1,260 s against its 840 s limit (267 s
+on a hosted runner), at about 28 processor-seconds per virtual second where
+the first one's host spends about 9. Each runner runs one job at a time, so
+the jobs of a full run queue in turn on theirs, and each starts a job with
+the container's home directory and /opt/renode emptied, as a hosted machine
+would. The repository setting that holds workflows from every outside
 contributor for approval stays on, and the required job skips a pull request
 whose head is in another repository; GitHub reports that skip as a pass, so
 such a change is run from a branch of this repository before it merges.
@@ -2982,7 +2988,7 @@ reader into the kernel. It was last verified against Renode
 1.17.0+20260907gitf1dd1b4af, recorded as `VERIFIED_RENODE` in check-boot.sh
 and check-picocalc.sh.
 
-Firmware CI pins that release. The `firmware/rp2040` job downloads the
+Firmware CI pins that release. The `firmware/renode` job downloads the
 `renode-1.17.0.linux.tar.gz` asset of release v1.17.0 (`RENODE_VERSION` and
 `RENODE_SHA256` in .github/workflows/firmware.yml), checks its SHA-256,
 unpacks it under /opt/renode, where the models' Peripherals.csproj expects

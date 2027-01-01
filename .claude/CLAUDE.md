@@ -83,9 +83,10 @@ Makefiles are tracked; synchronize both when generation inputs change.
   owning `check-*` target, its mutants, `ruff` or `shellcheck` on a changed
   script, the C17 ledger after a C edit) and, for a change the target runs, the
   Renode stage that exercises it after `logged-distribution` and
-  `logged-flash`, since `check-renode` boots the flash image. CI runs on a
-  self-hosted runner (label `gizmo-ubuntu-24.04`, an Ubuntu 24.04 container
-  with arm-none-eabi-gcc 13.2.1, one job at a time). It runs
+  `logged-flash`, since `check-renode` boots the flash image. CI runs on
+  self-hosted runners in Ubuntu 24.04 containers with arm-none-eabi-gcc 13.2.1,
+  one job at a time each: label `gizmo-ubuntu-24.04` for every job but the
+  Renode one, label `gizmo-renode` for that. It runs
   the toolchain install, lint, changed-comment and changed-text checks on each
   pull request (about a minute); a push to `main` adds the warning-free build,
   kernel headroom, flash image and the Renode UART0 boot, and every tier runs

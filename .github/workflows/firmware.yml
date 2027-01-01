@@ -20,7 +20,9 @@
 # Every job runs on a self-hosted runner that carries the label
 # gizmo-ubuntu-24.04: an Ubuntu 24.04 container, so the apt steps install the
 # same arm-none-eabi-gcc 13.2.1 a hosted ubuntu-24.04 runner did. One runner
-# takes one job at a time. The repository is public, so the repository
+# takes one job at a time. Artifact uploads are continue-on-error: the
+# account's artifact storage quota can be full, and the logs of a failed
+# gate are also in the job log. The repository is public, so the repository
 # setting that holds workflows from every outside contributor for approval
 # must stay on, and the rp2040 job also skips a pull request whose head lives
 # in another repository; GitHub counts that skip as the required check
@@ -672,6 +674,7 @@ jobs:
       - name: Retain the Renode logs and transcripts
         if: always() && github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: renode-results
           path: tools/renode/vendor/results/
@@ -692,6 +695,7 @@ jobs:
       - name: Retain build and gate logs
         if: always()
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: rp2040-build-logs
           path: .build-logs/
@@ -699,6 +703,7 @@ jobs:
           if-no-files-found: warn
 
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         if: github.event_name != 'pull_request'
         with:
           name: gizmobsd-rp2040-firmware
@@ -789,6 +794,7 @@ jobs:
       - name: Retain build logs
         if: always()
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: stm32-build-logs
           path: .build-logs/
@@ -859,6 +865,7 @@ jobs:
       - name: Retain ILP32 gate logs
         if: always()
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: ilp32-build-logs
           path: .build-logs/
@@ -867,6 +874,7 @@ jobs:
       - name: Retain per-variant invocations and outcomes
         if: always()
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: ilp32-execution
           path: ${{ runner.temp }}/ilp32-execution.json
@@ -931,6 +939,7 @@ jobs:
       - name: Retain flash-id build logs
         if: always()
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: flash-id-build-logs
           path: .build-logs/
@@ -1008,6 +1017,7 @@ jobs:
       - name: Retain the emulated ARM traces
         if: always()
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: emulated-arm-traces
           path: ${{ runner.temp }}/arm-trace/

@@ -24,7 +24,12 @@ is_shell_script() {
 	*.sh) return 0 ;;
 	*.sed) return 1 ;;
 	esac
-	case $(head -c 24 "$1" 2>/dev/null | tr -d '\000' | head -n 1) in
+	# The shell reads the first line itself: a pipeline here costs three
+	# processes for each of several thousand tracked files, and on a
+	# loaded runner that silent stretch outlasts the gate's idle limit.
+	first=
+	{ IFS= read -r first < "$1"; } 2>/dev/null || :
+	case $first in
 	'#!/bin/sh'*|'#!/usr/bin/env sh'*|'#! /bin/sh'*) return 0 ;;
 	esac
 	return 1

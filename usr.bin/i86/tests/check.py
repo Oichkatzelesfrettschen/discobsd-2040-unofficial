@@ -26,6 +26,7 @@
 
     check.py DIR [--no-mutants]
     check.py DIR --vectors COMMAND
+    check.py DIR --mutant LIST NUMBER CACHE
 
 DIR is usr.bin/i86. The test builds i86-host with HOSTCC, makes a 360 KB
 floppy image from guest.hexdump, and runs it
@@ -52,11 +53,16 @@ tests/panel.py the panel display test. When nasm is installed,
 guest.hexdump and panel.hexdump must equal the assembly of guest.asm and
 panel.asm; without nasm those comparisons are reported as not run.
 
+The mutants run in processes of their own, the third form, as many at a time
+as the host has processors (run_mutants).
+
 The second form runs the processor vectors alone through COMMAND, a built
 tests/sstrun with the words that start it, such as a qemu-arm prefix.
 """
 
+import concurrent.futures
 import gzip
+import hashlib
 import importlib.util
 import os
 import pty
@@ -69,6 +75,7 @@ import sys
 import tempfile
 import termios
 import time
+import traceback
 
 FLAGS = [
     "-std=c17",
@@ -87,6 +94,19 @@ FLAGS = [
 ]
 SOURCES = ["main.c", "pc.c", "gfx.c", "serial.c", "ems.c", "cpu.c", "mem.c", "clock.c"]
 HEADERS = ["clock.h", "ems.h", "font.h", "gfx.h", "i86.h", "mem.h", "pc.h", "serial.h"]
+CLOCK_SOURCES = ["tests/clocktest.c", "clock.c"]
+PITTEST_SOURCES = ["tests/pittest.c"] + [s for s in SOURCES if s != "main.c"]
+VECTOR_SOURCES = ["tests/sstrun.c", "cpu.c", "mem.c"]
+PANEL_SOURCES = SOURCES + ["tests/panel.c", "-DGFX_MODEL"]
+# The owed lines' bitmap is read one bit past its end where the join loop
+# loses its bound: the sanitizers see what no output shows.
+DRAIN_SOURCES = [
+    "tests/draintest.c",
+    "gfx.c",
+    "-DGFX_MODEL",
+    "-fsanitize=address,undefined",
+    "-fno-sanitize-recover=undefined",
+]
 KEYS = "aB1"
 TAIL = [
     "MEM %04X OK",
@@ -109,6 +129,11 @@ TAIL = [
 ]
 
 # A guest read of the 8254 let past waiting interrupts.
+# The object cache of build(), a directory of one run; None compiles whole.
+CACHE = None
+# Exit statuses of a --mutant worker. CLOCKED is a rejection by a check that
+# waits on the host's clock, which a loaded host could fail for a good build.
+REJECTED, CLOCKED, SURVIVED, BROKEN = 10, 11, 1, 2
 HOLD_BAD = ("pc.c", "\theld = ticks_due;\n", "\theld = 0;\n")
 
 # The 8254 behind a late host, through tests/pittest.c alone: the case each
@@ -609,11 +634,41 @@ class Failure(Exception):
     pass
 
 
-def build(src, out, cc, sources=None):
-    cmd = [cc] + FLAGS + ["-o", out] + (sources or SOURCES)
+def compile_or_fail(cmd, src):
     done = subprocess.run(cmd, cwd=src, capture_output=True, text=True, check=False)
     if done.returncode != 0:
         raise Failure("build failed:\n" + done.stderr)
+
+
+def build(src, out, cc, sources=None):
+    """A program from the units and options of sources in src. With CACHE set,
+    each unit is compiled once per distinct compiler, options, unit text and
+    header text, so a mutant compiles only what its fault changed."""
+    sources = sources or SOURCES
+    if CACHE is None:
+        compile_or_fail([cc] + FLAGS + ["-o", out] + sources, src)
+        return
+    options = [item for item in sources if item.startswith("-")]
+    headers = hashlib.sha256()
+    for name in HEADERS:
+        with open(os.path.join(src, name), "rb") as handle:
+            headers.update(b"%s\0%d\0" % (name.encode(), os.fstat(handle.fileno()).st_size))
+            headers.update(handle.read())
+    objects = []
+    for unit in (item for item in sources if not item.startswith("-")):
+        key = headers.copy()
+        key.update("\0".join([cc, unit] + FLAGS + options).encode() + b"\0")
+        with open(os.path.join(src, unit), "rb") as handle:
+            key.update(handle.read())
+        obj = os.path.join(CACHE, key.hexdigest() + ".o")
+        if not os.path.exists(obj):
+            # Workers share the cache: each compiles to its own name and the
+            # rename publishes a whole object.
+            partial = "%s.%d" % (obj, os.getpid())
+            compile_or_fail([cc] + FLAGS + options + ["-c", "-o", partial, unit], src)
+            os.replace(partial, obj)
+        objects.append(obj)
+    compile_or_fail([cc] + FLAGS + options + ["-o", out] + objects, src)
 
 
 def load_panel(src):
@@ -1408,20 +1463,142 @@ def test_late_host(pittest, work):
     return lines[0]
 
 
-def test_pit_mutants(src, work, cc, sources):
-    """Every mutant of PIT_MUTANTS must fail tests/pittest.c, and first at
-    the case it names. One that does not build or finish is an error."""
-    for number, (case, name, old, new) in enumerate(PIT_MUTANTS, 1):
+def pit_mutant(src, tree, work, cc, number):
+    """PIT_MUTANTS[number - 1] must fail tests/pittest.c, and first at the
+    case it names. One that does not build or finish is an error."""
+    case, name, old, new = PIT_MUTANTS[number - 1]
+    mutate(src, tree, number, name, old, new)
+    mutant = os.path.join(work, "pittest-mutant")
+    build(tree, mutant, cc, PITTEST_SOURCES)
+    lines = run_pittest(mutant, work)
+    if not lines[0].startswith("FAIL %s: " % case):
+        raise Failure("timer mutant %d, not rejected at %r: %s" % (number, case, lines[0]))
+    print("i86 timer mutant %d of %d rejected at %s" % (number, len(PIT_MUTANTS), case))
+    return REJECTED
+
+
+def clocked(failure):
+    """Whether failure came from a wait on the host's clock."""
+    frames = {frame.name for frame in traceback.extract_tb(failure.__traceback__)}
+    return (
+        isinstance(failure, subprocess.TimeoutExpired)
+        or bool(frames & {"test_speed", "test_oversleep", "host_clock_irqs"})
+        or re.search(r"timeout|runs on|processor time|did not end", str(failure)) is not None
+    )
+
+
+def i86_mutant(src, tree, work, cc, number):
+    """MUTANTS[number - 1] against the emulator's tests."""
+    name, old, new = MUTANTS[number - 1]
+    mutate(src, tree, number, name, old, new)
+    mutant = os.path.join(work, "i86-mutant")
+    sstrun = os.path.join(work, "sstrun-mutant")
+    clocktest = os.path.join(work, "clocktest-mutant")
+    build(tree, mutant, cc)
+    build(tree, sstrun, cc, VECTOR_SOURCES)
+    build(tree, clocktest, cc, CLOCK_SOURCES)
+    try:
+        test_clock(clocktest)
+        test(mutant, work)
+        test_vectors(sstrun, src, work)
+        test_vectors(sstrun, src, work, suite="80286")
+        test_undefined(sstrun, work)
+        test_rep_burst(sstrun, work)
+        test_oversleep(tree, work, cc)
+    except (Failure, subprocess.TimeoutExpired, subprocess.CalledProcessError) as failure:
+        # A mutant that hangs or dies has failed like any other.
+        print(
+            "i86 mutant %d of %d rejected: %s (%s)"
+            % (number, len(MUTANTS), name, str(failure).split("\n")[0][:100])
+        )
+        return CLOCKED if clocked(failure) else REJECTED
+    print("i86 check: mutant %d survives: %s: %r" % (number, name, old))
+    return SURVIVED
+
+
+def panel_mutant(src, tree, work, cc, number):
+    """panel.MUTANTS[number - 1] against the panel display tests."""
+    panel = load_panel(src)
+    name, old, new = panel.MUTANTS[number - 1]
+    mutate(src, tree, number, name, old, new)
+    mutant = os.path.join(work, "i86-mutant")
+    draintest = os.path.join(work, "draintest-mutant")
+    build(tree, mutant, cc, PANEL_SOURCES)
+    build(tree, draintest, cc, DRAIN_SOURCES)
+    try:
+        test_drain(draintest)
+        panel.test(mutant, src, work)
+    except (
+        Failure,
+        panel.Failure,
+        subprocess.TimeoutExpired,
+        subprocess.CalledProcessError,
+    ) as failure:
+        print(
+            "i86 panel mutant %d of %d rejected: %s (%s)"
+            % (number, len(panel.MUTANTS), name, str(failure).split("\n")[0][:100])
+        )
+        return CLOCKED if clocked(failure) else REJECTED
+    print("i86 check: panel mutant %d survives: %s: %r" % (number, name, old))
+    return SURVIVED
+
+
+WORKERS = {"pit": pit_mutant, "i86": i86_mutant, "panel": panel_mutant}
+
+
+def one_mutant(src, kind, number, cache):
+    """The --mutant form: one mutant in a directory of its own."""
+    global CACHE
+    CACHE = cache
+    cc = os.environ.get("HOSTCC", "cc")
+    with tempfile.TemporaryDirectory() as work:
         tree = os.path.join(work, "mutant")
-        shutil.rmtree(tree, ignore_errors=True)
         os.makedirs(os.path.join(tree, "tests"))
-        mutate(src, tree, number, name, old, new)
-        mutant = os.path.join(work, "pittest-mutant")
-        build(tree, mutant, cc, sources)
-        lines = run_pittest(mutant, work)
-        if not lines[0].startswith("FAIL %s: " % case):
-            raise Failure("timer mutant %d, not rejected at %r: %s" % (number, case, lines[0]))
-        print("i86 timer mutant %d of %d rejected at %s" % (number, len(PIT_MUTANTS), case))
+        try:
+            make_images(src, work)
+            return WORKERS[kind](src, tree, work, cc, number)
+        except (Failure, subprocess.TimeoutExpired, subprocess.CalledProcessError) as failure:
+            print("i86 check: %s mutant %d: %s" % (kind, number, failure))
+            return BROKEN
+
+
+def run_mutants(src, work, kind, count):
+    """Every mutant of one list, each in a process of its own, as many at a
+    time as the host has processors; I86_TEST_JOBS overrides the count. A
+    loaded host can fail a check that waits on the clock, or lengthen sleeps
+    until test_oversleep reports NOT RUN, so a mutant rejected by such a
+    wait, or surviving, runs again with nothing else running and that run is
+    its verdict."""
+    if hasattr(os, "sched_getaffinity"):
+        processors = len(os.sched_getaffinity(0))
+    else:
+        processors = os.cpu_count() or 1
+    jobs = int(os.environ.get("I86_TEST_JOBS", "0")) or processors
+
+    def one(number):
+        cmd = [sys.executable, "-I", "-u", os.path.abspath(__file__), src]
+        cmd += ["--mutant", kind, str(number), CACHE]
+        return number, subprocess.run(cmd, capture_output=True, text=True, check=False)
+
+    alone = []
+    bad = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
+        running = [pool.submit(one, number) for number in range(1, count + 1)]
+        for future in concurrent.futures.as_completed(running):
+            number, done = future.result()
+            if done.returncode in (CLOCKED, SURVIVED):
+                alone.append(number)
+                continue
+            print(done.stdout + done.stderr, end="", flush=True)
+            if done.returncode != REJECTED:
+                bad.append(number)
+    for number in sorted(alone):
+        _, done = one(number)
+        print(done.stdout + done.stderr, end="", flush=True)
+        if done.returncode not in (REJECTED, CLOCKED):
+            bad.append(number)
+    if bad:
+        raise Failure("%s mutants not rejected: %s" % (kind, sorted(bad)))
 
 
 def test_drain(draintest):
@@ -2190,6 +2367,16 @@ def test_undefined(sstrun, work):
                 raise Failure("model %s on %02X %02X: %r" % (model, first, second, got[:14]))
 
 
+def make_images(src, work):
+    """The boot images the tests run, in work: each name and its bytes."""
+    return (
+        ("guest", guest_image(src, os.path.join(work, "guest.img"))),
+        ("mouse", mouse_image(src, os.path.join(work, "mouse.img"))),
+        ("ems", boot_image(src, "ems", os.path.join(work, "ems.img"))),
+        ("pit", boot_image(src, "pit", os.path.join(work, "pit.img"))),
+    )
+
+
 def test(binary, work):
     for cpu in ("8086", "186", "286"):
         for frames, kbytes in ((8, 640), (64, 640), (640, 640), (8, 256)):
@@ -2241,6 +2428,8 @@ def main(argv):
         return 2
     src = os.path.abspath(argv[1])
     cc = os.environ.get("HOSTCC", "cc")
+    if len(argv) == 6 and argv[2] == "--mutant":
+        return one_mutant(src, argv[3], int(argv[4]), argv[5])
     if len(argv) == 4 and argv[2] == "--vectors":
         with tempfile.TemporaryDirectory() as work:
             try:
@@ -2258,12 +2447,10 @@ def main(argv):
         return 0
     with tempfile.TemporaryDirectory() as work:
         try:
-            images = (
-                ("guest", guest_image(src, os.path.join(work, "guest.img"))),
-                ("mouse", mouse_image(src, os.path.join(work, "mouse.img"))),
-                ("ems", boot_image(src, "ems", os.path.join(work, "ems.img"))),
-                ("pit", boot_image(src, "pit", os.path.join(work, "pit.img"))),
-            )
+            global CACHE
+            CACHE = os.path.join(work, "objects")
+            os.mkdir(CACHE)
+            images = make_images(src, work)
             nasm = shutil.which("nasm")
             for name, data in images:
                 if nasm:
@@ -2295,13 +2482,11 @@ def main(argv):
                 print("dos/ems.hexdump matches dos/ems.asm")
             binary = os.path.join(work, "i86-host")
             build(src, binary, cc)
-            csources = ["tests/clocktest.c", "clock.c"]
             clocktest = os.path.join(work, "clocktest")
-            build(src, clocktest, cc, csources)
+            build(src, clocktest, cc, CLOCK_SOURCES)
             print(test_clock(clocktest))
-            tsources = ["tests/pittest.c"] + [s for s in SOURCES if s != "main.c"]
             pittest = os.path.join(work, "pittest")
-            build(src, pittest, cc, tsources)
+            build(src, pittest, cc, PITTEST_SOURCES)
             print(test_late_host(pittest, work))
             # Independent of the emulator, so once, not for every mutant.
             test_wait_draining()
@@ -2310,9 +2495,8 @@ def main(argv):
             test(binary, work)
             test_oversleep(src, work, cc, calibrate=True)
             print("i86 host test passed")
-            vsources = ["tests/sstrun.c", "cpu.c", "mem.c"]
             sstrun = os.path.join(work, "sstrun")
-            build(src, sstrun, cc, vsources)
+            build(src, sstrun, cc, VECTOR_SOURCES)
             print("%d 8088 vectors pass" % test_vectors(sstrun, src, work))
             print("%d 80286 vectors pass" % test_vectors(sstrun, src, work, suite="80286"))
             test_undefined(sstrun, work)
@@ -2337,21 +2521,11 @@ def main(argv):
                 print("panel.hexdump matches panel.asm")
             else:
                 print("NOT RUN panel.hexdump against panel.asm: nasm (package nasm) is absent")
-            psources = SOURCES + ["tests/panel.c", "-DGFX_MODEL"]
-            # The owed lines' bitmap is read one bit past its end where the join
-            # loop loses its bound: the sanitizers see what no output shows.
-            dsources = [
-                "tests/draintest.c",
-                "gfx.c",
-                "-DGFX_MODEL",
-                "-fsanitize=address,undefined",
-                "-fno-sanitize-recover=undefined",
-            ]
             draintest = os.path.join(work, "draintest")
-            build(src, draintest, cc, dsources)
+            build(src, draintest, cc, DRAIN_SOURCES)
             print(test_drain(draintest))
             pbinary = os.path.join(work, "i86-panel")
-            build(src, pbinary, cc, psources)
+            build(src, pbinary, cc, PANEL_SOURCES)
             try:
                 panel.test(pbinary, src, work)
             except panel.Failure as failure:
@@ -2359,60 +2533,10 @@ def main(argv):
             print("i86 panel display test passed")
             if "--no-mutants" in argv:
                 return 0
-            test_pit_mutants(src, work, cc, tsources)
-            for number, (name, old, new) in enumerate(MUTANTS, 1):
-                tree = os.path.join(work, "mutant")
-                shutil.rmtree(tree, ignore_errors=True)
-                os.mkdir(tree)
-                os.mkdir(os.path.join(tree, "tests"))
-                mutate(src, tree, number, name, old, new)
-                mutant = os.path.join(work, "i86-mutant")
-                build(tree, mutant, cc)
-                build(tree, sstrun + "-mutant", cc, vsources)
-                build(tree, clocktest + "-mutant", cc, csources)
-                try:
-                    test_clock(clocktest + "-mutant")
-                    test(mutant, work)
-                    test_vectors(sstrun + "-mutant", src, work)
-                    test_vectors(sstrun + "-mutant", src, work, suite="80286")
-                    test_undefined(sstrun + "-mutant", work)
-                    test_rep_burst(sstrun + "-mutant", work)
-                    test_oversleep(tree, work, cc)
-                except (Failure, subprocess.TimeoutExpired, subprocess.CalledProcessError):
-                    # A mutant that hangs or dies has failed like any other. The
-                    # line keeps the step's idle timer fed through the stage.
-                    print(
-                        "i86 mutant %d of %d rejected: %s" % (number, len(MUTANTS), name),
-                        flush=True,
-                    )
-                    continue
-                raise Failure("mutant %d survives: %s: %r" % (number, name, old))
+            run_mutants(src, work, "pit", len(PIT_MUTANTS))
+            run_mutants(src, work, "i86", len(MUTANTS))
             print("%d mutants rejected" % len(MUTANTS))
-            for number, (name, old, new) in enumerate(panel.MUTANTS, 1):
-                tree = os.path.join(work, "mutant")
-                shutil.rmtree(tree, ignore_errors=True)
-                os.mkdir(tree)
-                os.mkdir(os.path.join(tree, "tests"))
-                mutate(src, tree, number, name, old, new)
-                mutant = os.path.join(work, "i86-mutant")
-                build(tree, mutant, cc, psources)
-                build(tree, draintest + "-mutant", cc, dsources)
-                try:
-                    test_drain(draintest + "-mutant")
-                    panel.test(mutant, src, work)
-                except (
-                    Failure,
-                    panel.Failure,
-                    subprocess.TimeoutExpired,
-                    subprocess.CalledProcessError,
-                ):
-                    print(
-                        "i86 panel mutant %d of %d rejected: %s"
-                        % (number, len(panel.MUTANTS), name),
-                        flush=True,
-                    )
-                    continue
-                raise Failure("panel mutant %d survives: %s: %r" % (number, name, old))
+            run_mutants(src, work, "panel", len(panel.MUTANTS))
             print("%d mutants fail the panel display test" % len(panel.MUTANTS))
         except (Failure, subprocess.TimeoutExpired, subprocess.CalledProcessError) as failure:
             sys.stderr.write("i86 check: %s\n" % failure)

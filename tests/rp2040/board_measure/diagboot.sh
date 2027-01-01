@@ -28,7 +28,12 @@
 # diagnostic kernel reports, then swap under load. A DIAGNOSTIC kernel panics
 # K68 if sched() selects a lock or buffer holder for swap-out.
 # usage: sh diagboot.sh DIR	(DIR holds these scripts, absolute)
-here=${1?usage: sh diagboot.sh DIR}
+if test $# -lt 1
+then
+	echo "usage: sh diagboot.sh DIR"
+	exit 1
+fi
+here=$1
 sysctl kern.version
 sysctl kern.securelevel
 sysctl machdep.diag_stats
@@ -38,7 +43,7 @@ n=1
 while test $n -le 5
 do
 	echo "### swap load $n"
-	time sh $here/swapload.sh 50
+	time sh $here/swapload.sh $here x x x x x
 	n=`expr $n + 1`
 done
 sync

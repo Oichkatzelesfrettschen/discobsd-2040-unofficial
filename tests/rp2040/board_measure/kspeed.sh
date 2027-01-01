@@ -29,14 +29,23 @@
 # concurrent process loops that compete for the one user window. The same
 # root runs under each kernel, so the kernel is the only difference.
 # usage: sh kspeed.sh DIR [RUNS]	(DIR holds these scripts)
-here=${1?usage: sh kspeed.sh DIR [RUNS]}
-runs=${2-5}
+if test $# -lt 1
+then
+	echo "usage: sh kspeed.sh DIR [RUNS]"
+	exit 1
+fi
+here=$1
+runs=5
+if test $# -ge 2
+then
+	runs=$2
+fi
 sysctl kern.version
 r=1
 while test $r -le $runs
 do
 	echo "### proc run=$r"
-	time sh $here/forks.sh 100
+	time sh $here/forks.sh x x x x x x x x x x
 	echo "### pipe run=$r"
 	time sh -c 'dd if=/dev/zero bs=1k count=1024 | dd bs=1k of=/dev/null'
 	echo "### file run=$r"
@@ -44,7 +53,7 @@ do
 	rm /tmp/kspeed
 	sync
 	echo "### swap run=$r"
-	time sh $here/swapload.sh 30
+	time sh $here/swapload.sh $here x x x
 	r=`expr $r + 1`
 done
 echo "### done"

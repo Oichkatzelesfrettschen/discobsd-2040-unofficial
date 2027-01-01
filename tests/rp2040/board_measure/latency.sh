@@ -29,7 +29,11 @@
 # idle and with one CPU-bound process. time(1) gives the total of each block;
 # the figure is a mean per operation, not a distribution. Run as root.
 # usage: sh latency.sh [RUNS]
-runs=${1-5}
+runs=5
+if test $# -ge 1
+then
+	runs=$1
+fi
 k=machdep.picocalc.battery
 a="$k $k $k $k $k $k $k $k $k $k"
 a="$a $a $a $a $a $a $a $a $a $a"
@@ -44,7 +48,7 @@ do
 		pid=
 		if test $load = loaded
 		then
-			/usr/bin/cm-Os >/dev/null &
+			sh -c 'while :; do :; done' &
 			pid=$!
 			sleep 2
 		fi

@@ -30,7 +30,12 @@
 # with the counters read between steps. Output goes to the console: a log
 # file would add root writes to the count.
 # usage: sh storage.sh DIR	(DIR holds snap.sh)
-here=${1?usage: sh storage.sh DIR}
+if test $# -lt 1
+then
+	echo "usage: sh storage.sh DIR"
+	exit 1
+fi
+here=$1
 cd /tmp
 echo 'char *ctime(long *); long time(long *); int printf(char *, ...);' >d.c
 echo 'int main(void) { long t = time(0); printf("%s", ctime(&t)); return 0; }' >>d.c

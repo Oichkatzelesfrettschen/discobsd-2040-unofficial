@@ -28,7 +28,11 @@
 # order each round so that no level keeps one position. Run as root, which
 # clearing the XIP cache counters requires.
 # usage: sh coremark.sh [ROUNDS]
-rounds=${1-10}
+rounds=10
+if test $# -ge 1
+then
+	rounds=$1
+fi
 levels="Og O1 O2 O3 Os Oz O2lto O3lto O3ltou"
 for l in $levels
 do

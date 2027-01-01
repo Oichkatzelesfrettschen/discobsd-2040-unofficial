@@ -30,15 +30,20 @@
 # and keep the boot's messages, which carry the LCD render stack's unused
 # bytes.
 # usage: sh stack.sh DIR	(DIR holds snap.sh)
-here=${1?usage: sh stack.sh DIR}
+if test $# -lt 1
+then
+	echo "usage: sh stack.sh DIR"
+	exit 1
+fi
+here=$1
 sh $here/snap.sh before
 cd /tmp
 echo 'int main(void) { return 0; }' >s.c
 cc -o s s.c
-find /usr -print | wc -l &
-du -s /usr &
-tar cf /dev/null /bin &
-wait
+# One at a time: three walkers at once exhaust the 18-slot file table.
+find /usr -print | wc -l
+du -s /usr
+tar cf /dev/null /bin
 ls -lR /etc | sort | head -5
 if test -f /usr/tests/rp2040/sigtest
 then

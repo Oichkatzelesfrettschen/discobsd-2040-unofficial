@@ -24,11 +24,15 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-# Start COUNT processes one after another: each turn of the loop runs
-# expr(1).
-# usage: sh forks.sh COUNT
-i=0
-while test $i -lt ${1-100}
+# Start ten processes for each argument, one after another. The arguments
+# are the turn counter, so the loop needs no command substitution: a pipe
+# takes file table slots that concurrent loops run out of.
+# usage: sh forks.sh x [x ...]
+tens="1 2 3 4 5 6 7 8 9 10"
+for i
 do
-	i=`expr $i + 1`
+	for j in $tens
+	do
+		expr $j + 1 >/dev/null
+	done
 done

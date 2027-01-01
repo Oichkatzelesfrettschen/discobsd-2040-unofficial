@@ -26,9 +26,16 @@
 #
 # Run three process loops at once, so that the one user window is exchanged
 # among them.
-# usage: sh swapload.sh COUNT	(run from the directory's absolute path)
-d=`dirname $0`
-sh $d/forks.sh ${1-30} &
-sh $d/forks.sh ${1-30} &
-sh $d/forks.sh ${1-30} &
+# usage: sh swapload.sh DIR x [x ...]	(DIR holds forks.sh; one x per ten
+# processes in each loop)
+if test $# -lt 2
+then
+	echo "usage: sh swapload.sh DIR x [x ...]"
+	exit 1
+fi
+d=$1
+shift
+sh $d/forks.sh "$@" &
+sh $d/forks.sh "$@" &
+sh $d/forks.sh "$@" &
 wait

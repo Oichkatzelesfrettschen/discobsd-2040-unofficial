@@ -38,7 +38,12 @@ then
 	echo "panic.sh: set GIZMOBSD_BOARD_PANIC=run to arm; nothing done"
 	exit 1
 fi
-index=${2?usage: sh panic.sh k09 or fault, then INDEX}
+if test $# -lt 2
+then
+	echo "usage: GIZMOBSD_BOARD_PANIC=run sh panic.sh k09|fault INDEX"
+	exit 1
+fi
+index=$2
 sysctl kern.version
 level=`sysctl -n kern.securelevel`
 if test "$level" != 0 -a "$level" != -1

@@ -177,6 +177,71 @@ Use the stack probe below with `basename dirname comm head fold`, GNU17 for
 the original definitions and C17 for their replacements. This excludes
 stdio frames, heap peaks and interrupt costs.
 
+### Packed block thresholds for W21
+
+The 33 pack entries of the full manifest at `e66fce6b3` give two files
+within 64 bytes of the next lower data block count with this compiler.
+For a positive packed length P, the reduction required to free a data
+block is 1 + ((P - 1) mod 1024). This also gives 1024 at exact multiples.
+The installed hard links determine which length matters.
+
+| Packed file | Names from W21 | Packed bytes | Bytes to shed |
+| --- | --- | ---: | ---: |
+| /usr/bin/menu | | 9244 | 28 |
+| /usr/libexec/getty | | 13341 | 29 |
+| /sbin/adminbox | adminbox, timeout | 23922 | 370 |
+| /bin/box | mv, cat | 27158 | 534 |
+| /usr/bin/textbox | nl | 30486 | 790 |
+| /usr/bin/utilbox | basename, more | 45021 | 989 |
+
+After the full build, read the pack lines in `distrib/rp2040/_manifest`
+and run `tools/bin/rp2040/hsaout -s` on each corresponding raw file
+under `distrib/obj/destdir.rp2040`. The packed column gives P. Compare
+the link and target lines for the listed names. Rebuild the partition
+to verify a gain after any code change. The distances identify candidates.
+
+### Failure and storage boundaries in comm
+
+The host test in `usr.bin/textbox/tests/run.sh` compiles the applet with
+the port's getline and getdelim over a selective realloc refusal. For
+two equal input lines of L data bytes each, capacity per record starts
+at 128 and doubles until it holds L + 2 bytes including newline and NUL.
+The test refuses each request in turn, including the initial request on
+each side. A refusal must name the failing operand on standard error,
+exit with status one and leave stdout empty on these single-line inputs.
+Two controls permit every allocation. A reader that treats every failure
+with a clear stream error bit as EOF silently succeeds on the first
+refusal and fails the oracle. Host stdio keeps its own allocator.
+
+A separate ILP32 experiment at `e66fce6b3` runs the same three sources with
+the port's `lib/libc/gen/malloc.c` under qemu-i386. Rename malloc, realloc,
+free and sbrk in the allocator object, bind only record reallocation and
+release to it, and use a fresh 1024-byte-aligned arena for each process.
+The sbrk double advances by the requested increment up to a 512 KiB
+ceiling and returns the old break. Feed two separately opened copies of
+one file containing L letters a and a newline to `comm -12`. Check the
+exact output and read the break displacement at exit. This allocator
+retains arena space when it frees a block.
+
+| L per input | Two live record capacities in bytes | Arena displacement in bytes |
+| ---: | ---: | ---: |
+| 2,047 | 8,192 | 13,312 |
+| 16,382 | 32,768 | 52,224 |
+| 16,383 | 65,536 | 102,400 |
+| 32,766 | 65,536 | 102,400 |
+| 32,767 | 131,072 | 201,728 |
+
+At the last step, the terminator forces both buffers to double. When
+in-place growth fails, realloc holds the old block until the copy
+completes. The break also includes headers, page rounding and free
+space. Capping the arena at 196608 - 37117 - 288 - 2910 = 156293 bytes
+leaves the 32,766 case intact and makes the 32,767 case report allocation
+failure after 135,168 bytes of arena growth. The cap subtracts the linked
+text, data and BSS from the process window. It still omits stacks,
+arguments, stdio storage and loader alignment. This counterexample rules
+out predicting fit from the live buffer sum. The cutoff on a running
+RP2040 depends on layout and input history.
+
 ### Reproduction and next measurements
 
 Use the build commands below in clean worktrees for each side. For the
@@ -201,7 +266,7 @@ tools/bin/rp2040/fsutil -v --partition=1 "$image"
 
 | Priority | Remaining question | Deciding test |
 | --- | --- | --- |
-| 1 | Does comm stay inside the process window when both records grow? | Inject allocation failure during first read and subsequent growth, measure heap and stack together on the target, and require a failing status with no false EOF. |
+| 1 | Does comm stay inside the process window when both records grow? | Measure heap and stack together on the target around the modeled jumps, vary record order and require a failing status with no false EOF on exhaustion. |
 | 2 | Can fold support -s with bounded storage? | Exercise delayed blank selection, tab replay, backspace and carriage return across segment boundaries. Reject a design that allocates the requested width on startup or silently splits characters. |
 | 3 | Which Issue 8 pathname displays require separate treatment? | Check newline-containing names, exact stderr, exit status and multi-file headings for basename, dirname, head, wc and cksum. Preserve the historical single-byte profile until locale witnesses exist. |
 | 4 | Does early head termination leave a seekable descriptor correctly positioned? | Observe the inherited offset after one byte and one line, including read-ahead, repeated stdin and short reads. Check the target ILP32 conversion limits. |

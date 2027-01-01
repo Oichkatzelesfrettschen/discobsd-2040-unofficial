@@ -253,6 +253,18 @@ build unexpand unexpand.c eprintf.c ealloc.c fshut.c strtonum.c rune.c \
 expand "$WORK/tabs.in" | unexpand -a > "$WORK/unexpand.want"
 check "unexpand -a" "$WORK/unexpand.got" "$WORK/unexpand.want"
 
+# Exercise suppression, repeated options and both end-of-file paths.
+build comm comm.c
+printf 'a\nb\nb\nd\n' > "$WORK/comm.left"
+printf 'b\nc\nd\ne\n' > "$WORK/comm.right"
+for flags in '' -1 -2 -3 -12 -13 -23 -123 -221; do
+    LC_ALL=C comm ${flags:+"$flags"} "$WORK/comm.left" "$WORK/comm.right" > "$WORK/comm.want"
+    "$WORK/comm" ${flags:+"$flags"} "$WORK/comm.left" "$WORK/comm.right" > "$WORK/comm.got"
+    check "comm $flags" "$WORK/comm.got" "$WORK/comm.want"
+done
+"$WORK/comm" -23 - /dev/null < "$WORK/comm.left" > "$WORK/comm.got"
+check "comm reads first column from stdin" "$WORK/comm.got" "$WORK/comm.left"
+
 # --- mkfifo (not shipped in the box; built and probed for completeness) ---
 build mkfifo mkfifo.c eprintf.c mode.c
 "$WORK/mkfifo" "$WORK/fifo.test"

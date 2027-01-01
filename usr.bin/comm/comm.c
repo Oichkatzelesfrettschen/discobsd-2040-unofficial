@@ -3,181 +3,108 @@
 
 #define LB 256
 
-int      rd(FILE *, char *);
-void     wr(char *, int);
-void     copy(FILE *, char *, int);
-int      compare(char *, char *);
-FILE    *openfil(char *);
+static FILE *
+openfil(const char *name)
+{
+    FILE *file;
 
-int one;
-int two;
-int three;
+    if (name[0] == '-' && name[1] == '\0')
+        return stdin;
+    file = fopen(name, "r");
+    if (file == NULL) {
+        perror(name);
+        exit(1);
+    }
+    return file;
+}
 
-char    *ldr[3];
+static int
+read_record(FILE *file, char buf[LB])
+{
+    for (int i = 0; i < LB; ++i) {
+        int c = getc(file);
 
-FILE *ib1;
-FILE *ib2;
+        if (c == EOF)
+            return 0;
+        if (c == '\n' || i == LB - 1) {
+            buf[i] = '\0';
+            return 1;
+        }
+        buf[i] = (char)c;
+    }
+    return 0;
+}
+
+static int
+record_order(const char *a, const char *b)
+{
+    while (*a == *b && *a != '\0') {
+        ++a;
+        ++b;
+    }
+    return *a - *b;
+}
+
+static unsigned hidden;
+
+static void
+write_column(const char *record, int column)
+{
+    if (hidden & (1u << column))
+        return;
+    int tabs = (column >= 1 && !(hidden & 1)) +
+               (column == 2 && !(hidden & 2));
+    printf("%s%s\n", "\t\t" + (2 - tabs), record);
+}
 
 int
-main(argc,argv)
-int      argc;
-char    *argv[];
+main(int argc, char **argv)
 {
-    int l;
-    char    lb1[LB],lb2[LB];
+    char left[LB], right[LB];
+    hidden = 0;
 
-    ldr[0] = "";
-    ldr[1] = "\t";
-    ldr[2] = "\t\t";
-    if(argc > 1)  {
-        if(*argv[1] == '-' && argv[1][1] != 0) {
-            l = 1;
-            while(*++argv[1]) {
-                switch(*argv[1]) {
-                case'1':
-                    if(!one) {
-                        one = 1;
-                        ldr[1][0] =
-                        ldr[2][l--] = '\0';
-                    }
-                    break;
-                case '2':
-                    if(!two) {
-                        two = 1;
-                        ldr[2][l--] = '\0';
-                    }
-                    break;
-                case '3':
-                    three = 1;
-                    break;
-                default:
-                fprintf(stderr,"comm: illegal flag\n");
-                exit(1);
-                }
+    if (argc > 1 && argv[1][0] == '-' && argv[1][1] != '\0') {
+        for (const char *p = argv[1] + 1; *p != '\0'; ++p) {
+            if (*p < '1' || *p > '3') {
+                fprintf(stderr, "comm: illegal flag\n");
+                return 1;
             }
-            argv++;
-            argc--;
+            hidden |= 1u << (*p - '1');
+        }
+        --argc;
+        ++argv;
+    }
+    if (argc < 3) {
+        fprintf(stderr, "comm: arg count\n");
+        return 1;
+    }
+
+    FILE *first = openfil(argv[1]);
+    FILE *second = openfil(argv[2]);
+    int have_left = read_record(first, left);
+    int have_right = read_record(second, right);
+
+    while (have_left || have_right) {
+        int order;
+
+        if (!have_left)
+            order = 1;
+        else if (!have_right)
+            order = -1;
+        else
+            order = record_order(left, right);
+
+        if (order < 0) {
+            write_column(left, 0);
+            have_left = read_record(first, left);
+        } else if (order > 0) {
+            write_column(right, 1);
+            have_right = read_record(second, right);
+        } else {
+            write_column(left, 2);
+            have_left = read_record(first, left);
+            have_right = read_record(second, right);
         }
     }
-
-    if(argc < 3) {
-        fprintf(stderr,"comm: arg count\n");
-        exit(1);
-    }
-
-    ib1 = openfil(argv[1]);
-    ib2 = openfil(argv[2]);
-
-
-    if(rd(ib1,lb1) < 0) {
-        if(rd(ib2,lb2) < 0) exit(0);
-        copy(ib2,lb2,2);
-    }
-    if(rd(ib2,lb2) < 0) copy(ib1,lb1,1);
-
-    while(1) {
-
-        switch(compare(lb1,lb2)) {
-
-            case 0:
-                wr(lb1,3);
-                if(rd(ib1,lb1) < 0) {
-                    if(rd(ib2,lb2) < 0) exit(0);
-                    copy(ib2,lb2,2);
-                }
-                if(rd(ib2,lb2) < 0) copy(ib1,lb1,1);
-                continue;
-
-            case 1:
-                wr(lb1,1);
-                if(rd(ib1,lb1) < 0) copy(ib2,lb2,2);
-                continue;
-
-            case 2:
-                wr(lb2,2);
-                if(rd(ib2,lb2) < 0) copy(ib1,lb1,1);
-                continue;
-        }
-    }
-}
-
-int
-rd(file,buf)
-FILE *file;
-char *buf;
-{
-    register int i, c;
-    i = 0;
-    while((c = getc(file)) != EOF) {
-        *buf = c;
-        if(c == '\n' || i > LB-2) {
-            *buf = '\0';
-            return(0);
-        }
-        i++;
-        buf++;
-    }
-    return(-1);
-}
-
-void
-wr(str,n)
-    char    *str;
-    int      n;
-{
-    switch(n) {
-
-        case 1:
-            if(one) return;
-            break;
-
-        case 2:
-            if(two) return;
-            break;
-
-        case 3:
-            if(three)   return;
-    }
-    printf("%s%s\n",ldr[n-1],str);
-}
-
-void
-copy(ibuf,lbuf,n)
-FILE *ibuf;
-char *lbuf;
-int n;
-{
-    do {
-        wr(lbuf,n);
-    } while(rd(ibuf,lbuf) >= 0);
-
-    exit(0);
-}
-
-int
-compare(a,b)
-    char    *a,*b;
-{
-    register char *ra,*rb;
-
-    ra = --a;
-    rb = --b;
-    while(*++ra == *++rb)
-        if(*ra == '\0') return(0);
-    if(*ra < *rb)   return(1);
-    return(2);
-}
-
-FILE *
-openfil(s)
-char *s;
-{
-    FILE *b;
-    if(s[0]=='-' && s[1]==0)
-        b = stdin;
-    else if((b=fopen(s,"r")) == NULL) {
-        perror(s);
-        exit(1);
-    }
-    return(b);
+    return 0;
 }

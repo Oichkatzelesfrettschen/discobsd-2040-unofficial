@@ -1917,6 +1917,92 @@ check-file-status-mutants: \
 hostkern32.o: hostkern.c hostkern.h
 	${HOST_CC} ${HARNESS_CFLAGS} ${ILP32} -c -o $@ hostkern.c
 
+# The reported hang and scheduling claims: sleep(), wakeup(), swtch(),
+# sched(), the script exec, the text restore and release of swap and the audio
+# write, extracted together and run against a modeled context switch and
+# block device. Each mutant fails first at the check named here.
+HANG_CLAIMS_MUTANTS=	script-locked interpreted-ignored band-guard \
+    band-guard-moved moved-priorities restore-keeps-error nice-weight \
+    release-unlocked floor-unweighted rank-ignores-nice nice-unsigned \
+    body-read-ignored
+HANG_CLAIMS_SRC=	${TOPSRC}/sys/kern/kern_synch.c \
+    ${TOPSRC}/sys/kern/vm_sched.c ${TOPSRC}/sys/kern/ufs_bio.c \
+    ${TOPSRC}/sys/kern/sys_inode.c ${TOPSRC}/sys/kern/exec_aout.c \
+    ${TOPSRC}/sys/kern/kern_exec.c ${TOPSRC}/sys/kern/exec_script.c \
+    ${TOPSRC}/sys/kern/exec_conf.c ${TOPSRC}/sys/kern/kern_sysctl.c \
+    ${TOPSRC}/sys/arch/rp2040/dev/picopcm.c \
+    ${TOPSRC}/sys/arch/rp2040/dev/picokbd.c ${TOPSRC}/sys/sys/proc.h
+# Plain char is unsigned, as the ARM EABI has it.
+HANG_CLAIMS_CFLAGS=	${KERN_CFLAGS} -funsigned-char -Wno-unused-parameter \
+    -Wno-int-to-pointer-cast -Wno-pointer-to-int-cast
+HANG_CLAIMS_DEPS=	hang_claims_test.c hang_claims_types.h hostkern.h \
+    hostkern_kern.c hostkern32.o ${MACHINE_STAMP} \
+    ${TOPSRC}/sys/arch/rp2040/dev/picopcm.h
+
+hang_claims_functions.c: hang_claims_extract.py swap_ioctl_extract.py \
+    ${HANG_CLAIMS_SRC}
+	${PYTHON} hang_claims_extract.py --root ${TOPSRC} --output $@
+
+hang_claims_test32: hang_claims_functions.c ${HANG_CLAIMS_DEPS}
+	${HOST_CC} ${HANG_CLAIMS_CFLAGS} ${ILP32} -DHK_ILP32 \
+	    -DHANG_CLAIMS_FUNCTIONS='"hang_claims_functions.c"' \
+	    -o $@ hang_claims_test.c hostkern_kern.c hostkern32.o
+
+.for mutation in ${HANG_CLAIMS_MUTANTS}
+hang_claims_${mutation}.mutant.c: hang_claims_extract.py swap_ioctl_extract.py \
+    ${HANG_CLAIMS_SRC}
+	${PYTHON} hang_claims_extract.py --root ${TOPSRC} --output $@ \
+	    --mutation ${mutation}
+
+# The variable release-unlocked leaves unused stays declared.
+hang_claims_${mutation}.mutant.test: hang_claims_${mutation}.mutant.c \
+    ${HANG_CLAIMS_DEPS}
+	${HOST_CC} -Ihang_claims_${mutation}.mutant.include \
+	    ${HANG_CLAIMS_CFLAGS} -Wno-unused-variable ${ILP32} -DHK_ILP32 \
+	    -DHANG_CLAIMS_FUNCTIONS='"hang_claims_${mutation}.mutant.c"' \
+	    -o $@ hang_claims_test.c hostkern_kern.c hostkern32.o
+.endfor
+
+check-hang-claims-mutants: \
+    ${HANG_CLAIMS_MUTANTS:@mutation@hang_claims_${mutation}.mutant.test@}
+	@set -eu; for mutation in ${HANG_CLAIMS_MUTANTS}; do \
+		output=hang_claims_$$mutation.mutant.out; \
+		if ./hang_claims_$$mutation.mutant.test >$$output 2>&1; then \
+			status=0; else status=$$?; fi; \
+		case $$mutation in \
+		script-locked) expected='a self-naming script sleeps on nothing' ;; \
+		interpreted-ignored) expected='a script gets one interpreter level' ;; \
+		band-guard) expected='sched swaps a napping audio writer out' ;; \
+		band-guard-moved|moved-priorities) expected='the audio writer is dispatched before a buffer free-list waiter' ;; \
+		restore-keeps-error) expected='a restore after a failed restore succeeds with no sleep between' ;; \
+		nice-weight) expected='a p_nice 16 process comes in once p_time saturates' ;; \
+		floor-unweighted) expected='a p_nice 4 process keeps its smaller share of the window' ;; \
+		rank-ignores-nice) expected='the lower p_nice of two swapped-out candidates comes in' ;; \
+		nice-unsigned) expected='a p_nice -20 process has a priority below PUSER' ;; \
+		body-read-ignored) expected='a failed read of the text body fails the restore' ;; \
+		release-unlocked) expected='two cross execs that both hold the new image sleep on each other' ;; \
+		esac; \
+		case $$mutation in \
+		restore-keeps-error) also='sched spares a second process whose text read was good' ;; \
+		nice-weight) also='a p_nice 20 process comes in once p_time saturates' ;; \
+		*) also=$$expected ;; \
+		esac; \
+		first=$$(grep -m 1 'FAIL ' $$output || true); \
+		case $$first in \
+		*": $$expected") matched=1 ;; \
+		*) matched=0 ;; \
+		esac; \
+		if [ "$$status" -ne 1 ] || [ "$$matched" -ne 1 ] || \
+		    ! grep -qF -- ": $$also" $$output; then \
+			cat $$output >&2; \
+			echo "FAIL hang claims $$mutation mutation rejection" >&2; \
+			exit 1; \
+		fi; \
+		echo "PASS hang claims $$mutation mutation rejected"; \
+	done
+
+.PHONY: check-hang-claims-mutants
+
 # prf_test.c includes ttycheckoutq() as sys/kern/tty.c defines it.
 prf_ttycheckoutq.c: ${TTY_SRC}
 	{ sed -n '/^enum .*TTMAXHIWAT/p' ${TTY_SRC}; echo int; \
@@ -4200,6 +4286,7 @@ check-ilp32:
 	    ptrace_test32 rlimit_growth_test32 check-rlimit-growth-mutants \
 	    exec_clear_test32 check-exec-clear-mutants \
 	    exec_script_lock_test32 check-exec-script-lock-mutants \
+	    hang_claims_test32 check-hang-claims-mutants \
 	    sendsig_stack_limit_test32 check-sendsig-stack-limit-mutants \
 	    mem_span_endpoint-admission.mutant32.test \
 	    check-tty-local-mode-ilp32-mutant \
@@ -4248,6 +4335,7 @@ check-ilp32:
 	${TEST_EXECUTION} run kernel.rlimit-growth.ilp32 -- ./rlimit_growth_test32
 	${TEST_EXECUTION} run kernel.exec-clear.ilp32 -- ./exec_clear_test32
 	${TEST_EXECUTION} run kernel.exec-script-lock.ilp32 -- ./exec_script_lock_test32
+	${TEST_EXECUTION} run kernel.hang-claims.ilp32 -- ./hang_claims_test32
 	${TEST_EXECUTION} run kernel.sendsig-stack-limit.ilp32 -- \
 	    ./sendsig_stack_limit_test32
 	@if ./mem_span_endpoint-admission.mutant32.test \
@@ -4355,6 +4443,7 @@ check-ilp32:
 	${TEST_EXECUTION} skip kernel.mem-span.ilp32 "check-kernel-ilp32: ${HOST_CC} cannot compile and execute ILP32 binaries"
 	${TEST_EXECUTION} skip kernel.ptrace.ilp32 "check-kernel-ilp32: ${HOST_CC} cannot compile and execute ILP32 binaries"
 	${TEST_EXECUTION} skip kernel.rlimit-growth.ilp32 "check-kernel-ilp32: ${HOST_CC} cannot compile and execute ILP32 binaries"
+	${TEST_EXECUTION} skip kernel.hang-claims.ilp32 "check-kernel-ilp32: ${HOST_CC} cannot compile and execute ILP32 binaries"
 	${TEST_EXECUTION} skip kernel.exec-clear.ilp32 "check-kernel-ilp32: ${HOST_CC} cannot compile and execute ILP32 binaries"
 	${TEST_EXECUTION} skip kernel.sendsig-stack-limit.ilp32 "check-kernel-ilp32: ${HOST_CC} cannot compile and execute ILP32 binaries"
 	${TEST_EXECUTION} skip kernel.usercopy-span.ilp32 "check-kernel-ilp32: ${HOST_CC} cannot compile and execute ILP32 binaries"

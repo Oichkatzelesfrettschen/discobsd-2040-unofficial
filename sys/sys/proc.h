@@ -48,7 +48,7 @@ struct  proc {
             char    P_pri;          /* priority, negative is high */
             char    P_cpu;          /* cpu usage for scheduling */
             char    P_time;         /* resident time for scheduling */
-            char    P_nice;         /* nice for cpu usage */
+            signed char P_nice;     /* nice for cpu usage, PRIO_MIN to PRIO_MAX */
             char    P_slptime;      /* secs sleeping */
             char    P_ptracesig;    /* used between parent & traced child */
             u_short P_realtick;     /* ITIMER_REAL deadline tick */

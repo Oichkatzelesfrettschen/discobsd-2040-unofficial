@@ -5,16 +5,31 @@
 #
 # A push to main runs the rp2040 job's fixed short set: the warning-free
 # build, the kernel headroom, the flash image, the UF2 validation, the lint
-# tier, the changed-comment and changed-text checks and the Renode UART0
-# boot. A pull request runs the part of that set that takes seconds: the
+# tier and the changed-comment and changed-text checks; the renode job adds
+# the SD protocol check and the Renode UART0 boot on its own runner. A pull
+# request runs the part of the rp2040 set that takes seconds: the
 # toolchain install, the lint tier and the changed-comment and changed-text
 # checks; the build, the headroom, the flash image, the UF2 validation, the
 # panel program replay and the Renode boot wait for the merge to main, and
 # the local gates over the changed files carry what the pull request
 # changes. The job keeps one name on every event because branch protection
-# requires that name. The nightly run, on main, and a manual dispatch, on
-# the ref it names, add every other tier and every other job (FULL_GATES);
-# a nightly that fails opens or updates one issue (the nightly-report job).
+# requires that name. The weekly scheduled run, on main, and a manual
+# dispatch, on the ref it names, add every other tier and every other job
+# (FULL_GATES); a scheduled run that fails opens or updates one issue (the
+# nightly-report job).
+#
+# Every job runs on a self-hosted runner in an Ubuntu 24.04 container, so
+# the apt steps install the same arm-none-eabi-gcc 13.2.1 a hosted
+# ubuntu-24.04 runner did. The renode job takes the runner labeled
+# gizmo-renode and every other job the one labeled gizmo-ubuntu-24.04; each
+# runner takes one job at a time. Artifact uploads are continue-on-error: the
+# account's artifact storage quota can be full, and the logs of a failed
+# gate are also in the job log. The repository is public, so the repository
+# setting that holds workflows from every outside contributor for approval
+# must stay on, and the rp2040 job also skips a pull request whose head lives
+# in another repository; GitHub counts that skip as the required check
+# passing, so such a pull request is verified by a run from a branch of this
+# repository before it merges.
 name: firmware
 
 on:
@@ -23,7 +38,7 @@ on:
       - main
   pull_request:
   schedule:
-    - cron: '17 9 * * *'
+    - cron: '17 9 * * 0'
   workflow_dispatch:
 
 # A run that enters the group of its pull request or pushed branch cancels
@@ -49,7 +64,7 @@ env:
   # the SHA-256 the release page publishes for that archive.
   RENODE_VERSION: '1.17.0'
   RENODE_SHA256: 'd64cffde48e72064ba9e87ff34e186cb7aa8d8f296dec9bbbcd6a8b76ae7fd76'
-  # 'true' on the nightly schedule and on a manual dispatch, the two events
+  # 'true' on the weekly schedule and on a manual dispatch, the two events
   # that run every tier. A step outside the short set carries
   # "if: env.FULL_GATES == 'true'"; a job outside it repeats the event test,
   # since a job-level condition cannot read env.
@@ -58,20 +73,13 @@ env:
 jobs:
   rp2040:
     name: rp2040 kernel, flash image and gates
-    runs-on: ubuntu-24.04
-    # A full run on main measured about 65 minutes; the asynchronous system
-    # trap tier adds 10.1. Hosted runners vary by about 25 percent between
-    # runs (the same steps took 899 and 1,098 seconds in the host tier), so
-    # the limit covers a slow runner's 94 minutes with margin, plus the
-    # qemu tier's C17 math family, which adds up to 25 more. On 2026-11-21 the
-    # host tier alone took 36 minutes (run 44844712110) and every later tier
-    # took 85 minutes in a run that skipped the host tier (44849576870, its SD
-    # system tier ended by the idle timeout after 13 of up to 24 minutes), so a
-    # passing run needs about 130 minutes or more. The first fully passing run,
-    # dispatch 44895879561, took 148 minutes (host tier 2,490 s, asynchronous
-    # system trap tier 690 s, SD system tier 1,083 s). Runner variance adds to
-    # that, and the host tier grows with the i86 mutant lists, so the bound is
-    # 210.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, gizmo-ubuntu-24.04]
+    # The last fully passing run with one job (dispatch 52988904303) took 156
+    # minutes: host tier 4,303 s, qemu 792 s, cross 446 s. Without the i86
+    # host tests and the Renode tiers this job is about 72
+    # minutes by the same figures. Hosted runners vary by about 25 percent, and
+    # the bound keeps the earlier margin until a run measures the split.
     timeout-minutes: 210
     steps:
       - uses: actions/checkout@v4
@@ -101,7 +109,9 @@ jobs:
           echo "CHANGED_COMMENT_HEAD=$resolved_head" >> "$GITHUB_ENV"
 
       # bmake drives the tree; share/mk/sys.mk picks byacc over bison on
-      # Linux, flex as LEX, mandoc for the manual pages and "vim -es -u
+      # Linux, flex as LEX, mandoc for the manual pages (groff-base gives
+      # the nroff that games/cribbage formats its instructions with; a hosted
+      # image carried it, an Ubuntu container does not) and "vim -es -u
       # NONE" where no ex is installed, and pulls the BSD string and
       # arc4random functions from libbsd-overlay through pkg-config.
       # sys/arch/rp2040/test/swapram's Makefile is written for GNU make,
@@ -135,7 +145,7 @@ jobs:
           CI_APT_ARCHIVES="$HOME/apt-archives" sh tools/ci_apt_install.sh \
             bmake make build-essential cmake git clang cflow cscope ripgrep jq \
             gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi \
-            byacc bison flex libbsd-dev libfuse-dev pkg-config mandoc vim \
+            byacc bison flex libbsd-dev libfuse-dev pkg-config mandoc groff-base vim \
             python3 python3-pil libusb-1.0-0-dev \
             shellcheck pipx qemu-user python3-capstone python3-pyelftools \
             python3-unicorn gcc-multilib strace \
@@ -157,11 +167,14 @@ jobs:
         with:
           path: ~/picotool-install
           key: picotool-${{ env.PICOTOOL_VERSION }}-ubuntu-24.04
+      # The sources go under RUNNER_TEMP, which the runner empties for each
+      # job: a runner that keeps its home directory between jobs would
+      # otherwise find the clones of the job before.
       - name: Build picotool
         if: github.event_name != 'pull_request' && steps.picotool-cache.outputs.cache-hit != 'true'
         run: |
-          mkdir -p "$HOME/picotool-src"
-          cd "$HOME/picotool-src"
+          mkdir "$RUNNER_TEMP/picotool-src"
+          cd "$RUNNER_TEMP/picotool-src"
           git clone --depth 1 --branch "$PICOTOOL_VERSION" \
             --recurse-submodules --shallow-submodules \
             https://github.com/raspberrypi/pico-sdk.git pico-sdk
@@ -169,7 +182,7 @@ jobs:
             https://github.com/raspberrypi/picotool.git picotool
           cmake -S picotool -B picotool/build \
             -DCMAKE_BUILD_TYPE=Release \
-            -DPICO_SDK_PATH="$HOME/picotool-src/pico-sdk" \
+            -DPICO_SDK_PATH="$RUNNER_TEMP/picotool-src/pico-sdk" \
             -DCMAKE_INSTALL_PREFIX="$HOME/picotool-install"
           cmake --build picotool/build --parallel "$(nproc)"
           cmake --install picotool/build
@@ -370,7 +383,7 @@ jobs:
             --log .build-logs/linux-host.log \
             --status .build-logs/linux-host.status.json \
             --idle-timeout-seconds 300 --timeout-seconds 5400 \
-            -- bmake -k -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 check-host
+            -- bmake -k -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 check-host-shared
 
       # check-signal-sets-cross owns target signatures and Smaller C input;
       # check-signal-sets-qemu owns real-header Cortex-M0 set execution.
@@ -484,6 +497,210 @@ jobs:
             --idle-timeout-seconds 120 --timeout-seconds 240 \
             -- bmake -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 check-panel-gfx-ext
 
+
+      - name: Confirm the images exist
+        if: github.event_name != 'pull_request'
+        run: |
+          ls -l sys/arch/rp2040/compile/PICO/unix.uf2 \
+                sys/arch/rp2040/compile/PICO_DIAG/unix.uf2 \
+                sys/arch/rp2040/compile/PICO_UART/unix.uf2 \
+                sys/arch/rp2040/compile/PICOCALC/unix.uf2 \
+                sys/arch/rp2040/compile/PICOCALC_LEAN/unix.uf2 \
+                sys/arch/rp2040/compile/PICOCALC_LEAN_DIAG/unix.uf2 \
+                distrib/rp2040/flash.uf2
+
+      - name: Retain build and gate logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: rp2040-build-logs
+          path: .build-logs/
+          include-hidden-files: true
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        if: github.event_name != 'pull_request'
+        with:
+          name: gizmobsd-rp2040-firmware
+          path: |
+            sys/arch/rp2040/compile/PICO/unix.uf2
+            sys/arch/rp2040/compile/PICO_DIAG/unix.uf2
+            sys/arch/rp2040/compile/PICO_UART/unix.uf2
+            sys/arch/rp2040/compile/PICOCALC/unix.uf2
+            sys/arch/rp2040/compile/PICOCALC_LEAN/unix.uf2
+            sys/arch/rp2040/compile/PICOCALC_LEAN_DIAG/unix.uf2
+            distrib/rp2040/flash.uf2
+          if-no-files-found: error
+
+      # cleanall destroys the images and logs retained above, so the
+      # residue check runs last: every file the build and the gates wrote
+      # must be removed by a clean target or named in
+      # tools/clean-residue-allow.txt.
+      - name: Check that cleanall leaves no residue
+        if: env.FULL_GATES == 'true'
+        timeout-minutes: 10
+        run: |
+          "$PYTHON" tools/run_logged_gate.py \
+            --label linux-clean-residue \
+            --log .build-logs/linux-clean-residue.log \
+            --status .build-logs/linux-clean-residue.status.json \
+            --idle-timeout-seconds 300 --timeout-seconds 540 \
+            -- bmake MACHINE=rp2040 check-clean-residue
+
+  # The STM32 tree: the ten Cortex-M4 kernels, the userland and the tools,
+  # all through the machine registry's stm32 tuple. No gate runs these
+  # binaries; the job establishes that they compile and link, which is the
+  # evidence class that would have caught the unresolved __aeabi_ldivmod
+  # in the kernel link. Userland compiles with -Wall -Wextra -Werror
+  # (WARNERR in share/mk/warnings.mk) and the kernel Makefiles carry
+  # -Wall -Werror. A kernel link that fails stops the build, and any
+  # warning line in the log fails the job.
+  # The Renode tiers. A push to main runs the UART0 boot; the schedule and a
+  # manual dispatch run every tier. Each boots images this job builds
+  # itself, so it runs beside the rp2040 job. The job has its own runner,
+  # labeled gizmo-renode, on a host where Renode keeps the pace the step
+  # limits were sized for: on the gizmo-ubuntu-24.04 runner's host the UART0
+  # boot needed more than 1,260 s against its 840 s limit.
+  renode:
+    name: Renode tiers
+    if: github.event_name != 'pull_request'
+    runs-on: [self-hosted, gizmo-renode]
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The relocation verifier resolves every origin blob at the pinned
+          # pre-migration revision, so a one-commit checkout cannot run it.
+          fetch-depth: 0
+      # bmake drives the tree; share/mk/sys.mk picks byacc over bison on
+      # Linux, flex as LEX, mandoc for the manual pages (groff-base gives
+      # the nroff that games/cribbage formats its instructions with; a hosted
+      # image carried it, an Ubuntu container does not) and "vim -es -u
+      # NONE" where no ex is installed, and pulls the BSD string and
+      # arc4random functions from libbsd-overlay through pkg-config.
+      # sys/arch/renode/test/swapram's Makefile is written for GNU make,
+      # which check-swapram-evac invokes directly.
+      # tools/fsutil/mount.c includes fuse.h and its Makefile asks
+      # pkg-config for the fuse flags, so libfuse-dev is a build dependency
+      # of the host tools the kernel build runs first.
+      # The tiers add: shellcheck and ruff (check-lint), qemu-user for
+      # qemu-arm and libnewlib-arm-none-eabi for the C library the qemu-arm
+      # test programs link (check-qemu: libcalc, libbn, calc, dc), which
+      # gcc-arm-none-eabi does not depend on, and capstone and pyelftools
+      # for the divider verifier (check-cross). ruff comes through pipx: Ubuntu 24.04
+      # packages no ruff and pip refuses the system interpreter. gcc-multilib
+      # gives check-storage-correctness the -m32 build its wall clock cases
+      # need. The 32-bit shell conformance run is the posix-sh job below.
+      # cffi, hypothesis and pytest run check-swap-tier-model in the host
+      # tier, which prints a SKIP without them.
+      - name: Select the apt cache week
+        id: apt-week-renode
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - name: Cache the apt archives
+        uses: actions/cache@v4
+        with:
+          path: ~/apt-archives/*.deb
+          key: apt-renode-${{ steps.apt-week-renode.outputs.week }}-${{ hashFiles('.github/workflows/firmware.yml') }}
+          restore-keys: |
+            apt-renode-
+      - name: Install the host toolchain
+        timeout-minutes: 20
+        run: |
+          CI_APT_ARCHIVES="$HOME/apt-archives" sh tools/ci_apt_install.sh \
+            bmake make build-essential cmake git clang cflow cscope ripgrep jq \
+            gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi \
+            byacc bison flex libbsd-dev libfuse-dev pkg-config mandoc groff-base vim \
+            python3 python3-pil libusb-1.0-0-dev \
+            shellcheck pipx qemu-user python3-capstone python3-pyelftools \
+            python3-unicorn gcc-multilib strace \
+            python3-cffi python3-hypothesis python3-pytest
+          pipx install ruff
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "PYTHON=$(command -v python3)" >> "$GITHUB_ENV"
+      # Ubuntu 24.04 packages no picotool, and the kernel and flash image
+      # rules call "picotool uf2 convert", which arrived in picotool 2.
+      # The build is the upstream one: picotool links against the pico-sdk
+      # at the matching tag. A default install lands the binary in
+      # ${prefix}/bin; PICOTOOL_FLAT_INSTALL moves the whole set under
+      # ${prefix}/picotool instead and is left off.
+      - name: Cache picotool
+        if: github.event_name != 'pull_request'
+        id: picotool-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/picotool-install
+          key: picotool-${{ env.PICOTOOL_VERSION }}-ubuntu-24.04
+      # The sources go under RUNNER_TEMP, which the runner empties for each
+      # job: a runner that keeps its home directory between jobs would
+      # otherwise find the clones of the job before.
+      - name: Build picotool
+        if: github.event_name != 'pull_request' && steps.picotool-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir "$RUNNER_TEMP/picotool-src"
+          cd "$RUNNER_TEMP/picotool-src"
+          git clone --depth 1 --branch "$PICOTOOL_VERSION" \
+            --recurse-submodules --shallow-submodules \
+            https://github.com/raspberrypi/pico-sdk.git pico-sdk
+          git clone --depth 1 --branch "$PICOTOOL_VERSION" \
+            https://github.com/raspberrypi/picotool.git picotool
+          cmake -S picotool -B picotool/build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DPICO_SDK_PATH="$RUNNER_TEMP/picotool-src/pico-sdk" \
+            -DCMAKE_INSTALL_PREFIX="$HOME/picotool-install"
+          cmake --build picotool/build --parallel "$(nproc)"
+          cmake --install picotool/build
+      - name: Put picotool on PATH
+        if: github.event_name != 'pull_request'
+        run: |
+          echo "$HOME/picotool-install/bin" >> "$GITHUB_PATH"
+      - name: Report the toolchain
+        run: |
+          cc --version | head -1
+          arm-none-eabi-gcc --version | head -1
+          qemu-arm --version | head -1
+          shellcheck --version | sed -n 2p
+          ruff --version
+          bmake -V MACHINE 2>/dev/null || true
+          # A pull request installs no picotool: its steps need none.
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            picotool version
+          fi
+      # The logged-gate runner streams combined output, writes an atomic
+      # status receipt, emits heartbeats during quiet work, and terminates
+      # the complete process group at the idle or hard deadline. GitHub's
+      # step and job deadlines remain independent outer bounds.
+      # tools/online-cpus.sh resolves getconf, BSD sysctl and GNU nproc in
+      # that order, then returns one when a host exposes none of them; on
+      # Linux it bounds the count by affinity and the cgroup CPU quota.
+      # Measured on a 12-thread host: the kernel alone
+      # 8.07 s to 1.55 s, the whole world 136.94 s to 31.10 s. Two -j runs
+      # of the world differ from each other in 9 of 3736 artifacts, all of
+      # them timestamps -- seven .a archives, whose member mtimes the
+      # tree's ar records and cannot suppress, and pdc, which prints
+      # __DATE__ and __TIME__; the 1286 library objects those archives
+      # wrap are identical, as is every kernel object.
+      - name: Build the kernel and the userland
+        if: github.event_name != 'pull_request'
+        timeout-minutes: 25
+        run: |
+          "$PYTHON" tools/run_logged_gate.py \
+            --label linux-renode-build \
+            --log .build-logs/linux-renode-build.log \
+            --status .build-logs/linux-renode-build.status.json \
+            --idle-timeout-seconds 600 --timeout-seconds 1200 \
+            -- bmake -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 build
+      - name: Build the flash image
+        if: github.event_name != 'pull_request'
+        timeout-minutes: 15
+        run: |
+          "$PYTHON" tools/run_logged_gate.py \
+            --label linux-renode-flash \
+            --log .build-logs/linux-renode-flash.log \
+            --status .build-logs/linux-renode-flash.status.json \
+            --idle-timeout-seconds 300 --timeout-seconds 600 \
+            -- bmake -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 flash
       # The Renode tiers reuse the PICO_UART and PICOCALC kernels and the
       # flash image built above. Renode needs a dotnet runtime and the
       # fetched peripheral models are a dotnet build, so setup-dotnet
@@ -515,16 +732,6 @@ jobs:
       - name: Confirm the Renode build the gates were verified against
         if: github.event_name != 'pull_request'
         run: sh tools/renode/check-renode-pin.sh
-      - name: Check file-backed SD against production SPI protocol
-        if: github.event_name != 'pull_request'
-        timeout-minutes: 10
-        run: |
-          "$PYTHON" tools/run_logged_gate.py \
-            --label linux-matezinho-sd \
-            --log .build-logs/linux-matezinho-sd.log \
-            --status .build-logs/linux-matezinho-sd.status.json \
-            --idle-timeout-seconds 300 --timeout-seconds 540 \
-            -- bmake MACHINE=rp2040 check-matezinho-sd
       # The fetch script requires the register description archive's
       # SHA-256 whether it comes from this cache or from the vendor's
       # server, and the script's own text is the key, so a moved pin misses
@@ -539,6 +746,18 @@ jobs:
         if: github.event_name != 'pull_request'
         timeout-minutes: 10
         run: sh tools/renode/fetch-renode-rp2040.sh
+      # The SD protocol check is a dotnet program, so it runs where the
+      # Renode steps have installed the SDK.
+      - name: Check file-backed SD against production SPI protocol
+        if: github.event_name != 'pull_request'
+        timeout-minutes: 10
+        run: |
+          "$PYTHON" tools/run_logged_gate.py \
+            --label linux-matezinho-sd \
+            --log .build-logs/linux-matezinho-sd.log \
+            --status .build-logs/linux-matezinho-sd.status.json \
+            --idle-timeout-seconds 300 --timeout-seconds 540 \
+            -- bmake MACHINE=rp2040 check-matezinho-sd
       - name: Run the Renode UART0 boot tier
         if: github.event_name != 'pull_request'
         timeout-minutes: 15
@@ -599,7 +818,6 @@ jobs:
             --status .build-logs/linux-renode-picocalc-sd-system.status.json \
             --idle-timeout-seconds 300 --timeout-seconds 1800 \
             -- bmake MACHINE=rp2040 check-renode-picocalc-sd-system
-
       # savecore ships in the picocalc profile, so the crash-dump tier boots
       # the PICOCALC board's root image.
       - name: Build the PicoCalc flash image
@@ -657,76 +875,86 @@ jobs:
             --status .build-logs/linux-renode-union-diag.status.json \
             --idle-timeout-seconds 300 --timeout-seconds 840 \
             -- bmake MACHINE=rp2040 check-renode-union-diag
-      - name: Retain the Renode logs and transcripts
-        if: always() && github.event_name != 'pull_request'
-        uses: actions/upload-artifact@v4
-        with:
-          name: renode-results
-          path: tools/renode/vendor/results/
-          include-hidden-files: true
-          if-no-files-found: warn
-
-      - name: Confirm the images exist
-        if: github.event_name != 'pull_request'
-        run: |
-          ls -l sys/arch/rp2040/compile/PICO/unix.uf2 \
-                sys/arch/rp2040/compile/PICO_DIAG/unix.uf2 \
-                sys/arch/rp2040/compile/PICO_UART/unix.uf2 \
-                sys/arch/rp2040/compile/PICOCALC/unix.uf2 \
-                sys/arch/rp2040/compile/PICOCALC_LEAN/unix.uf2 \
-                sys/arch/rp2040/compile/PICOCALC_LEAN_DIAG/unix.uf2 \
-                distrib/rp2040/flash.uf2
-
-      - name: Retain build and gate logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: rp2040-build-logs
-          path: .build-logs/
-          include-hidden-files: true
-          if-no-files-found: warn
-
-      - uses: actions/upload-artifact@v4
-        if: github.event_name != 'pull_request'
-        with:
-          name: gizmobsd-rp2040-firmware
-          path: |
-            sys/arch/rp2040/compile/PICO/unix.uf2
-            sys/arch/rp2040/compile/PICO_DIAG/unix.uf2
-            sys/arch/rp2040/compile/PICO_UART/unix.uf2
-            sys/arch/rp2040/compile/PICOCALC/unix.uf2
-            sys/arch/rp2040/compile/PICOCALC_LEAN/unix.uf2
-            sys/arch/rp2040/compile/PICOCALC_LEAN_DIAG/unix.uf2
-            distrib/rp2040/flash.uf2
-          if-no-files-found: error
-
-      # cleanall destroys the images and logs retained above, so the
-      # residue check runs last: every file the build and the gates wrote
-      # must be removed by a clean target or named in
-      # tools/clean-residue-allow.txt.
+      # The tiers of this job and its PicoCalc flash build leave files of their
+      # own; the rp2040 job's residue check does not see them.
       - name: Check that cleanall leaves no residue
         if: env.FULL_GATES == 'true'
         timeout-minutes: 10
         run: |
           "$PYTHON" tools/run_logged_gate.py \
-            --label linux-clean-residue \
-            --log .build-logs/linux-clean-residue.log \
-            --status .build-logs/linux-clean-residue.status.json \
+            --label linux-renode-clean-residue \
+            --log .build-logs/linux-renode-clean-residue.log \
+            --status .build-logs/linux-renode-clean-residue.status.json \
             --idle-timeout-seconds 300 --timeout-seconds 540 \
             -- bmake MACHINE=rp2040 check-clean-residue
+      - name: Retain the Renode logs and transcripts
+        if: always() && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: renode-full-results
+          path: tools/renode/vendor/results/
+          include-hidden-files: true
+          if-no-files-found: warn
+      - name: Retain build and gate logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: renode-full-build-logs
+          path: .build-logs/
+          include-hidden-files: true
+          if-no-files-found: warn
 
-  # The STM32 tree: the ten Cortex-M4 kernels, the userland and the tools,
-  # all through the machine registry's stm32 tuple. No gate runs these
-  # binaries; the job establishes that they compile and link, which is the
-  # evidence class that would have caught the unresolved __aeabi_ldivmod
-  # in the kernel link. Userland compiles with -Wall -Wextra -Werror
-  # (WARNERR in share/mk/warnings.mk) and the kernel Makefiles carry
-  # -Wall -Werror. A kernel link that fails stops the build, and any
-  # warning line in the log fails the job.
+  # check-i86-host is the part of check-host the rp2040 job leaves out: one
+  # process per mutant, as many at a time as the runner has processors, so it
+  # takes a runner of its own and runs beside the other tiers.
+  i86-host:
+    name: i86 emulator host tests and mutants
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: [self-hosted, gizmo-ubuntu-24.04]
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select the apt cache week
+        id: apt-week-i86-host
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - name: Cache the apt archives
+        uses: actions/cache@v4
+        with:
+          path: ~/apt-archives/*.deb
+          key: apt-i86-host-${{ steps.apt-week-i86-host.outputs.week }}-${{ hashFiles('.github/workflows/firmware.yml') }}
+          restore-keys: |
+            apt-i86-host-
+      - name: Install the host toolchain
+        timeout-minutes: 20
+        run: |
+          CI_APT_ARCHIVES="$HOME/apt-archives" sh tools/ci_apt_install.sh \
+            bmake build-essential python3 pkg-config libbsd-dev bison flex
+          echo "PYTHON=$(command -v python3)" >> "$GITHUB_ENV"
+      - name: Run the i86 host tests and mutants
+        timeout-minutes: 62
+        run: |
+          "$PYTHON" tools/run_logged_gate.py \
+            --label linux-i86-host \
+            --log .build-logs/linux-i86-host.log \
+            --status .build-logs/linux-i86-host.status.json \
+            --idle-timeout-seconds 600 --timeout-seconds 3600 \
+            -- bmake MACHINE=rp2040 check-i86-host
+      - name: Retain i86 gate logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: i86-host-build-logs
+          path: .build-logs/
+          include-hidden-files: true
+          if-no-files-found: warn
+
   stm32:
     name: stm32 kernels and userland
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, gizmo-ubuntu-24.04]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -746,7 +974,7 @@ jobs:
           CI_APT_ARCHIVES="$HOME/apt-archives" sh tools/ci_apt_install.sh \
             bmake make build-essential \
             gcc-arm-none-eabi binutils-arm-none-eabi \
-            byacc bison flex libbsd-dev libfuse-dev pkg-config mandoc vim \
+            byacc bison flex libbsd-dev libfuse-dev pkg-config mandoc groff-base vim \
             python3
           echo "PYTHON=$(command -v python3)" >> "$GITHUB_ENV"
       - name: Report the toolchain
@@ -777,6 +1005,7 @@ jobs:
       - name: Retain build logs
         if: always()
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: stm32-build-logs
           path: .build-logs/
@@ -788,7 +1017,7 @@ jobs:
   posix-sh:
     name: Required ILP32 execution (shell, kernel, libc and utilities)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, gizmo-ubuntu-24.04]
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -847,6 +1076,7 @@ jobs:
       - name: Retain ILP32 gate logs
         if: always()
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: ilp32-build-logs
           path: .build-logs/
@@ -855,6 +1085,7 @@ jobs:
       - name: Retain per-variant invocations and outcomes
         if: always()
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: ilp32-execution
           path: ${{ runner.temp }}/ilp32-execution.json
@@ -870,7 +1101,7 @@ jobs:
   flash-id:
     name: flash-id against the Pico SDK
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, gizmo-ubuntu-24.04]
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
@@ -919,6 +1150,7 @@ jobs:
       - name: Retain flash-id build logs
         if: always()
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: flash-id-build-logs
           path: .build-logs/
@@ -934,7 +1166,7 @@ jobs:
   graph-layout-model:
     name: Graph layout model and linker controls
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, gizmo-ubuntu-24.04]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -965,7 +1197,7 @@ jobs:
   graph-layout-arm:
     name: Graph layout compiled ARM traces under Unicorn
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, gizmo-ubuntu-24.04]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -996,6 +1228,7 @@ jobs:
       - name: Retain the emulated ARM traces
         if: always()
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: emulated-arm-traces
           path: ${{ runner.temp }}/arm-trace/
@@ -1010,7 +1243,7 @@ jobs:
   pq-release-proofs:
     name: Release policy proofs (Lean 4.19.0)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, gizmo-ubuntu-24.04]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -1031,7 +1264,7 @@ jobs:
     # Ubuntu 24.04's OpenSSL 3.0 has no ML-DSA; Ubuntu 26.04 ships OpenSSL
     # 3.5, whose default provider offers ML-DSA-44/65/87, so the job runs
     # in that distribution's container instead of a third-party channel.
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, gizmo-ubuntu-24.04]
     container: ubuntu:26.04
     timeout-minutes: 15
     defaults:
@@ -1062,8 +1295,8 @@ jobs:
   nightly-report:
     name: Report the nightly result
     if: always() && github.event_name == 'schedule'
-    needs: [rp2040, stm32, posix-sh, flash-id, graph-layout-model, graph-layout-arm, pq-release-proofs, pq-release-hybrid]
-    runs-on: ubuntu-24.04
+    needs: [rp2040, renode, i86-host, stm32, posix-sh, flash-id, graph-layout-model, graph-layout-arm, pq-release-proofs, pq-release-hybrid]
+    runs-on: [self-hosted, gizmo-ubuntu-24.04]
     timeout-minutes: 5
     permissions:
       actions: read

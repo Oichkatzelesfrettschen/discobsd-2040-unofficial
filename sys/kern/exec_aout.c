@@ -118,6 +118,8 @@ exec_text_restore(struct proc *p, caddr_t dst, size_t len)
     struct exec ex;
     int error, resid = 0;
 
+    /* rwip() returns on a set u_error, which proc 0 may hold from before. */
+    u.u_error = 0;
     ILOCK(p->p_tip);
     error = rdwri(UIO_READ, p->p_tip, (caddr_t)&ex, sizeof ex, (off_t)0,
         IO_UNIT, &resid);

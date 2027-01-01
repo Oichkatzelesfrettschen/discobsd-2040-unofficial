@@ -4,7 +4,7 @@ import re
 import sys
 from pathlib import Path
 
-EXPECTED_JOBS = {"rp2040", "stm32", "posix-sh", "flash-id"}
+EXPECTED_JOBS = {"rp2040", "renode", "i86-host", "stm32", "posix-sh", "flash-id"}
 EXPECTED_LABELS = {
     "linux-board-build",
     "linux-build",
@@ -17,6 +17,7 @@ EXPECTED_LABELS = {
     "linux-flash",
     "linux-flash-picocalc",
     "linux-host",
+    "linux-i86-host",
     "linux-kernel-headroom",
     "linux-lint",
     "linux-matezinho-sd",
@@ -25,7 +26,9 @@ EXPECTED_LABELS = {
     "linux-panel-programs",
     "linux-qemu",
     "linux-renode",
+    "linux-renode-build",
     "linux-renode-capacity",
+    "linux-renode-flash",
     "linux-renode-preempt",
     "linux-renode-identity",
     "linux-renode-picocalc",
@@ -33,6 +36,7 @@ EXPECTED_LABELS = {
     "linux-renode-picocalc-sd-system",
     "linux-renode-union",
     "linux-renode-union-diag",
+    "linux-renode-clean-residue",
     "linux-renode-union-lean",
     "linux-stm32-build",
     "linux-storage-prefix",
@@ -56,7 +60,8 @@ EXPECTED_COMMANDS = {
     ),
     "linux-cross": 'bmake -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 check-cross',
     "linux-flash": 'bmake -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 flash',
-    "linux-host": 'bmake -k -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 check-host',
+    "linux-host": 'bmake -k -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 check-host-shared',
+    "linux-i86-host": "bmake MACHINE=rp2040 check-i86-host",
     "linux-flash-picocalc": (
         'bmake -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 BOARD=PICOCALC flash'
     ),
@@ -75,6 +80,8 @@ EXPECTED_COMMANDS = {
     "linux-core1-emulation": "bmake MACHINE=rp2040 check-core1-emulation",
     "linux-cycle-model": "bmake MACHINE=rp2040 check-picocalc-cycle-model",
     "linux-renode": "bmake MACHINE=rp2040 check-renode",
+    "linux-renode-build": 'bmake -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 build',
+    "linux-renode-flash": 'bmake -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 flash',
     "linux-renode-capacity": "bmake MACHINE=rp2040 check-renode-capacity",
     "linux-renode-preempt": "bmake MACHINE=rp2040 check-renode-preempt",
     "linux-renode-identity": "bmake MACHINE=rp2040 check-renode-identity",
@@ -83,6 +90,7 @@ EXPECTED_COMMANDS = {
     "linux-renode-picocalc-sd-system": "bmake MACHINE=rp2040 check-renode-picocalc-sd-system",
     "linux-renode-union": "bmake MACHINE=rp2040 check-renode-union",
     "linux-renode-union-diag": "bmake MACHINE=rp2040 check-renode-union-diag",
+    "linux-renode-clean-residue": "bmake MACHINE=rp2040 check-clean-residue",
     "linux-renode-union-lean": "bmake MACHINE=rp2040 check-renode-union-lean",
     "linux-stm32-build": 'bmake -j"$(sh tools/online-cpus.sh)" MACHINE=stm32 build',
     "linux-storage-prefix": (

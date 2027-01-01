@@ -75,7 +75,7 @@ Makefiles are tracked; synchronize both when generation inputs change.
   qemu-user, host-package and board-build tiers. `check-renode` boots a
   PICO_UART kernel and stands outside the aggregate. `logged-ilp32` runs the
   ILP32 execution inventory, which also stands outside it and which the
-  nightly hosted run requires. Board execution requires
+  weekly full run requires. Board execution requires
   explicit opt-in. `sys/arch/rp2040/doc/TESTING.md` owns each gate's execution
   class and claim; add new gates there and to the root Makefile and CI owner.
 - Iterative local validation covers the changed files: build the touched
@@ -83,12 +83,15 @@ Makefiles are tracked; synchronize both when generation inputs change.
   owning `check-*` target, its mutants, `ruff` or `shellcheck` on a changed
   script, the C17 ledger after a C edit) and, for a change the target runs, the
   Renode stage that exercises it after `logged-distribution` and
-  `logged-flash`, since `check-renode` boots the flash image. Hosted CI runs
+  `logged-flash`, since `check-renode` boots the flash image. CI runs on
+  self-hosted runners in Ubuntu 24.04 containers with arm-none-eabi-gcc 13.2.1,
+  one job at a time each: label `gizmo-ubuntu-24.04` for every job but the
+  Renode one, label `gizmo-renode` for that. It runs
   the toolchain install, lint, changed-comment and changed-text checks on each
   pull request (about a minute); a push to `main` adds the warning-free build,
   kernel headroom, flash image and the Renode UART0 boot, and every tier runs
-  nightly and on manual dispatch; a failed nightly opens the issue "Nightly
-  gates failed". The local gates over the changed files, `logged-build` among
+  weekly and on manual dispatch; a failed scheduled run opens the issue
+  "Nightly gates failed". The local gates over the changed files, `logged-build` among
   them, are therefore the evidence a merge has for the build and for every
   tier outside the lint and changed-text checks.
 - The full local chain -- `bmake clean`, `logged-build`, `logged-check`,
@@ -98,7 +101,7 @@ Makefiles are tracked; synchronize both when generation inputs change.
   AskUserQuestion that the owner answers yes, following a sweeping change: a
   shared header, libc, the build system or the kernel across subsystems.
 - Pass `-j"$(sh tools/online-cpus.sh)"` to `build`, `flash`, `check-host` and
-  `check-cross` and their logged forms, as hosted CI does
+  `check-cross` and their logged forms, as CI does
   (`.github/workflows/firmware.yml`); the logged wrappers pass the parent's
   job server through. A target CI runs serially stays serial locally.
 - Logged local targets allocate immutable invocation directories under
@@ -110,7 +113,7 @@ Makefiles are tracked; synchronize both when generation inputs change.
   a recorded group remains visible. Resolve an unknown pending launch only
   through `tools/recover_logged_execution.py` after inspecting the host and the
   exact terminal status receipt.
-- Give the hosted CI run and each local logged target its own watcher. Each
+- Give the CI run and each local logged target its own watcher. Each
   watcher exits on its job's first failed part or terminal status. A waiter
   that chains two jobs holds the first job's failure until the second ends.
 - `BUILD_LEGACY_NON_ARM=yes legacy-non-arm-verify` checks archive identity.

@@ -47,6 +47,7 @@ y.tab.h:	y.tab.c
 config.o:	y.tab.c y.tab.h
 		$(CC) $(CFLAGS) -c -o $@ y.tab.c
 
+lang.o: lang.l y.tab.h config.h
 main.o: main.c y.tab.h config.h
 mkioconf.o: mkioconf.c y.tab.h config.h
 mkmakefile.o: mkmakefile.c y.tab.h config.h

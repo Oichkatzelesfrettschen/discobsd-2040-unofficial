@@ -3060,6 +3060,27 @@
       "description": "The fixture runs the production exec_script_check() and exec_finish() and holds the interpreter lookup to an unlocked script inode and exec_finish() to a release without an unlock."
     },
     {
+      "id": "kernel.hang-claims.ilp32",
+      "owner": "firmware/posix-sh",
+      "width": "ilp32",
+      "capability": "compiler and executable runtime at -m32",
+      "directory": "tests/kernel",
+      "makefile": "tests/kernel/Makefile",
+      "target": "check-ilp32",
+      "root_target": "check-kernel-ilp32",
+      "program": "hang_claims_test32",
+      "condition": "ILP32_OK == yes; compiler-probe.sh compiles and executes width assertions",
+      "prerequisites": [
+        "hang_claims_test32",
+        "check-hang-claims-mutants"
+      ],
+      "recipe": "${TEST_EXECUTION} run kernel.hang-claims.ilp32 -- ./hang_claims_test32",
+      "aliases": [
+        "check-kernel-ilp32"
+      ],
+      "description": "The fixture runs the production sleep(), wakeup(), swtch(), sched(), script exec, text restore and release, and audio write together, and asserts the current behavior for each reported hang and scheduling claim."
+    },
+    {
       "id": "kernel.sendsig-stack-limit.ilp32",
       "owner": "firmware/posix-sh",
       "width": "ilp32",

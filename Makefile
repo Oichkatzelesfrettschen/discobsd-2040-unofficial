@@ -2318,7 +2318,7 @@ HOST_PROGRAM_GATES=	check-stevie-host check-kilo-host \
 		check-menu-host check-tail-host check-sort-host check-ls-format check-calendar-rules check-keen-host \
 		check-bubble-host check-fifteen-host check-fourfall-host check-coil-host check-ridge-host \
 		check-puzzlebox-host check-calc-host check-picofetch-host check-scrshot-host check-lexeme-host \
-		check-backlight-host check-i86-host check-fstat-host check-sh-editor \
+		check-backlight-host check-fstat-host check-sh-editor \
 		check-cp-host check-tar-host check-textbox-host check-cpio-host \
 		check-compress-host check-archive-stored-times check-cc-driver \
 		check-libwin-host
@@ -2568,8 +2568,13 @@ check-fs-profiles:	check-python .WAIT
 		    --append=distrib/rp2040/md.rp2040
 		sh distrib/rp2040/check-image-selection.sh ${MAKE}
 
-check-host:	check-python .WAIT symlinks .WAIT \
+# The host tier in two parts, which hosted CI runs as two jobs:
+# check-i86-host rebuilds and reruns the emulator once per mutant across every
+# processor of its runner, so it takes a runner of its own there.
+check-host-shared:	check-python .WAIT symlinks .WAIT \
 		${HOST_GATES} ${HOST_PROGRAM_GATES}
+
+check-host:	check-host-shared check-i86-host
 
 # Allocation results in ls, ed and awk: every allocator mention lies in a
 # reviewed site that tools/alloc-sites.txt pins with its NULL handling;
@@ -3135,7 +3140,7 @@ installfs:
 		check-libwin-host \
 		check-archive-stored-times \
 		check-textbox-host check-cpio-host check-compress-host \
-		check-lint check-host \
+		check-lint check-host check-host-shared \
 		check-signal-traps check-alloc-results check-panic-codes check-signal-trace \
 		check-posix-sh check-cross-contracts check-cross-kernel \
 		check-cross-assembler check-cross check-qemu check-renode \

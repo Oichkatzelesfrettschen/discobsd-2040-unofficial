@@ -6,6 +6,7 @@
 | `guest.asm`, `guest.hexdump` | The guest program and its assembly by `nasm -f bin`, 32 bytes a line. `check.py` compares the two when nasm is installed. |
 | `ems.asm`, `ems.hexdump` | The guest of the expanded memory test: it calls interrupt 67h, records one line for each result, and writes the lines to sectors 1 and 2 of head 1 of its own disk, where `check.py` reads them after runs with eight and 64 resident pages and, in the panel display test, with a graphics mode borrowing frames. `../dos/ems.asm` is the DOS driver EMS.SYS, checked against `../dos/ems.hexdump` the same way. |
 | `mouse.asm`, `mouse.hexdump` | The guest of the mouse test: it drives COM1 as a serial mouse driver does and prints each register it reads and each report and key it receives. |
+| `pic.asm`, `pic.hexdump` | The guest of the interrupt controller and keyboard latch test: it prints the spurious interrupts a masked request raised, the in-service register after a second initialization without a fourth word, and the byte port 60h holds while line 1 is masked. |
 | `panel.py` | The panel display test `check.py` runs on the emulator built with `panel.c`: the frame each stage must leave, computed from the adapter's rules, and its mutants. |
 | `panel.c` | A model of `/dev/lcdgfx` that writes its frame and counters at every close. |
 | `panel.asm`, `panel.hexdump` | The guest of the panel display test and its assembly. |

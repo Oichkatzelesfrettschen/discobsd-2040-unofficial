@@ -62,6 +62,13 @@ getpriority(void)
     u.u_rval = low;
 }
 
+/*
+ * Plain char is unsigned on ARM; a nice below zero has to stay below zero in
+ * setpri() and in the comparisons of this file.
+ */
+_Static_assert((__typeof__(((struct proc *)0)->p_nice))-1 < 0,
+    "p_nice holds PRIO_MIN");
+
 static void
 donice(register struct proc *p, register int n)
 {

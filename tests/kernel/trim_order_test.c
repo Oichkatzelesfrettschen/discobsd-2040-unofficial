@@ -790,8 +790,8 @@ write_delayed(daddr_t blkno)
 /*
  * k. On an MNT_ASYNC mount one truncate writes two chain nodes, the younger
  * with its last free, so the next allocation takes that node and writes a
- * superblock that names the older one. The frees between the two nodes use
- * no buffer, so nothing pushes the older one out of the cache.
+ * superblock that names the older one. The frees between the two nodes do not
+ * touch the buffer cache, so a delayed write of the older one stays in it.
  */
 static void
 test_async_nodes(void)

@@ -41,7 +41,7 @@
   "requirements": {
     "path": "docs/research/dpucp-2024-requirements.tsv",
     "row_count": 1518,
-    "ordered_row_sha256": "ac956247efeb3f49ca2e68835aab8c6a2ebb8a1892ff118619757fe49fd297ab"
+    "ordered_row_sha256": "e00b66c1b06aae10274ffc60938b66f8d516d1dac0cf4564fae2dc40a5e5b264"
   },
   "state_counts": {
     "applicability": {
@@ -51,16 +51,16 @@
       "environment-constrained": 0
     },
     "implementation": {
-      "unreviewed": 1426,
+      "unreviewed": 1425,
       "present": 3,
-      "partial": 89,
+      "partial": 90,
       "absent": 0,
       "divergent": 0
     },
     "evidence": {
-      "none": 1426,
-      "static": 37,
-      "host": 41,
+      "none": 1425,
+      "static": 36,
+      "host": 43,
       "cross": 5,
       "qemu-user": 9,
       "renode": 0,
@@ -222,6 +222,18 @@
       "evidence": "host",
       "known_good": "tests/libc_contracts/integer_division_test.c",
       "known_bad": "tests/libc_contracts/integer_division.py"
+    },
+    "wc-byte-stream-host": {
+      "command": ": \"${PYTHON:?set PYTHON to the intended interpreter}\"; export PYTHON; bmake MACHINE=rp2040 check-textbox-host",
+      "evidence": "host",
+      "known_good": "usr.bin/wc/wc.c",
+      "known_bad": "usr.bin/textbox/tests/run.sh"
+    },
+    "cksum-byte-stream-host": {
+      "command": ": \"${PYTHON:?set PYTHON to the intended interpreter}\"; export PYTHON; bmake MACHINE=rp2040 check-textbox-host",
+      "evidence": "host",
+      "known_good": "usr.bin/cksum/cksum.c",
+      "known_bad": "usr.bin/textbox/tests/run.sh"
     }
   },
   "growth_policy": {

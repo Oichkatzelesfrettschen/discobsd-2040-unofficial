@@ -1,5 +1,5 @@
 #!/bin/sh
-# Host-side behavioral check for the sbase text tools imported under
+# Host-side behavioral check for wc and the sbase text tools imported under
 # usr.bin (cut, paste, seq, dirname, nl, cksum, expand, unexpand,
 # mkfifo, uuencode, uudecode). It builds each with the host cc against
 # the same sources the rp2040 cross build uses -- libc interfaces use
@@ -232,8 +232,81 @@ printf 'one\ntwo\n\nthree\n' > "$WORK/nl.in"
 nl "$WORK/nl.in" > "$WORK/nl.want"
 check "nl" "$WORK/nl.got" "$WORK/nl.want"
 
-# --- cksum ---
+# Exercise the source shared by each standalone and its multicall owner.
+saved_flags=$CFLAGS
+CFLAGS="-std=c17 $CFLAGS"
+build wc wc.c
 build cksum cksum.c eprintf.c fshut.c
+CFLAGS=$saved_flags
+
+# Change one operation in each applet. A compile failure or a crash cannot
+# stand in for producing the wrong counts or checksum.
+sed 's/fields\[opt - options\] = 1;/fields[BYTES] = 1;/' \
+    "$UB/wc/wc.c" > "$WORK/wc-bad.c"
+sed 's/crcbyte(ck, (unsigned char)i)/crcbyte(ck, 0)/' \
+    "$UB/cksum/cksum.c" > "$WORK/cksum-bad.c"
+$CC -std=c17 -Wall -Wextra -Werror "$WORK/wc-bad.c" -o "$WORK/wc-bad"
+$CC -std=c17 -Wall -Wextra -Werror -D_DEFAULT_SOURCE -D_GNU_SOURCE -I"$TB" \
+    "$WORK/cksum-bad.c" "$TB/eprintf.c" "$TB/fshut.c" -o "$WORK/cksum-bad"
+
+"$PYTHON" - "$WORK" <<'PY'
+from pathlib import Path
+import subprocess
+import sys
+
+work = Path(sys.argv[1]).resolve()
+
+
+def run(tool, data, *args, error=False):
+    result = subprocess.run([work / tool, *args], input=data, cwd=work,
+                            capture_output=True, check=False)
+    if result.returncode != int(error) or bool(result.stderr) != error:
+        raise SystemExit(f"{tool} {args}: status {result.returncode}, {result.stderr!r}")
+    return result.stdout
+
+
+def expect(actual, expected):
+    if actual != expected:
+        raise SystemExit(f"expected {expected!r}, got {actual!r}")
+
+
+data = b"one two\n"
+expect(run("wc", b""), b"0 0 0\n")
+expect(run("wc", b" a\tb\nc\vd\fe\rf\x00\xff"), b"1 6 14\n")
+expect(run("wc", data, "-w", "-ll"), b"1 2\n")
+expect(run("wc-bad", data, "-w", "-ll"), b"8\n")
+expect(run("wc", data, "-m"), b"8\n")
+expect(run("wc", data, "-clw"), b"1 2 8\n")
+expect(run("wc", data, "-wz", error=True), b"")
+(work / "-first").write_bytes(data)
+(work / "second").write_bytes(b"tail")
+expect(run("wc", b"", "--", "-first", "second"),
+       b"1 2 8 -first\n0 1 4 second\n1 3 12 total\n")
+expect(run("wc", b"", "-c", "missing", "second", error=True),
+       b"4 second\n4 total\n")
+
+# The reference advances one bit at a time with the full polynomial.
+def checksum(data):
+    n = len(data)
+    crc = 0
+    for byte in data + n.to_bytes((n.bit_length() + 7) // 8, "little"):
+        crc ^= byte << 24
+        for _ in range(8):
+            crc = (crc << 1) ^ (0x104c11db7 if crc & 0x80000000 else 0)
+    return f"{crc ^ 0xffffffff} {n}\n".encode()
+
+
+expect(checksum(b"123456789"), b"930766865 9\n")
+expect(run("cksum", b"123456789"), b"930766865 9\n")
+expect(run("cksum-bad", b"123456789"), b"364089374 9\n")
+for n in (0, 1, 255, 256, 1023, 1024, 1025, 65535, 65536):
+    data = (bytes(range(256)) * 256)[:n]
+    expect(run("cksum", data), checksum(data))
+expect(run("cksum", b"", "--", "-first", "second"),
+       b"1631144841 8 -first\n" + checksum(b"tail").rstrip() + b" second\n")
+print("ok: wc fields, totals and failures, cksum bit reference and length, two mutations")
+PY
+
 head -c 4096 /dev/urandom > "$WORK/cksum.in"
 "$WORK/cksum" "$WORK/cksum.in" | cut -d' ' -f1,2 > "$WORK/cksum.got"
 cksum "$WORK/cksum.in" | cut -d' ' -f1,2 > "$WORK/cksum.want"

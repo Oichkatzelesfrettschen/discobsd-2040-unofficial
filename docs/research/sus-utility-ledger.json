@@ -40,13 +40,26 @@
         "tr",
         "uniq",
         "head",
-        "wc",
         "cmp",
         "printf",
         "xargs"
       ],
       "source_pattern": "usr.bin/{name}",
       "verification": "installed-name-and-owner"
+    },
+    {
+      "behavior_gates": [
+        "check-textbox-host"
+      ],
+      "dispatch": "sbin/utilbox/Makefile",
+      "installed_path_pattern": "/usr/bin/{name}",
+      "kind": "manifest",
+      "manifest_target": "/usr/bin/utilbox",
+      "names": [
+        "wc"
+      ],
+      "source_pattern": "usr.bin/{name}",
+      "verification": "bounded-host-behavior"
     },
     {
       "behavior_gates": [

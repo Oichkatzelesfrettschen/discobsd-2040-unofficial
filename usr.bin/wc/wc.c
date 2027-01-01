@@ -6,111 +6,80 @@
  * specifies the terms and conditions for redistribution.
  */
 #include <stdio.h>
-#include <stdlib.h>
+#include <string.h>
 
-void    wcp(char *, long, long, long);
-void    ipr(long);
+enum { LINES, WORDS, BYTES, FIELDS };
+static unsigned long counts[FIELDS], total[FIELDS];
+static int status;
+static unsigned char fields[FIELDS], explicit_fields;
 
-long    linect, wordct, charct, pagect;
-long    tlinect, twordct, tcharct, tpagect;
-char    *wd = "lwc";
+static void
+report(unsigned long *values, const char *name)
+{
+    const char *format = "%lu";
+
+    for (int i = 0; i < FIELDS; i++) {
+        if (!explicit_fields || fields[i]) {
+            printf(format, values[i]);
+            format = " %lu";
+        }
+        if (values != total) {
+            total[i] += values[i];
+            values[i] = 0;
+        }
+    }
+    printf(name ? " %s\n" : "\n", name);
+}
 
 int
-main(argc, argv)
-int argc;
-char **argv;
+main(int argc, char **argv)
 {
-    int i, token;
-    register FILE *fp;
-    register int c;
-    char *p;
+    const char *const options = "lwc";
 
-    while (argc > 1 && *argv[1] == '-') {
-        switch (argv[1][1]) {
-        case 'l': case 'w': case 'c':
-            wd = argv[1]+1;
-            break;
-        default:
-        usage:
-            fprintf(stderr, "Usage: wc [-lwc] [files]\n");
-            exit(1);
-        }
+    while (argv[1] && argv[1][0] == '-') {
+        const char *p = *++argv + 1;
         argc--;
-        argv++;
+        if (p[0] == '-' && !p[1])
+            break;
+        explicit_fields = 1;
+        do {
+            /* In the single-byte locale, -m and -c select the same field. */
+            const char *opt = strchr(options, *p == 'm' ? 'c' : *p);
+            if (!opt || !*p) {
+                fprintf(stderr, "Usage: wc [-lw] [-c|-m] [files]\n");
+                return 1;
+            }
+            fields[opt - options] = 1;
+        } while (*++p);
     }
 
-    i = 1;
-    fp = stdin;
+    char **file = argv + 1;
     do {
-        if(argc>1 && (fp=fopen(argv[i], "r")) == NULL) {
-            perror(argv[i]);
-            continue;
-        }
-        linect = 0;
-        wordct = 0;
-        charct = 0;
-        token = 0;
-        for(;;) {
-            c = getc(fp);
-            if (c == EOF)
-                break;
-            charct++;
-            if(' '<c&&c<0177) {
-                if(!token) {
-                    wordct++;
-                    token++;
-                }
-                continue;
+        const char *name = *file;
+        FILE *fp = name ? fopen(name, "r") : stdin;
+        int in_word = 0, c;
+
+        while (fp && (c = fgetc(fp)) != EOF) {
+            counts[BYTES]++;
+            if (c == '\n')
+                counts[LINES]++;
+            if (c == ' ' || (c >= '\t' && c <= '\r'))
+                in_word = 0;
+            else if (!in_word) {
+                counts[WORDS]++;
+                in_word = 1;
             }
-            if(c=='\n') {
-                linect++;
-            }
-            else if(c!=' '&&c!='\t')
-                continue;
-            token = 0;
         }
-        /* print lines, words, chars */
-        wcp(wd, charct, wordct, linect);
-        if(argc>1) {
-            printf(" %s\n", argv[i]);
-        } else
-            printf("\n");
-        fclose(fp);
-        tlinect += linect;
-        twordct += wordct;
-        tcharct += charct;
-    } while(++i<argc);
-    if(argc > 2) {
-        wcp(wd, tcharct, twordct, tlinect);
-        printf(" total\n");
-    }
-    exit(0);
-}
-
-void
-wcp(wd, charct, wordct, linect)
-register char *wd;
-long charct; long wordct; long linect;
-{
-    while (*wd) switch (*wd++) {
-    case 'l':
-        ipr(linect);
-        break;
-
-    case 'w':
-        ipr(wordct);
-        break;
-
-    case 'c':
-        ipr(charct);
-        break;
-
-    }
-}
-
-void
-ipr(num)
-long num;
-{
-    printf(" %7ld", num);
+        if (!fp || ferror(fp)) {
+            perror(name);
+            status = 1;
+        }
+        if (fp) {
+            report(counts, name);
+            fclose(fp);
+        }
+    } while (*file && *++file);
+    if (argc > 2)
+        report(total, "total");
+    return status;
 }

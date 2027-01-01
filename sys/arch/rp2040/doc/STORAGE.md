@@ -579,4 +579,12 @@ The option is on by the owner's ruling of 2026-12-29 and the measurement
 stands against it on wear: in November 2026 eight compiles on a bare Pico
 erased 1,592 root sectors with trim at free and 1,374 without it
 (`docs/research/trim-cost-model.md`). That run predates the present collector
-trigger, and the board has not been measured again since the ruling.
+trigger and the `MNT_ASYNC` rule above.
+
+On the shipped flash root the option is inert: `etc/fstab.rp2040` mounts
+`/dev/fl0a` with `async`. Measured on a bare Pico on 2027-01-01, 24 compiles
+erased 1,120 to 1,130 root sectors with the option and 1,124 to 1,128 without
+it at 78 percent full, and 1,778 and 1,786 against 1,776 at 91 percent. Under
+the boot mount, `rm` of a 40 KB file programmed 192 pages; after
+`mount -u -o rw,noaccesstime /dev/fl0a /` it programmed 1,088 and 1,184. The
+option costs 484 bytes of kernel text (gcc 16.2).

@@ -6,8 +6,10 @@ Trim at free costs wear for compile workloads in the host model and on the
 board. It is on `main` all the same, by the owner's ruling of 2026-12-29, as
 `options TRIM_ON_FREE` in the flash-root kernels
 (`sys/arch/rp2040/doc/STORAGE.md`, "Trim at free"). The figures below are
-those of November 2026; trim together with the present collector trigger has
-not been measured. `archive/rp2040-free-list-sweep` contains
+those of November 2026. The shipped root is mounted `async`, where the kernel
+does not trim, so board runs of 2027-01-01 found equal erases with and without
+the option (`STORAGE.md`, same section); the workload with trim active under
+the present collector trigger has not been measured. `archive/rp2040-free-list-sweep` contains
 `2d154315` (the inode-first order in `itrunc()`, trim in `free()` through
 `DIOCTRIM`, and `check-trim-order`) and extends it with a lookup before
 each trim, `tests/kernel/trim_cost.c` and the deferred-sweep arms. On the

@@ -78,7 +78,11 @@ balloc(struct inode *ip __unused, int flags)
          */
 #ifdef V7FS
         if (FS_ISV7(fs))
+#ifdef TRIM_ON_FREE
+            (void) v7_sbwrite(fs_mount(fs), 1);
+#else
             (void) v7_sbwrite(fs_mount(fs), !(fs->fs_flags & MNT_ASYNC));
+#endif
         else
 #endif
         {
@@ -104,14 +108,16 @@ balloc(struct inode *ip __unused, int flags)
             fps->fs_time = time.tv_sec;
         }
         /*
-         * The flag is read here, after the sleeps above: smount() may have
-         * taken the mount out of MNT_ASYNC meanwhile, and free() trims on
-         * the premise that the superblock of such a mount is never delayed.
+         * A kernel that trims writes the superblock through on every mount:
+         * bno leaves the chain here, and a free() of it may trim it while a
+         * delayed superblock on the device still named it.
          */
-        if (!(fs->fs_flags & MNT_ASYNC))
-            bwrite(bp);
-        else
+#ifndef TRIM_ON_FREE
+        if (fs->fs_flags & MNT_ASYNC)
             bdwrite(bp);
+        else
+#endif
+            bwrite(bp);
         }
         fs->fs_flock = 0;
         wakeup((caddr_t)&fs->fs_flock);
@@ -312,15 +318,23 @@ fromtop:
  * trim that fails inside Dhara can leave the journal in recovery or live
  * sectors unreadable, so later frees stop trimming and ufs_sync() reports
  * the error. Its EINVAL refuses a block or unit outside its map before it
- * writes to the flash, so it does not latch. On an MNT_ASYNC mount balloc()
- * delays the superblock write that follows a refill, so the superblock on
- * the device can still name bno as a chain block, and the block stays
- * mapped; smount() writes that superblock before it clears the flag. A
+ * writes to the flash, so it does not latch. balloc() writes the superblock
+ * through when it takes a chain block, on an MNT_ASYNC mount as well, so the
+ * superblock on the device does not name a block that free() trims. A
  * block smaller than the device block (V7FS) shares it with a neighbor and
  * is left alone.
+ *
+ * A trim programs the flash as a write does and pays only for space that
+ * stays free, so the blocks of a truncate that releases less than
+ * TRIM_RELEASE_MIN bytes (itrunc()) stay mapped: short-lived files reuse
+ * them at once. trim_inode names the inode of the large truncate. A second
+ * large truncate that starts while the first sleeps takes it over, which
+ * leaves the rest of the first one's blocks mapped.
  */
+struct inode *trim_inode;
+
 static void
-free_trim(struct inode *ip __unused, struct fs *fs, daddr_t bno)
+free_trim(struct inode *ip, struct fs *fs, daddr_t bno)
 {
     struct mount *mp;
     int error;
@@ -330,7 +344,7 @@ free_trim(struct inode *ip __unused, struct fs *fs, daddr_t bno)
         return;
 #endif
     mp = (struct mount *)((caddr_t)fs - offsetof(struct mount, m_filsys));
-    if (mp->m_write_error == 0 && (fs->fs_flags & MNT_ASYNC) == 0) {
+    if (mp->m_write_error == 0 && ip == trim_inode) {
         error = bdev_trim(INODE_DEVICE(ip), FSBTODB(fs, bno));
         if (error == EIO)
             mp->m_write_error = error;

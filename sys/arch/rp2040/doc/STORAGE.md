@@ -545,8 +545,9 @@ agree. PICO_UART_XIP is outside that link check; the Config rule and the
 
 `options TRIM_ON_FREE` makes `free()` in `sys/kern/ufs_alloc.c` tell the
 flash driver that a block's contents are dead before the block joins the
-free list. `free_trim()` calls `bdev_trim()` (`sys/kern/ufs_syscalls2.c`),
-which issues `DIOCTRIM` to a driver whose `bdevsw` row sets `D_TRIM`;
+free list, for the blocks of a truncate that releases 64 KB or more
+(`TRIM_RELEASE_MIN`, `sys/sys/inode.h`). `free_trim()` calls
+`bdev_trim()` (`sys/kern/ufs_syscalls2.c`), which issues `DIOCTRIM` to a driver whose `bdevsw` row sets `D_TRIM`;
 `fl_trim()` in `dev/flash.c` then drops the block's sector from the Dhara
 map. A sector that is already unmapped costs a lookup and programs nothing.
 
@@ -565,26 +566,19 @@ error does not trim, and a trim that fails latches its `EIO` there, where
 can leave the journal in recovery or live sectors unreadable. `EINVAL` does
 not latch: the driver answers it for a block or unit outside its map, before
 it writes to the flash.
-An `MNT_ASYNC` mount does not trim either. `balloc()` delays its superblock
-write there after it takes a block off the free-list chain, so the superblock
-on the device can still name a block that `free()` releases, and a trimmed
-chain block would read 0xff after a reset. `mount -u` without the async option
-runs `ufs_sync()` on the mount before it clears the flag, so the superblock on
-the device is current before the first trim; a failed flush refuses the update
-and leaves the flags as they were. `sync()` and the unmount path keep the flag
-set while they flush. `check-trim-order` rebuilds every reset cut of a
+The shipped root is mounted `async` (`etc/fstab.rp2040`), and it trims too.
+`balloc()` takes a block off the free-list chain when the in-core list runs
+out, once per 200 blocks, and a kernel with the option writes the superblock
+through there on every mount. The superblock on the device then does not name
+a block that `free()` can trim. `check-trim-order` rebuilds every reset cut of a
 truncate, and `check-flash-checkpoint` covers the driver half.
 
-The option is on by the owner's ruling of 2026-12-29 and the measurement
-stands against it on wear: in November 2026 eight compiles on a bare Pico
-erased 1,592 root sectors with trim at free and 1,374 without it
-(`docs/research/trim-cost-model.md`). That run predates the present collector
-trigger and the `MNT_ASYNC` rule above.
-
-On the shipped flash root the option is inert: `etc/fstab.rp2040` mounts
-`/dev/fl0a` with `async`. Measured on a bare Pico on 2027-01-01, 24 compiles
-erased 1,120 to 1,130 root sectors with the option and 1,124 to 1,128 without
-it at 78 percent full, and 1,778 and 1,786 against 1,776 at 91 percent. Under
-the boot mount, `rm` of a 40 KB file programmed 192 pages; after
-`mount -u -o rw,noaccesstime /dev/fl0a /` it programmed 1,088 and 1,184. The
-option costs 484 bytes of kernel text (gcc 16.2).
+The size limit is a wear rule. A trim programs the flash as a write does, and
+it pays only for space that stays free. On a bare Pico at 91 percent full, a
+kernel that trimmed every freed block erased 2,174 and 2,182 root sectors over
+24 compiles, against 1,762 to 1,786 without trim; after a 135 KB delete it
+erased 1,438 sectors for 20 rewrites of a 60 KB file, against 1,922. Files
+under the limit, a small compile's temporaries among them, keep their blocks
+mapped when they are removed.
+`docs/research/trim-cost-model.md` ("Trim on an async root") has the
+measurements. The limit itself rests on the host model; a board has not run it.

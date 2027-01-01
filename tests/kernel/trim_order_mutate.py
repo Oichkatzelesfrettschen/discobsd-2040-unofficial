@@ -26,8 +26,7 @@
 """Generate and judge the mutations that calibrate trim_order_test.
 
 Each mutation breaks one step of the block-release order by rewriting one
-anchored fragment of ufs_inode.c, ufs_alloc.c, ufs_mount.c, ufs_subr.c or
-dev/flash.c. An anchor that
+anchored fragment of ufs_inode.c, ufs_alloc.c or dev/flash.c. An anchor that
 is missing or not unique stops the run, so a mutant never silently equals the
 shipped source. The two inode orders are itrunc_order_mutate.py's own, so the
 two gates share their anchors.
@@ -47,13 +46,14 @@ INODE_FIRST = "inode_write >= 0 && inode_write < first_trim"
 CUT = "check_every_cut(ino) < 0"
 TRIM = "error = bdev_trim(INODE_DEVICE(ip), FSBTODB(fs, bno));"
 LATCH = "if (error == EIO)\n            mp->m_write_error = error;"
-FLUSH = (
-    "(uap->flags & MNT_ASYNC) == 0) {\n            error = ufs_sync(mp);"
-)
 CALL = "#ifdef TRIM_ON_FREE\n    free_trim(ip, fs, bno);\n#endif\n"
 PUSH = (
     "    fs->fs_free[fs->fs_nfree++] = bno;\n    fs->fs_tfree++;\n"
     "    fs->fs_fmod = 1;\n}"
+)
+REFILL = (
+    "#ifndef TRIM_ON_FREE\n        if (fs->fs_flags & MNT_ASYNC)\n            bdwrite(bp);\n"
+    "        else\n#endif\n            bwrite(bp);\n        }\n        fs->fs_flock = 0;"
 )
 MAP_TRIM = "dhara_map_trim(&flmap, sector + i, &err) < 0"
 
@@ -88,12 +88,20 @@ MUTATIONS = {
         "trim >= 0",
         "live_end == live_start",
     ),
-    # free_trim() trims on an MNT_ASYNC mount, whose superblock write is delayed.
-    "async-trimmed": (
+    # alloc() delays the superblock on an MNT_ASYNC mount, so the superblock on
+    # the device still names the chain block a later free() trims.
+    "refill-delayed": (
         "sys/kern/ufs_alloc.c",
-        [(" && (fs->fs_flags & MNT_ASYNC) == 0", "")],
+        [(REFILL, REFILL.replace("#ifndef TRIM_ON_FREE", "#if 1"))],
+        "bad == 0",
+        "bad == 0",
+    ),
+    # free() trims for every truncate, whatever it releases.
+    "small-trimmed": (
+        "sys/kern/ufs_inode.c",
+        [("large = oip->i_size - length >= TRIM_RELEASE_MIN;", "large = 1;")],
         "count_requests(REQ_TRIM) == 0",
-        "!is_erased(block)",
+        "count_requests(REQ_TRIM) == 0",
     ),
     # free_trim() drops the driver's error, so the next free trims again.
     "trim-error-dropped": (
@@ -107,28 +115,7 @@ MUTATIONS = {
         "sys/kern/ufs_alloc.c",
         [(LATCH, LATCH.replace("== EIO", "!= 0"))],
         "mount[0].m_write_error == 0",
-        "count_requests(REQ_TRIM) == 2",
-    ),
-    # smount() clears MNT_ASYNC over the delayed superblock.
-    "leave-async-unflushed": (
-        "sys/kern/ufs_mount.c",
-        [(FLUSH, FLUSH.replace("ufs_sync(mp)", "0"))],
-        "!superblock_delayed()",
-        "!is_erased(block)",
-    ),
-    # sync() and unmount1() clear MNT_ASYNC before the superblock is written.
-    "sync-clears-async": (
-        "sys/kern/ufs_subr.c",
-        [("#ifndef TRIM_ON_FREE", "#if 1"), ("#ifdef TRIM_ON_FREE", "#if 0")],
-        "(fs->fs_flags & MNT_ASYNC) != 0",
-        "(fs->fs_flags & MNT_ASYNC) != 0",
-    ),
-    "unmount-clears-async": (
-        "sys/kern/ufs_mount.c",
-        [("    aflag = 0;\n", "    aflag = mp->m_flags & MNT_ASYNC;\n"
-          "    mp->m_flags &= ~MNT_ASYNC;\n")],
-        "(fs->fs_flags & MNT_ASYNC) != 0",
-        "(fs->fs_flags & MNT_ASYNC) != 0",
+        "count_requests(REQ_TRIM) == LARGE + 1",
     ),
     # fl_trim() answers success and leaves the sector in the Dhara map.
     "map-trim-skipped": (

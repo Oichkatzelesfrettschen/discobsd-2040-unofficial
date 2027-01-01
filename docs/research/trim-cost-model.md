@@ -8,8 +8,8 @@ board. It is on `main` all the same, by the owner's ruling of 2026-12-29, as
 (`sys/arch/rp2040/doc/STORAGE.md`, "Trim at free"). The figures below are
 those of November 2026. The shipped root is mounted `async`, where the kernel
 does not trim, so board runs of 2027-01-01 found equal erases with and without
-the option (`STORAGE.md`, same section); the workload with trim active under
-the present collector trigger has not been measured. `archive/rp2040-free-list-sweep` contains
+the option (`STORAGE.md`, same section). "Trim on an async root" below measures an
+experimental kernel that trims there. `archive/rp2040-free-list-sweep` contains
 `2d154315` (the inode-first order in `itrunc()`, trim in `free()` through
 `DIOCTRIM`, and `check-trim-order`) and extends it with a lookup before
 each trim, `tests/kernel/trim_cost.c` and the deferred-sweep arms. On the
@@ -100,3 +100,42 @@ Erases follow the pages: 0.76 per block for B in W1a, 1.35 for C.
 These are host-model counts for the exercised traces with the upstream
 collector trigger. The board measurement above settled the question for
 compiles.
+
+## Trim on an async root
+
+Measured 2027-01-01 with the collector trigger of `main`. The experimental
+kernel is not on `main`.
+
+**The async mount does not rule trim out.** `free_trim()` skips an async mount
+because the refill in `alloc()` delays the superblock write, so the superblock
+on the device can still name the chain block the refill took. The experiment
+writes that superblock and the chain node of `free()` through, each at most
+once per 200 blocks, and trims on every mount. A scenario added to
+`trim_order_test.c` refills, reuses and frees the chain block, releases 183
+blocks and syncs, then walks the free list on the device after a reset at every
+cut:
+
+| Kernel, async mount | Trims | Cuts with an unreadable free list |
+| --- | ---: | ---: |
+| `main` | 0 | 0 of 9 |
+| async test dropped, writes still delayed | 183 | 2 of 192 |
+| refill and chain node written through | 183 | 0 of 194 |
+
+**Whether trim pays depends on how long freed space stays free.** Root erase
+sectors on a bare Pico at 91 percent full:
+
+| Step | Trim active | Without trim |
+| --- | ---: | ---: |
+| 24 compiles | 2,182 and 2,174 | 1,762 to 1,786, four runs |
+| `rm` of a 135 KB file | 194 | 10 |
+| then 20 rewrites in place of a 60 KB file | 1,438 | 1,922 |
+
+Compiles erase 23 percent more with trim. The delete and the rewrites together
+erase 16 percent less, from one run of each arm. The host model over the
+production allocator and flash driver agrees in sign: 10,000 rewrites after a
+300 KB delete erase 3,306 sectors with trim and 12,130 without; rounds of
+temporary files erase 4,968 and 2,784.
+
+In the same model, trimming only when one truncate releases 64 KB or more costs
+the temporaries nothing and keeps the whole gain after large deletes. That
+policy has not run on a board.

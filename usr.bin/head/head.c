@@ -7,80 +7,71 @@
  * All rights reserved.  The Berkeley software License Agreement
  * specifies the terms and conditions for redistribution.
  */
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <unistd.h>
-
-void    copyout(int);
-int     getnum(char *);
-
-int linecnt = 10;
-int argc;
+#include <string.h>
 
 int
-main(Argc, argv)
-    int Argc;
-    char *argv[];
+main(int argc, char **argv)
 {
-    register int argc;
-    char *name;
-    register char *argp;
-    static int around;
+    unsigned long count = 10;
+    int bytes = 0;
+    int status = 0, printed = 0;
 
-    Argc--, argv++;
-    argc = Argc;
-    do {
-        while (argc > 0 && argv[0][0] == '-') {
-            linecnt = getnum(argv[0] + 1);
-            argc--, argv++, Argc--;
-        }
-        if (argc == 0 && around)
+    while (argc > 1 && argv[1][0] == '-' && argv[1][1]) {
+        const char *arg = *++argv + 1;
+        char *end;
+        argc--;
+        if (strcmp(arg, "-") == 0)
             break;
-        if (argc > 0) {
-            close(0);
-            if (freopen(argv[0], "r", stdin) == NULL) {
-                perror(argv[0]);
-                exit(1);
+        bytes = *arg == 'c';
+        if (bytes || *arg == 'n') {
+            arg++;
+            if (!*arg && argc > 1) {
+                arg = *++argv;
+                argc--;
             }
-            name = argv[0];
-            argc--, argv++;
-        } else
-            name = 0;
-        if (around)
-            putchar('\n');
-        around++;
-        if (Argc > 1 && name)
-            printf("==> %s <==\n", name);
-        copyout(linecnt);
-        fflush(stdout);
-    } while (argc > 0);
-}
-
-void
-copyout(cnt)
-    register int cnt;
-{
-    register int c;
-    char lbuf[BUFSIZ];
-
-    while (cnt > 0 && fgets(lbuf, sizeof lbuf, stdin) != 0) {
-        printf("%s", lbuf);
-        fflush(stdout);
-        cnt--;
+        }
+        errno = 0;
+        count = strtoul(arg, &end, 10);
+        if (*arg < '0' || *arg > '9' || *end || errno) {
+            fputs("usage: head [-c number | -n number] [file ...]\n", stderr);
+            return 1;
+        }
     }
-}
 
-int
-getnum(cp)
-    register char *cp;
-{
-    register int i;
-
-    for (i = 0; *cp >= '0' && *cp <= '9'; cp++)
-        i *= 10, i += *cp - '0';
-    if (*cp) {
-        fprintf(stderr, "Badly formed number\n");
-        exit(1);
-    }
-    return (i);
+    char **file = argv + 1;
+    do {
+        const char *name = *file;
+        FILE *fp = !name || strcmp(name, "-") == 0 ? stdin : fopen(name, "r");
+        if (!fp) {
+            perror(name);
+            status = 1;
+            continue;
+        }
+        if (argc > 2) {
+            printf("%s==> %s <==\n", printed ? "\n" : "", name);
+            printed = 1;
+        }
+        unsigned long left = count;
+        int c;
+        while (left && (c = fgetc(fp)) != EOF) {
+            if (fputc(c, stdout) == EOF)
+                goto output_error;
+            if (bytes || c == '\n')
+                left--;
+        }
+        if (ferror(fp)) {
+            perror(name ? name : "head");
+            status = 1;
+        }
+        if (fp != stdin)
+            fclose(fp);
+    } while (*file && *++file);
+    if (fflush(stdout) == 0 && !ferror(stdout))
+        return status;
+output_error:
+    perror("head");
+    return 1;
 }

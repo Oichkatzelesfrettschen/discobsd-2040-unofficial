@@ -1,5 +1,5 @@
 #!/bin/sh
-# Host-side behavioral check for wc and the sbase text tools imported under
+# Host-side behavioral check for wc, head, basename, comm, fold and the sbase text tools imported under
 # usr.bin (cut, paste, seq, dirname, nl, cksum, expand, unexpand,
 # mkfifo, uuencode, uudecode). It builds each with the host cc against
 # the same sources the rp2040 cross build uses -- libc interfaces use
@@ -219,12 +219,6 @@ check "seq -s, 1 5" "$WORK/seq.got3" "$WORK/seq.want3"
 seq -w 8 12 > "$WORK/seq.want4"
 check "seq -w 8 12" "$WORK/seq.got4" "$WORK/seq.want4"
 
-# --- dirname ---
-build dirname dirname.c eprintf.c fshut.c
-"$WORK/dirname" /a/b/c > "$WORK/dirname.got"
-dirname /a/b/c > "$WORK/dirname.want"
-check "dirname /a/b/c" "$WORK/dirname.got" "$WORK/dirname.want"
-
 # --- nl ---
 build nl nl.c eprintf.c ealloc.c fshut.c strtonum.c unescape.c rune.c
 printf 'one\ntwo\n\nthree\n' > "$WORK/nl.in"
@@ -235,6 +229,20 @@ check "nl" "$WORK/nl.got" "$WORK/nl.want"
 # Exercise the source shared by each standalone and its multicall owner.
 saved_flags=$CFLAGS
 CFLAGS="-std=c17 $CFLAGS"
+# Each altered source must compile, run successfully and emit its specific
+# wrong answer. This distinguishes a rejected change from a broken build.
+for name in basename dirname comm head fold; do
+    build "$name" "$name.c"
+    case $name in
+    basename) edit='s/len < (size_t)/len <= (size_t)/' ;;
+    dirname)  edit="s/while (end > path \\&\\& end\\[-1\\] != '\\/')/if (end > path \\&\\& end[-1] != '\\/')/" ;;
+    comm)     edit='s/i < column/i + 1 < column/' ;;
+    head)     edit='s/bytes || c ==/c ==/' ;;
+    fold)     edit='s/col > width/col >= width/' ;;
+    esac
+    sed "$edit" "$UB/$name/$name.c" > "$WORK/$name-bad.c"
+    $CC $CFLAGS "$WORK/$name-bad" "$WORK/$name-bad.c"
+done
 build wc wc.c
 build cksum cksum.c eprintf.c fshut.c
 CFLAGS=$saved_flags
@@ -268,6 +276,79 @@ def run(tool, data, *args, error=False):
 def expect(actual, expected):
     if actual != expected:
         raise SystemExit(f"expected {expected!r}, got {actual!r}")
+
+
+# Component boundaries, proper suffixes and the single-root choice for //.
+long = b"x" * 1500
+for path, parent, leaf in (
+    (b"", b".", b"."), (b"//", b"/", b"/"), (b"////", b"/", b"/"),
+    (b"/a//", b"/", b"a"), (b"a", b".", b"a"),
+    (b"a/../b//c/", b"a/../b", b"c"), (b"-x/y", b"-x", b"y"),
+    (b"//a///bc", b"//a", b"bc"), (long + b"/" + long, long, long),
+):
+    expect(run("dirname", b"", "--", path), parent + b"\n")
+    expect(run("basename", b"", "--", path), leaf + b"\n")
+for suffix, result in ((".c", "ab"), ("ab.c", "ab.c"), ("cab.c", "ab.c"),
+                       ("", "ab.c"), ("*.c", "ab.c")):
+    expect(run("basename", b"", "/x/ab.c//", suffix), result.encode() + b"\n")
+expect(run("basename-bad", b"", "ab.c", "ab.c"), b"\n")
+expect(run("dirname-bad", b"", "a/bc"), b"a/b\n")
+for tool, args in (("dirname", ("a", "b")), ("basename", ("a", "b", "c"))):
+    expect(run(tool, b"", error=True), b"")
+    expect(run(tool, b"", *args, error=True), b"")
+
+# The labels describe a fixed sorted merge independently of the applet.
+left = b"\na\na\n" + long + b"\nz\n\xfe\n"
+right = b"a\na\t\nb\n" + long + b"\n\xff\n"
+(work / "left").write_bytes(left)
+(work / "right").write_bytes(right)
+rows = [(1, b""), (3, b"a"), (1, b"a"), (2, b"a\t"), (2, b"b"),
+        (3, long), (1, b"z"), (1, b"\xfe"), (2, b"\xff")]
+for mask in range(8):
+    visible = [i for i in (1, 2, 3) if not mask & (1 << (i - 1))]
+    flags = ["-" + str(i) for i in (1, 2, 3) if i not in visible]
+    want = b"".join(b"\t" * visible.index(i) + line + b"\n"
+                    for i, line in rows if i in visible)
+    expect(run("comm", left, *flags, "--", "-", "right"), want)
+    expect(run("comm", right, *flags, "left", "-"), want)
+expect(run("comm", b"", "-223", "left", "-"), left)
+expect(run("comm", b"tail", "-13", "-", "right"), right)
+expect(run("comm-bad", left, "-", "left"), b"".join(
+    b"\t" + line + b"\n" for line in left.splitlines()))
+for args in (("-4", "left", "right"), ("missing", "right"), ("left",),
+             ("left", "right", "extra")):
+    expect(run("comm", b"", *args, error=True), b"")
+
+binary = b"a\x00\xff\nb\n"
+expect(run("head", binary, "-c", "3"), binary[:3])
+expect(run("head", binary, "-c99"), binary)
+expect(run("head-bad", binary, "-c1"), binary[:4])
+expect(run("head", b"x\n" * 12), b"x\n" * 10)
+for args in (("-n", "1"), ("-1",), ("-n1", "--", "-")):
+    expect(run("head", long + b"\ntail", *args), long + b"\n")
+expect(run("head", b"", "-n1", "left", "right"),
+       b"==> left <==\n\n\n==> right <==\na\n")
+expect(run("head", b"", "-n1", "missing", "right", error=True),
+       b"==> right <==\na\n")
+expect(run("fold", b"abcd", "-w", "3"), b"abc\nd")
+expect(run("fold-bad", b"abcd", "-w", "3"), b"ab\ncd")
+expect(run("fold", b"ab\bc\rdx\n", "-2"), b"ab\bc\rdx\n")
+expect(run("fold", b"12345678\tx", "-w8"), b"12345678\n\t\nx")
+expect(run("fold", b"a\tb\rc\bd\n", "-bw2"), b"a\t\nb\r\nc\b\nd\n")
+for tool, opt in (("head", "-n"), ("head", "-c"), ("fold", "-w")):
+    for args in ((opt,), (opt, "9x"), (opt, "-1"), (opt, "9" * 40), ("-z",)):
+        expect(run(tool, b"x\n", *args, error=True), b"")
+expect(run("fold", b"x", "-w0", error=True), b"")
+# A pipe with no reader can terminate by signal. Use a read-only descriptor
+# to require a diagnostic and a normal failure return even for buffered I/O.
+with (work / "left").open("rb") as sink:
+    for tool, args in (("basename", ["a"]), ("dirname", ["a"]), ("head", []),
+                       ("comm", ["left", "right"]), ("fold", [])):
+        result = subprocess.run([work / tool, *args], cwd=work, input=b"x\n",
+                                stdout=sink, stderr=subprocess.PIPE, check=False)
+        if result.returncode != 1 or not result.stderr:
+            raise SystemExit(f"{tool}: output failure went undetected")
+print("ok: path components, comm columns, head units, fold widths and five mutations")
 
 
 data = b"one two\n"

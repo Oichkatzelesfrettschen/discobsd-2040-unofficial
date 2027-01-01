@@ -33,115 +33,93 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  */
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
-void	fold(int);
-
-#define	DEFLINEWIDTH	80
-
-int
-main(argc, argv)
-	int argc;
-	char **argv;
+/* A positive long width leaves room for a tab step in unsigned long. */
+static unsigned long
+advance(unsigned long col, int c, int bytes)
 {
-	extern int errno, optind;
-	extern char *optarg;
-	register int ch;
-	int width;
-	char *p;
-
-	width = -1;
-	while ((ch = getopt(argc, argv, "0123456789w:")) != EOF)
-		switch (ch) {
-		case 'w':
-			if ((width = atoi(optarg)) <= 0) {
-				(void)fprintf(stderr,
-				    "fold: illegal width value.\n");
-				exit(1);
-			}
-			break;
-		case '0': case '1': case '2': case '3': case '4':
-		case '5': case '6': case '7': case '8': case '9':
-			if (width == -1) {
-				p = argv[optind - 1];
-				if (p[0] == '-' && p[1] == ch && !p[2])
-					width = atoi(++p);
-				else
-					width = atoi(argv[optind] + 1);
-			}
-			break;
-		default:
-			(void)fprintf(stderr,
-			    "usage: fold [-w width] [file ...]\n");
-			exit(1);
-		}
-	argv += optind;
-	argc -= optind;
-
-	if (width == -1)
-		width = DEFLINEWIDTH;
-	if (!*argv)
-		fold(width);
-	else for (; *argv; ++argv)
-		if (!freopen(*argv, "r", stdin)) {
-			(void)fprintf(stderr,
-			    "fold: %s: %s\n", *argv, strerror(errno));
-			exit(1);
-		} else
-			fold(width);
-	exit(0);
+	if (c == '\n')
+		return 0;
+	if (!bytes) {
+		if (c == '\r')
+			return 0;
+		if (c == '\b')
+			return col ? col - 1 : 0;
+		if (c == '\t')
+			return (col + 8) & ~7UL;
+	}
+	return col + 1;
 }
 
-void
-fold(width)
-	register int width;
+int
+main(int argc, char **argv)
 {
-	register int ch, col, new;
+	unsigned long width = 80;
+	int bytes = 0;
 
-	for (col = 0;;) {
-		switch (ch = getchar()) {
-		case EOF:
-			return;
-		case '\b':
-			new = col ? col - 1 : 0;
+	while (argc > 1 && argv[1][0] == '-' && argv[1][1]) {
+		const char *p = *++argv + 1;
+		char *end;
+		argc--;
+		if (strcmp(p, "-") == 0)
 			break;
-		case '\n':
-		case '\r':
-			new = 0;
-			break;
-		case '\t':
-			new = (col + 8) & ~7;
-			break;
-		default:
-			new = col + 1;
-			break;
+		while (*p == 'b') {
+			bytes = 1;
+			p++;
 		}
-
-		if (new > width) {
-			putchar('\n');
-			col = 0;
+		if (!*p)
+			continue;
+		if (*p == 'w') {
+			p++;
+			if (!*p && argc > 1) {
+				p = *++argv;
+				argc--;
+			}
 		}
-		putchar(ch);
-
-		switch (ch) {
-		case '\b':
-			if (col > 0)
-				--col;
-			break;
-		case '\n':
-		case '\r':
-			col = 0;
-			break;
-		case '\t':
-			col += 8;
-			col &= ~7;
-			break;
-		default:
-			++col;
-			break;
+		errno = 0;
+		long value = strtol(p, &end, 10);
+		if (*p < '0' || *p > '9' || value <= 0 || *end || errno) {
+			fputs("usage: fold [-b] [-w width] [file ...]\n", stderr);
+			return 1;
 		}
+		width = (unsigned long)value;
 	}
+
+	char **file = argv + 1;
+	do {
+		const char *name = *file;
+		FILE *fp = !name || strcmp(name, "-") == 0 ? stdin : fopen(name, "r");
+		unsigned long col = 0;
+		int c;
+
+		if (!fp) {
+			perror(name);
+			return 1;
+		}
+		while ((c = fgetc(fp)) != EOF) {
+			col = advance(col, c, bytes);
+			if (col > width) {
+				if (fputc('\n', stdout) == EOF)
+					goto output_error;
+				col = advance(0, c, bytes);
+			}
+			if (fputc(c, stdout) == EOF)
+				goto output_error;
+		}
+		if (ferror(fp)) {
+			perror(name ? name : "fold");
+			return 1;
+		}
+		if (fp != stdin)
+			fclose(fp);
+	} while (*file && *++file);
+	if (fflush(stdout) == 0 && !ferror(stdout))
+		return 0;
+output_error:
+	perror("fold");
+	return 1;
 }

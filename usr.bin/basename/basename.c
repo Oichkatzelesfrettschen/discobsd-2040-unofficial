@@ -1,32 +1,39 @@
 #include <stdio.h>
-#include <stdlib.h>
+#include <string.h>
 
 int
-main(argc, argv)
-int argc;
-char **argv;
+main(int argc, char **argv)
 {
-    register char *p1, *p2, *p3;
+    if (argc > 1 && strcmp(argv[1], "--") == 0) {
+        argc--;
+        argv++;
+    }
+    if (argc < 2 || argc > 3) {
+        fputs("usage: basename string [suffix]\n", stderr);
+        return 1;
+    }
 
-    if (argc < 2) {
-        putchar('\n');
-        exit(1);
+    char *path = argv[1];
+    char *end = path + strlen(path);
+    while (end > path && end[-1] == '/')
+        end--;
+
+    char *name = end;
+    if (end == path) {
+        name = *path ? "/" : ".";
+    } else {
+        *end = '\0';
+        while (name > path && name[-1] != '/')
+            name--;
+        if (argc == 3) {
+            size_t len = strlen(argv[2]);
+            if (len < (size_t)(end - name) && strcmp(end - len, argv[2]) == 0)
+                *(end - len) = '\0';
+        }
     }
-    p1 = argv[1];
-    p2 = p1;
-    while (*p1) {
-        if (*p1++ == '/')
-            p2 = p1;
+    if (puts(name) == EOF || fflush(stdout) == EOF || ferror(stdout)) {
+        perror("basename");
+        return 1;
     }
-    if (argc>2) {
-        for(p3=argv[2]; *p3; p3++)
-            ;
-        while(p1>p2 && p3>argv[2])
-            if(*--p3 != *--p1)
-                goto output;
-        *p1 = '\0';
-    }
-output:
-    puts(p2);
-    exit(0);
+    return 0;
 }

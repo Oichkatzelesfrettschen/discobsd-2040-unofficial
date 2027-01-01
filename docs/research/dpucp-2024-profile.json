@@ -41,7 +41,7 @@
   "requirements": {
     "path": "docs/research/dpucp-2024-requirements.tsv",
     "row_count": 1518,
-    "ordered_row_sha256": "e00b66c1b06aae10274ffc60938b66f8d516d1dac0cf4564fae2dc40a5e5b264"
+    "ordered_row_sha256": "5a5a30b5e81345d4c69bb39a668693ecb6011b99dfa258c3ceb9c136c829d54e"
   },
   "state_counts": {
     "applicability": {
@@ -51,16 +51,16 @@
       "environment-constrained": 0
     },
     "implementation": {
-      "unreviewed": 1425,
+      "unreviewed": 1421,
       "present": 3,
-      "partial": 90,
+      "partial": 94,
       "absent": 0,
       "divergent": 0
     },
     "evidence": {
-      "none": 1425,
-      "static": 36,
-      "host": 43,
+      "none": 1421,
+      "static": 35,
+      "host": 48,
       "cross": 5,
       "qemu-user": 9,
       "renode": 0,
@@ -233,6 +233,36 @@
       "command": ": \"${PYTHON:?set PYTHON to the intended interpreter}\"; export PYTHON; bmake MACHINE=rp2040 check-textbox-host",
       "evidence": "host",
       "known_good": "usr.bin/cksum/cksum.c",
+      "known_bad": "usr.bin/textbox/tests/run.sh"
+    },
+    "basename-utility-host": {
+      "command": ": \"${PYTHON:?set PYTHON to the intended interpreter}\"; export PYTHON; bmake MACHINE=rp2040 check-textbox-host",
+      "evidence": "host",
+      "known_good": "usr.bin/basename/basename.c",
+      "known_bad": "usr.bin/textbox/tests/run.sh"
+    },
+    "dirname-utility-host": {
+      "command": ": \"${PYTHON:?set PYTHON to the intended interpreter}\"; export PYTHON; bmake MACHINE=rp2040 check-textbox-host",
+      "evidence": "host",
+      "known_good": "usr.bin/dirname/dirname.c",
+      "known_bad": "usr.bin/textbox/tests/run.sh"
+    },
+    "comm-utility-host": {
+      "command": ": \"${PYTHON:?set PYTHON to the intended interpreter}\"; export PYTHON; bmake MACHINE=rp2040 check-textbox-host",
+      "evidence": "host",
+      "known_good": "usr.bin/comm/comm.c",
+      "known_bad": "usr.bin/textbox/tests/run.sh"
+    },
+    "head-utility-host": {
+      "command": ": \"${PYTHON:?set PYTHON to the intended interpreter}\"; export PYTHON; bmake MACHINE=rp2040 check-textbox-host",
+      "evidence": "host",
+      "known_good": "usr.bin/head/head.c",
+      "known_bad": "usr.bin/textbox/tests/run.sh"
+    },
+    "fold-utility-host": {
+      "command": ": \"${PYTHON:?set PYTHON to the intended interpreter}\"; export PYTHON; bmake MACHINE=rp2040 check-textbox-host",
+      "evidence": "host",
+      "known_good": "usr.bin/fold/fold.c",
       "known_bad": "usr.bin/textbox/tests/run.sh"
     }
   },

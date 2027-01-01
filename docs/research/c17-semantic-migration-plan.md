@@ -1239,7 +1239,7 @@ moving to another unit. Hardware-dependent rows stop at the documented opt-in.
    separately when a paired baseline is unavailable. Record compile-time and runtime states
    separately. Output: the ownership document's measured table.
 4. **Complete the utility-name ledger.** `sus-utility-ledger.json` resolves
-   107 names against the selected manifest, multicall dispatch, Bourne-shell
+   109 names against the selected manifest, multicall dispatch, Bourne-shell
    builtin table, source owners and named behavior gates. `posix-utilities.md`
    marks its 96 KB/840 KB/separate-binary baseline historical. A `csh`
    builtin never closes a Bourne-shell requirement. Output: the current

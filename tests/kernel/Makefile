@@ -1923,15 +1923,17 @@ hostkern32.o: hostkern.c hostkern.h
 # block device. Each mutant fails first at the check named here.
 HANG_CLAIMS_MUTANTS=	script-locked interpreted-ignored band-guard \
     band-guard-moved moved-priorities restore-keeps-error nice-weight \
-    release-unlocked
+    release-unlocked floor-unweighted rank-ignores-nice nice-unsigned \
+    body-read-ignored
 HANG_CLAIMS_SRC=	${TOPSRC}/sys/kern/kern_synch.c \
     ${TOPSRC}/sys/kern/vm_sched.c ${TOPSRC}/sys/kern/ufs_bio.c \
     ${TOPSRC}/sys/kern/sys_inode.c ${TOPSRC}/sys/kern/exec_aout.c \
     ${TOPSRC}/sys/kern/kern_exec.c ${TOPSRC}/sys/kern/exec_script.c \
     ${TOPSRC}/sys/kern/exec_conf.c ${TOPSRC}/sys/kern/kern_sysctl.c \
     ${TOPSRC}/sys/arch/rp2040/dev/picopcm.c \
-    ${TOPSRC}/sys/arch/rp2040/dev/picokbd.c
-HANG_CLAIMS_CFLAGS=	${KERN_CFLAGS} -Wno-unused-parameter \
+    ${TOPSRC}/sys/arch/rp2040/dev/picokbd.c ${TOPSRC}/sys/sys/proc.h
+# Plain char is unsigned, as the ARM EABI has it.
+HANG_CLAIMS_CFLAGS=	${KERN_CFLAGS} -funsigned-char -Wno-unused-parameter \
     -Wno-int-to-pointer-cast -Wno-pointer-to-int-cast
 HANG_CLAIMS_DEPS=	hang_claims_test.c hang_claims_types.h hostkern.h \
     hostkern_kern.c hostkern32.o ${MACHINE_STAMP} \
@@ -1955,7 +1957,8 @@ hang_claims_${mutation}.mutant.c: hang_claims_extract.py swap_ioctl_extract.py \
 # The variable release-unlocked leaves unused stays declared.
 hang_claims_${mutation}.mutant.test: hang_claims_${mutation}.mutant.c \
     ${HANG_CLAIMS_DEPS}
-	${HOST_CC} ${HANG_CLAIMS_CFLAGS} -Wno-unused-variable ${ILP32} -DHK_ILP32 \
+	${HOST_CC} -Ihang_claims_${mutation}.mutant.include \
+	    ${HANG_CLAIMS_CFLAGS} -Wno-unused-variable ${ILP32} -DHK_ILP32 \
 	    -DHANG_CLAIMS_FUNCTIONS='"hang_claims_${mutation}.mutant.c"' \
 	    -o $@ hang_claims_test.c hostkern_kern.c hostkern32.o
 .endfor
@@ -1972,12 +1975,16 @@ check-hang-claims-mutants: \
 		band-guard) expected='sched swaps a napping audio writer out' ;; \
 		band-guard-moved|moved-priorities) expected='the audio writer is dispatched before a buffer free-list waiter' ;; \
 		restore-keeps-error) expected='a restore after a failed restore succeeds with no sleep between' ;; \
-		nice-weight) expected='a p_nice 16 process is swapped in' ;; \
+		nice-weight) expected='a p_nice 16 process comes in once p_time saturates' ;; \
+		floor-unweighted) expected='a p_nice 4 process keeps its smaller share of the window' ;; \
+		rank-ignores-nice) expected='the lower p_nice of two swapped-out candidates comes in' ;; \
+		nice-unsigned) expected='a p_nice -20 process has a priority below PUSER' ;; \
+		body-read-ignored) expected='a failed read of the text body fails the restore' ;; \
 		release-unlocked) expected='two cross execs that both hold the new image sleep on each other' ;; \
 		esac; \
 		case $$mutation in \
 		restore-keeps-error) also='sched spares a second process whose text read was good' ;; \
-		nice-weight) also='a process out for 2 s is swapped in' ;; \
+		nice-weight) also='a p_nice 20 process comes in once p_time saturates' ;; \
 		*) also=$$expected ;; \
 		esac; \
 		first=$$(grep -m 1 'FAIL ' $$output || true); \

@@ -236,6 +236,7 @@ hang_claims_test32
 hang_claims_*.mutant.c
 hang_claims_*.mutant.test
 hang_claims_*.mutant.out
+hang_claims_*.mutant.include/
 sendsig_stack_limit_functions.c
 sendsig_stack_limit_test32
 sendsig_stack_limit_*.mutant.c

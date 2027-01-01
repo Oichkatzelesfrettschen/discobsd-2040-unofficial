@@ -1809,20 +1809,23 @@ fixture models the lock flag and the reference count; the sleep itself, on
 Renode or a board, has not been run.
 
 `kernel.hang-claims.ilp32` (`tests/kernel/hang_claims_test.c`) runs `sleep()`,
-`wakeup()`, `schedcpu()`, `swtch()`, `sched()`, the script exec, the text restore
-and release of swap, `rwip()` and `pcmwrite()`, extracted together, against a
-modeled context switch, block device, `namei()` and swapper copies. It executes
-43 checks: a script that names itself, by path, link or a two-script cycle, is
-refused with ENOEXEC after one interpreter level with no lock held; `sched()`
-swaps a napping audio writer out; wakeup order by sleep priority. A failed
-text read leaves the next restore able to read, with or without a sleep of proc 0
-between. A lone swapped-out runnable process comes in against a runnable resident
-after 2 s out, at `p_nice` 0 to 20; the fixture does not rank two swapped-out
-candidates. The case named for a hazard records a defect that stands: two cross
-execs that hold their new images sleep on each other, a schedule that needs a
-sleep before `exec_text_release()`. A repair of it changes its case.
-`check-hang-claims-mutants` rejects eight mutants at named checks. The fixture
-leaves latency and audible behavior to the board.
+`wakeup()`, `schedcpu()`, `swtch()`, `setpri()`, `sched()`, the script exec, the
+text restore and release of swap, `rwip()` and `pcmwrite()`, extracted together,
+against a modeled context switch, block device, `namei()` and swapper copies,
+compiled with plain `char` unsigned as on the target. It executes 46 checks: a
+script that names itself, by path, link or a two-script cycle, is refused with
+ENOEXEC after one interpreter level with no lock held; `sched()` swaps a napping
+audio writer out; wakeup order by sleep priority. A failed read of the text
+header or body fails that restore and leaves the next one able to read. A
+process at `p_nice` -20 has a priority below `PUSER`. Of two swapped-out
+candidates the lower `p_nice` comes in, and a runnable `p_nice` 4 process keeps
+the smaller share of the window against one at 0. A lone candidate at `p_nice`
+16 or 20 comes in against a runnable resident once `p_time` saturates at 127;
+behind a higher-ranked candidate it still waits. The case named for a hazard
+records a defect that stands: two cross execs that hold their new images sleep
+on each other, a schedule that needs a sleep before `exec_text_release()`. A
+repair of it changes its case. `check-hang-claims-mutants` rejects twelve mutants
+at named checks. The fixture leaves latency and audible behavior to the board.
 
 The tier also extracts the exact `exec_elf_check`, `exec_estab`,
 `exec_setupstack`, `exec_text_release`, `swaptext` and `exec_finish` functions.

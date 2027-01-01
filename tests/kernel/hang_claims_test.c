@@ -130,7 +130,7 @@ struct execa {
 /* The block device: one block per inode number, with one injected failure. */
 static char content[8][DEV_BSIZE];
 static struct buf block_buffer;
-static int fail_reads;
+static int pass_reads, fail_reads;
 
 struct buf *
 getblk(dev_t dev, daddr_t block)
@@ -148,7 +148,9 @@ static void
 strategy(struct buf *bp)
 {
     bp->b_flags |= B_DONE;
-    if (fail_reads > 0) {
+    if (pass_reads > 0) {
+        pass_reads--;
+    } else if (fail_reads > 0) {
         fail_reads--;
         bp->b_flags |= B_ERROR;
         return;
@@ -403,7 +405,7 @@ reset(void)
     runin = runout = 0;
     writing = lock_cycle = naps = seconds = 0;
     resume_swapper = swapper_slept = 0;
-    lookups = slept_on_lock = fail_reads = 0;
+    lookups = slept_on_lock = pass_reads = fail_reads = 0;
     mount[0].m_dev = 0;
     for (int index = 1; index < 8; index++) {
         inodes[index].i_number = index;
@@ -492,10 +494,9 @@ audio_claim(void)
         "sched swaps a napping audio writer out");
 }
 
-/*
- * The swap-in floor is the time out of core, so a high p_nice does not hold a
- * lone candidate out (W46).
- */
+/* Seconds the last swapped_in_at_nice() candidate spent out of core. */
+static int waited;
+
 static int
 swapped_in_at_nice(int nice)
 {
@@ -505,39 +506,85 @@ swapped_in_at_nice(int nice)
     proc[2].p_stat = SRUN;
     proc[2].p_flag = 0;
     proc[2].p_nice = nice;
-    for (int second = 0; second < 300 && swapins[2] == 0; second++) {
+    for (waited = 0; waited < 300 && swapins[2] == 0; waited++) {
         schedcpu(NULL);
         run_swapper();
     }
     return swapins[2];
 }
 
+/* One pass of sched() over a candidate that has been out for the given time. */
+static int
+swapped_in_after(int nice, int seconds_out)
+{
+    reset();
+    setrq(&proc[1]);
+    proc[1].p_time = 5;
+    proc[2].p_stat = SRUN;
+    proc[2].p_flag = 0;
+    proc[2].p_nice = nice;
+    proc[2].p_time = seconds_out;
+    run_swapper();
+    return swapins[2];
+}
+
+/*
+ * sched() ranks by p_time - 8 * p_nice and wants 2 of that rank, or a p_time
+ * at the 127 schedcpu() stops at, before a runnable resident gives way.
+ */
 static void
 nice_claim(void)
 {
-    HK_CHECK(swapped_in_at_nice(0) == 1);
-    HK_CHECK(swapped_in_at_nice(15) == 1);
-    CHECK(swapped_in_at_nice(16) == 1,
-        "a p_nice 16 process is swapped in");
-    CHECK(swapped_in_at_nice(20) == 1,
-        "a p_nice 20 process is swapped in");
-    /* The floor: 2 s out of core against a runnable resident. */
-    for (int nice = 0; nice <= 20; nice += 20) {
-        reset();
-        setrq(&proc[1]);
-        proc[1].p_time = 5;
-        proc[2].p_stat = SRUN;
-        proc[2].p_flag = 0;
-        proc[2].p_nice = nice;
-        proc[2].p_time = 1;
-        run_swapper();
-        CHECK(swapins[2] == 0,
-            "a process out for less than 2 s stays out");
-        proc[2].p_time = 2;
-        run_swapper();
-        CHECK(swapins[2] == 1,
-            "a process out for 2 s is swapped in");
+    int resident[2] = { 0, 0 };
+
+    reset();
+    proc[2].p_nice = -20;
+    CHECK(setpri(&proc[2]) < PUSER,
+        "a p_nice -20 process has a priority below PUSER");
+
+    reset();
+    setrq(&proc[1]);
+    proc[1].p_time = 5;
+    for (int slot = 2; slot <= 3; slot++) {
+        proc[slot].p_stat = SRUN;
+        proc[slot].p_flag = 0;
     }
+    proc[2].p_time = 10;
+    proc[3].p_time = 20;
+    proc[3].p_nice = 4;
+    run_swapper();
+    CHECK(swapins[2] == 1 && swapins[3] == 0,
+        "the lower p_nice of two swapped-out candidates comes in");
+
+    /* Two runnable processes share one window for 1000 s. */
+    reset();
+    setrq(&proc[1]);
+    proc[2].p_stat = SRUN;
+    proc[2].p_flag = 0;
+    proc[2].p_nice = 4;
+    for (int second = 0; second < 1000; second++) {
+        schedcpu(NULL);
+        run_swapper();
+        resident[0] += (proc[1].p_flag & SLOAD) != 0;
+        resident[1] += (proc[2].p_flag & SLOAD) != 0;
+    }
+    hk_note("  resident seconds: p_nice 0 %d, p_nice 4 %d",
+        resident[0], resident[1]);
+    CHECK(resident[1] > 0 && resident[1] * 8 < resident[0],
+        "a p_nice 4 process keeps its smaller share of the window");
+
+    HK_CHECK(swapped_in_at_nice(0) == 1);
+    HK_CHECK(swapped_in_at_nice(15) == 1 && waited == 122);
+    CHECK(swapped_in_at_nice(16) == 1 && waited == 127,
+        "a p_nice 16 process comes in once p_time saturates");
+    CHECK(swapped_in_at_nice(20) == 1 && waited == 127,
+        "a p_nice 20 process comes in once p_time saturates");
+    CHECK(swapped_in_after(20, 126) == 0,
+        "a p_nice 20 process stays out before p_time saturates");
+    CHECK(swapped_in_after(0, 1) == 0,
+        "a process out for less than 2 s stays out");
+    CHECK(swapped_in_after(0, 2) == 1,
+        "a process out for 2 s is swapped in");
     /* The boundary: an interruptible sleeper gives up the window. */
     reset();
     proc[1].p_stat = SSLEEP;
@@ -581,6 +628,11 @@ restore_claim(void)
         "a restore after a failed restore succeeds with no sleep between");
     CHECK(slept == 0,
         "a restore after a sleep of proc 0 succeeds");
+    /* The header read succeeds and the read of the text body fails. */
+    pass_reads = 1;
+    fail_reads = 1;
+    CHECK(exec_text_restore(&proc[2], __user_data_start, 16) == -1,
+        "a failed read of the text body fails the restore");
 
     /*
      * The same through sched(): proc 2 comes in, its read fails, and it

@@ -74,7 +74,14 @@ BAND = (
     "        if (! (in_core->p_flag & SLOCK) && ! disk_wait &&\n"
 )
 RESTORE_CLEAR = "    u.u_error = 0;\n    ILOCK(p->p_tip);\n"
-NICE = "swapped_out->p_time >= 2 &&"
+NICE = "(out_time >= 2 || swapped_out->p_time >= 127) &&"
+RANK = "rptime = rp->p_time - rp->p_nice * 8;"
+BODY_READ = (
+    "            error = rdwri(UIO_READ, p->p_tip, dst, len,\n"
+    "                offset, IO_UNIT, &resid);\n"
+    "            if (resid != 0)\n"
+    "                error = -1;\n"
+)
 RELEASE_LOCK = "    ilock(ip);\n    exec_text_unhold(ip);\n"
 
 # Each mutant restores a defect the claim names, applies the unlanded change
@@ -88,6 +95,10 @@ MUTATIONS = (
     "moved-priorities",
     "restore-keeps-error",
     "nice-weight",
+    "floor-unweighted",
+    "rank-ignores-nice",
+    "nice-unsigned",
+    "body-read-ignored",
     "release-unlocked",
 )
 
@@ -136,6 +147,30 @@ def main() -> None:
         )
     if mutation == "nice-weight":
         sched = replace_once(sched, NICE, "out_time >= 2 &&", mutation)
+    if mutation == "floor-unweighted":
+        sched = replace_once(sched, NICE, "swapped_out->p_time >= 2 &&", mutation)
+    if mutation == "rank-ignores-nice":
+        sched = replace_once(sched, RANK, "rptime = rp->p_time;", mutation)
+    if mutation == "body-read-ignored":
+        restore = replace_once(
+            restore,
+            BODY_READ,
+            "            (void)rdwri(UIO_READ, p->p_tip, dst, len,\n"
+            "                offset, IO_UNIT, &resid);\n",
+            mutation,
+        )
+    if mutation == "nice-unsigned":
+        # A header ahead of sys/ on the include path restores the plain char.
+        header = args.output.with_suffix(".include") / "sys" / "proc.h"
+        header.parent.mkdir(parents=True, exist_ok=True)
+        header.write_text(
+            replace_once(
+                read("sys/sys/proc.h"),
+                "signed char P_nice;",
+                "char P_nice;",
+                mutation,
+            )
+        )
     if mutation == "release-unlocked":
         release = replace_once(release, RELEASE_LOCK, "    exec_text_unhold(ip);\n", mutation)
 

@@ -970,14 +970,24 @@ pull request keeps that name. The set is the same for every change, so it
 skips selection; a newer push to a pull request or to `main` cancels the run
 in progress there.
 
-The nightly schedule, which checks out `main`, and a manual dispatch, which
+Every job of `firmware.yml` runs on a self-hosted runner labeled
+`gizmo-ubuntu-24.04`, an Ubuntu 24.04 container, so the workflow's apt steps
+install the compiler a hosted `ubuntu-24.04` runner did (arm-none-eabi-gcc
+13.2.1). One runner runs one job at a time, so the jobs of a full run queue
+in turn. The repository setting that holds workflows from every outside
+contributor for approval stays on, and the required job skips a pull request
+whose head is in another repository; GitHub reports that skip as a pass, so
+such a change is run from a branch of this repository before it merges.
+
+The weekly schedule (Sundays, 09:17 UTC), which checks out `main`, and a manual dispatch, which
 checks out the ref it is given, run every tier of that job (host, cross, qemu, board-build, the other Renode tiers,
 `check-clean-residue`) and every other job: the STM32 build, the required ILP32 execution and `check-flash-id`. A scheduled run that
 fails reports through `tools/report-nightly-failure.sh`: it opens the issue
 "Nightly gates failed", or adds a comment to the open one, with the failed
 jobs and steps and the merges since the last scheduled run that passed, and
 a later passing run closes the issue. A defect in a tier outside the short
-set therefore reaches `main` and is found within a day, and a defect in a step
+set therefore reaches `main` and is found within a week, or sooner by a manual
+dispatch before a risky merge, and a defect in a step
 a pull request skips reaches `main` and is reported by the push run within
 minutes; the gates that read a changed file are run locally before the merge
 (`bmake MACHINE=rp2040 <gate>` after `logged-build`).

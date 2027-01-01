@@ -12,9 +12,22 @@
 # panel program replay and the Renode boot wait for the merge to main, and
 # the local gates over the changed files carry what the pull request
 # changes. The job keeps one name on every event because branch protection
-# requires that name. The nightly run, on main, and a manual dispatch, on
-# the ref it names, add every other tier and every other job (FULL_GATES);
-# a nightly that fails opens or updates one issue (the nightly-report job).
+# requires that name. The weekly scheduled run, on main, and a manual
+# dispatch, on the ref it names, add every other tier and every other job
+# (FULL_GATES); a scheduled run that fails opens or updates one issue (the
+# nightly-report job).
+#
+# Every job runs on a self-hosted runner that carries the label
+# gizmo-ubuntu-24.04: an Ubuntu 24.04 container, so the apt steps install the
+# same arm-none-eabi-gcc 13.2.1 a hosted ubuntu-24.04 runner did. One runner
+# takes one job at a time. Artifact uploads are continue-on-error: the
+# account's artifact storage quota can be full, and the logs of a failed
+# gate are also in the job log. The repository is public, so the repository
+# setting that holds workflows from every outside contributor for approval
+# must stay on, and the rp2040 job also skips a pull request whose head lives
+# in another repository; GitHub counts that skip as the required check
+# passing, so such a pull request is verified by a run from a branch of this
+# repository before it merges.
 name: firmware
 
 on:
@@ -23,7 +36,7 @@ on:
       - main
   pull_request:
   schedule:
-    - cron: '17 9 * * *'
+    - cron: '17 9 * * 0'
   workflow_dispatch:
 
 # A run that enters the group of its pull request or pushed branch cancels
@@ -49,7 +62,7 @@ env:
   # the SHA-256 the release page publishes for that archive.
   RENODE_VERSION: '1.17.0'
   RENODE_SHA256: 'd64cffde48e72064ba9e87ff34e186cb7aa8d8f296dec9bbbcd6a8b76ae7fd76'
-  # 'true' on the nightly schedule and on a manual dispatch, the two events
+  # 'true' on the weekly schedule and on a manual dispatch, the two events
   # that run every tier. A step outside the short set carries
   # "if: env.FULL_GATES == 'true'"; a job outside it repeats the event test,
   # since a job-level condition cannot read env.
@@ -58,7 +71,8 @@ env:
 jobs:
   rp2040:
     name: rp2040 kernel, flash image and gates
-    runs-on: ubuntu-24.04
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, gizmo-ubuntu-24.04]
     # The last fully passing run with one job (dispatch 52988904303) took 156
     # minutes: host tier 4,303 s, qemu 792 s, cross 446 s. Without the i86
     # host tests and the Renode tiers past the UART0 boot this job is about 72
@@ -544,6 +558,7 @@ jobs:
       - name: Retain the Renode logs and transcripts
         if: always() && github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: renode-results
           path: tools/renode/vendor/results/
@@ -564,6 +579,7 @@ jobs:
       - name: Retain build and gate logs
         if: always()
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: rp2040-build-logs
           path: .build-logs/
@@ -571,6 +587,7 @@ jobs:
           if-no-files-found: warn
 
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         if: github.event_name != 'pull_request'
         with:
           name: gizmobsd-rp2040-firmware
@@ -613,7 +630,7 @@ jobs:
   renode:
     name: Renode tiers past the UART0 boot
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, gizmo-ubuntu-24.04]
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
@@ -910,6 +927,7 @@ jobs:
       - name: Retain the Renode logs and transcripts
         if: always() && github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: renode-full-results
           path: tools/renode/vendor/results/
@@ -918,6 +936,7 @@ jobs:
       - name: Retain build and gate logs
         if: always()
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: renode-full-build-logs
           path: .build-logs/
@@ -930,7 +949,7 @@ jobs:
   i86-host:
     name: i86 emulator host tests and mutants
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, gizmo-ubuntu-24.04]
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
@@ -962,6 +981,7 @@ jobs:
       - name: Retain i86 gate logs
         if: always()
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: i86-host-build-logs
           path: .build-logs/
@@ -971,7 +991,7 @@ jobs:
   stm32:
     name: stm32 kernels and userland
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, gizmo-ubuntu-24.04]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -1022,6 +1042,7 @@ jobs:
       - name: Retain build logs
         if: always()
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: stm32-build-logs
           path: .build-logs/
@@ -1033,7 +1054,7 @@ jobs:
   posix-sh:
     name: Required ILP32 execution (shell, kernel, libc and utilities)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, gizmo-ubuntu-24.04]
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -1092,6 +1113,7 @@ jobs:
       - name: Retain ILP32 gate logs
         if: always()
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: ilp32-build-logs
           path: .build-logs/
@@ -1100,6 +1122,7 @@ jobs:
       - name: Retain per-variant invocations and outcomes
         if: always()
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: ilp32-execution
           path: ${{ runner.temp }}/ilp32-execution.json
@@ -1115,7 +1138,7 @@ jobs:
   flash-id:
     name: flash-id against the Pico SDK
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, gizmo-ubuntu-24.04]
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
@@ -1164,6 +1187,7 @@ jobs:
       - name: Retain flash-id build logs
         if: always()
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: flash-id-build-logs
           path: .build-logs/
@@ -1179,7 +1203,7 @@ jobs:
   graph-layout-model:
     name: Graph layout model and linker controls
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, gizmo-ubuntu-24.04]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -1210,7 +1234,7 @@ jobs:
   graph-layout-arm:
     name: Graph layout compiled ARM traces under Unicorn
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, gizmo-ubuntu-24.04]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -1241,6 +1265,7 @@ jobs:
       - name: Retain the emulated ARM traces
         if: always()
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: emulated-arm-traces
           path: ${{ runner.temp }}/arm-trace/
@@ -1255,7 +1280,7 @@ jobs:
   pq-release-proofs:
     name: Release policy proofs (Lean 4.19.0)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, gizmo-ubuntu-24.04]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -1276,7 +1301,7 @@ jobs:
     # Ubuntu 24.04's OpenSSL 3.0 has no ML-DSA; Ubuntu 26.04 ships OpenSSL
     # 3.5, whose default provider offers ML-DSA-44/65/87, so the job runs
     # in that distribution's container instead of a third-party channel.
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, gizmo-ubuntu-24.04]
     container: ubuntu:26.04
     timeout-minutes: 15
     defaults:
@@ -1308,7 +1333,7 @@ jobs:
     name: Report the nightly result
     if: always() && github.event_name == 'schedule'
     needs: [rp2040, renode, i86-host, stm32, posix-sh, flash-id, graph-layout-model, graph-layout-arm, pq-release-proofs, pq-release-hybrid]
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, gizmo-ubuntu-24.04]
     timeout-minutes: 5
     permissions:
       actions: read

@@ -30,7 +30,10 @@ defaults:
 jobs:
   test:
     name: test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    # The Linux leg runs on the self-hosted Ubuntu 24.04 runner; the Windows
+    # leg, the arch job (a container job) and the windows job need hosted
+    # runners and wait for them.
+    runs-on: ${{ matrix.os == 'ubuntu-24.04' && 'gizmo-ubuntu-24.04' || matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -71,6 +74,7 @@ jobs:
       - name: Retain test logs
         if: always()
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: gizmobsd-host-test-${{ matrix.os }}
           path: .build-logs/
@@ -79,7 +83,7 @@ jobs:
 
   wheel:
     name: wheel and sdist
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, gizmo-ubuntu-24.04]
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -124,6 +128,7 @@ jobs:
               sys.exit("sdist lacks " + guide)
           EOF
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: gizmobsd-host-wheel
           path: |
@@ -133,6 +138,7 @@ jobs:
       - name: Retain wheel build logs
         if: always()
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: gizmobsd-host-wheel-build-logs
           path: .build-logs/
@@ -141,7 +147,7 @@ jobs:
 
   deb:
     name: deb (ubuntu 24.04)
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, gizmo-ubuntu-24.04]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -189,6 +195,7 @@ jobs:
           mkdir -p deb-out
           cp ../gizmobsd-host_*.deb deb-out/
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: gizmobsd-host-deb
           path: distrib/rp2040/host/deb-out/*.deb
@@ -196,6 +203,7 @@ jobs:
       - name: Retain Debian build logs
         if: always()
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: gizmobsd-host-deb-build-logs
           path: .build-logs/
@@ -248,6 +256,7 @@ jobs:
           pacman -Qlp packaging/arch/gizmobsd-host-*.pkg.tar.zst \
             | grep -Fx 'gizmobsd-host /usr/share/doc/gizmobsd-host/RELEASE-SECURITY.md'
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: gizmobsd-host-arch
           path: distrib/rp2040/host/packaging/arch/*.pkg.tar.zst
@@ -255,6 +264,7 @@ jobs:
       - name: Retain Arch build logs
         if: always()
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: gizmobsd-host-arch-build-logs
           path: .build-logs/
@@ -314,6 +324,7 @@ jobs:
         shell: pwsh
         run: Compress-Archive -Path dist\* -DestinationPath gizmobsd-host-windows.zip
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: gizmobsd-host-windows
           path: distrib/rp2040/host/gizmobsd-host-windows.zip
@@ -321,6 +332,7 @@ jobs:
       - name: Retain Windows build logs
         if: always()
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: gizmobsd-host-windows-build-logs
           path: .build-logs/

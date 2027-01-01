@@ -228,13 +228,16 @@ sched(void)
         /*
          * Swap found user out if sleeping interruptibly, or if he has spent at
          * least 1 second in core and the swapped-out process has spent at
-         * least 2 seconds out.  Otherwise wait a bit and try again.
+         * least 2 seconds out.  Otherwise wait a bit and try again.  The
+         * 2 seconds are out_time, which nice weights.  A p_time of 127,
+         * where schedcpu() stops counting, passes whatever the weight:
+         * the rank of a high nice never reaches 2.
          */
         if (! (in_core->p_flag & SLOCK) &&
             (in_core->p_stat == SSTOP ||
              (in_core->p_stat == SSLEEP && (in_core->p_flag & P_SINTR)) ||
              ((in_core->p_stat == SRUN || in_core->p_stat == SSLEEP) &&
-              out_time >= 2 &&
+              (out_time >= 2 || swapped_out->p_time >= 127) &&
               in_core->p_time + in_core->p_nice >= 1)))
         {
 #ifdef DIAGNOSTIC

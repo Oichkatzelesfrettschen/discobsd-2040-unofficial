@@ -30,7 +30,10 @@ defaults:
 jobs:
   test:
     name: test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    # The Linux leg runs on the self-hosted Ubuntu 24.04 runner; the Windows
+    # leg, the arch job (a container job) and the windows job need hosted
+    # runners and wait for them.
+    runs-on: ${{ matrix.os == 'ubuntu-24.04' && 'gizmo-ubuntu-24.04' || matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -79,7 +82,7 @@ jobs:
 
   wheel:
     name: wheel and sdist
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, gizmo-ubuntu-24.04]
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -141,7 +144,7 @@ jobs:
 
   deb:
     name: deb (ubuntu 24.04)
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, gizmo-ubuntu-24.04]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4

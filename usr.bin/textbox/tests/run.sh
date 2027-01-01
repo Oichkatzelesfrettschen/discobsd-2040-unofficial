@@ -243,6 +243,40 @@ for name in basename dirname comm head fold; do
     sed "$edit" "$UB/$name/$name.c" > "$WORK/$name-bad.c"
     $CC $CFLAGS "$WORK/$name-bad" "$WORK/$name-bad.c"
 done
+# Only the tree's record buffers receive the injected failure. Host stdio
+# and diagnostic formatting keep their own allocators.
+cat > "$WORK/comm-reader.c" <<'EOF'
+#include <errno.h>
+#include <limits.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+static void *
+record_resize(void *old, size_t size)
+{
+    static unsigned calls;
+    const char *fail = getenv("FAIL_RECORD_RESIZE");
+    if (fail && ++calls == strtoul(fail, NULL, 10)) {
+        errno = ENOMEM;
+        return NULL;
+    }
+    return realloc(old, size);
+}
+
+#define realloc record_resize
+#define getdelim record_getdelim
+#define getline record_getline
+#include "getdelim.c"
+#include "getline.c"
+#undef realloc
+#include "comm.c"
+EOF
+sed 's/if (feof(in->file) && !ferror(in->file))/if (!ferror(in->file))/' \
+    "$UB/comm/comm.c" > "$WORK/comm-eof.c"
+sed 's/"comm.c"/"comm-eof.c"/' "$WORK/comm-reader.c" > "$WORK/comm-false-eof.c"
+for reader in comm-reader comm-false-eof; do
+    $CC -I"$TOPSRC/lib/libc/stdio" -I"$UB/comm" $CFLAGS "$WORK/$reader" "$WORK/$reader.c"
+done
 build wc wc.c
 build cksum cksum.c eprintf.c fshut.c
 CFLAGS=$saved_flags
@@ -259,6 +293,7 @@ $CC -std=c17 -Wall -Wextra -Werror -D_DEFAULT_SOURCE -D_GNU_SOURCE -I"$TB" \
 
 "$PYTHON" - "$WORK" <<'PY'
 from pathlib import Path
+import os
 import subprocess
 import sys
 
@@ -318,6 +353,32 @@ expect(run("comm-bad", left, "-", "left"), b"".join(
 for args in (("-4", "left", "right"), ("missing", "right"), ("left",),
              ("left", "right", "extra")):
     expect(run("comm", b"", *args, error=True), b"")
+
+# Each input needs room for the data, newline and terminating NUL.
+for length in (126, 127, 254, 255, 1022, 1023, 4095, 32767):
+    line = b"a" * length + b"\n"
+    for key in ("L", "R"):
+        (work / key).write_bytes(line)
+    calls = 1
+    capacity = 128
+    while capacity < len(line) + 1:
+        capacity *= 2
+        calls += 1
+    for failure in range(2 * calls + 2):
+        result = subprocess.run([work / "comm-reader", "-12", "L", "R"], cwd=work,
+                                env=dict(os.environ, FAIL_RECORD_RESIZE=str(failure)),
+                                capture_output=True, check=False)
+        if 1 <= failure <= 2 * calls:
+            name = b"L: " if failure <= calls else b"R: "
+            if not result.stderr.startswith(name):
+                raise SystemExit(f"comm length {length}, resize {failure}: {result.stderr!r}")
+            expect((result.returncode, result.stdout), (1, b""))
+        else:
+            expect((result.returncode, result.stdout, result.stderr), (0, line, b""))
+bad = subprocess.run([work / "comm-false-eof", "-12", "L", "R"], cwd=work,
+                     env=dict(os.environ, FAIL_RECORD_RESIZE="1"), capture_output=True)
+expect((bad.returncode, bad.stdout, bad.stderr), (0, b"", b""))
+print("ok: comm rejects allocation failures on both inputs, false EOF mutation detected")
 
 binary = b"a\x00\xff\nb\n"
 expect(run("head", binary, "-c", "3"), binary[:3])

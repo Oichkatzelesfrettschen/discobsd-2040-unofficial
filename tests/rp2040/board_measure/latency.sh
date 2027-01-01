@@ -60,12 +60,15 @@ do
 		sysctl $m >/dev/null &
 		other=$!
 		time sysctl $m >/dev/null
-		wait $other
+		# The load stops before the wait. The shell's wait for the
+		# timed command can reap the background sysctl, and /bin/sh
+		# then keeps a later wait for that pid until every child has
+		# exited (await in bin/sh/service.c).
 		if test -n "$pid"
 		then
 			kill $pid
-			wait $pid
 		fi
+		wait
 		r=`expr $r + 1`
 	done
 done

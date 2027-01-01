@@ -43,7 +43,7 @@ cc -o s s.c
 # One at a time: three walkers at once exhaust the 18-slot file table.
 find /usr -print | wc -l
 du -s /usr
-tar cf /dev/null /bin
+(cd / && tar cf /dev/null bin)
 ls -lR /etc | sort | head -5
 if test -f /usr/tests/rp2040/sigtest
 then

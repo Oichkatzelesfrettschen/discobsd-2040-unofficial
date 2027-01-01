@@ -109,7 +109,9 @@ jobs:
           echo "CHANGED_COMMENT_HEAD=$resolved_head" >> "$GITHUB_ENV"
 
       # bmake drives the tree; share/mk/sys.mk picks byacc over bison on
-      # Linux, flex as LEX, mandoc for the manual pages and "vim -es -u
+      # Linux, flex as LEX, mandoc for the manual pages (groff-base gives
+      # the nroff that games/cribbage formats its instructions with; a hosted
+      # image carried it, an Ubuntu container does not) and "vim -es -u
       # NONE" where no ex is installed, and pulls the BSD string and
       # arc4random functions from libbsd-overlay through pkg-config.
       # sys/arch/rp2040/test/swapram's Makefile is written for GNU make,
@@ -143,7 +145,7 @@ jobs:
           CI_APT_ARCHIVES="$HOME/apt-archives" sh tools/ci_apt_install.sh \
             bmake make build-essential cmake git clang cflow cscope ripgrep jq \
             gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi \
-            byacc bison flex libbsd-dev libfuse-dev pkg-config mandoc vim \
+            byacc bison flex libbsd-dev libfuse-dev pkg-config mandoc groff-base vim \
             python3 python3-pil libusb-1.0-0-dev \
             shellcheck pipx qemu-user python3-capstone python3-pyelftools \
             python3-unicorn gcc-multilib strace \
@@ -573,7 +575,9 @@ jobs:
           # pre-migration revision, so a one-commit checkout cannot run it.
           fetch-depth: 0
       # bmake drives the tree; share/mk/sys.mk picks byacc over bison on
-      # Linux, flex as LEX, mandoc for the manual pages and "vim -es -u
+      # Linux, flex as LEX, mandoc for the manual pages (groff-base gives
+      # the nroff that games/cribbage formats its instructions with; a hosted
+      # image carried it, an Ubuntu container does not) and "vim -es -u
       # NONE" where no ex is installed, and pulls the BSD string and
       # arc4random functions from libbsd-overlay through pkg-config.
       # sys/arch/renode/test/swapram's Makefile is written for GNU make,
@@ -607,7 +611,7 @@ jobs:
           CI_APT_ARCHIVES="$HOME/apt-archives" sh tools/ci_apt_install.sh \
             bmake make build-essential cmake git clang cflow cscope ripgrep jq \
             gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi \
-            byacc bison flex libbsd-dev libfuse-dev pkg-config mandoc vim \
+            byacc bison flex libbsd-dev libfuse-dev pkg-config mandoc groff-base vim \
             python3 python3-pil libusb-1.0-0-dev \
             shellcheck pipx qemu-user python3-capstone python3-pyelftools \
             python3-unicorn gcc-multilib strace \
@@ -970,7 +974,7 @@ jobs:
           CI_APT_ARCHIVES="$HOME/apt-archives" sh tools/ci_apt_install.sh \
             bmake make build-essential \
             gcc-arm-none-eabi binutils-arm-none-eabi \
-            byacc bison flex libbsd-dev libfuse-dev pkg-config mandoc vim \
+            byacc bison flex libbsd-dev libfuse-dev pkg-config mandoc groff-base vim \
             python3
           echo "PYTHON=$(command -v python3)" >> "$GITHUB_ENV"
       - name: Report the toolchain

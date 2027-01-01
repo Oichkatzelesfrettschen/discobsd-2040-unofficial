@@ -43,7 +43,8 @@ concurrency facets retain independent deciding witnesses.
 | `paste` | [XCU `paste`](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/paste.html), Base | [XCU `paste`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/paste.html), Base; Issue 8 changes `NLSPATH` wording | `usr.bin/paste`, textbox, `check-textbox-host` | Installed with bounded behavior evidence. |
 | `dirname` | [XCU `dirname`](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/dirname.html), Base | [XCU `dirname`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/dirname.html), Base; Issue 8 aligns DESCRIPTION with `dirname()` and encourages diagnostics for newline bytes in displayed pathnames | `usr.bin/dirname`, textbox, `check-textbox-host` | Installed; Issue 8 pathname and diagnostic delta remains unadmitted. |
 | `nl` | [XCU `nl`](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/nl.html), XSI, OPTIONS | [XCU `nl`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/nl.html), XSI; no functional Issue 8 delta beyond `NLSPATH` wording | `usr.bin/nl`, textbox; the host gate covers the default mode | Partial. `getlinetype()` rejects the required `p<BRE>` selectors, and no POSIX regex provider is linked. |
-| `cksum` | [XCU `cksum`](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/cksum.html), Base | [XCU `cksum`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/cksum.html), Base; Issue 8 adds pathname-output guidance | `usr.bin/cksum`, textbox, `check-textbox-host` | Installed with bounded checksum behavior evidence. |
+| `wc` | [Issue 7 XCU](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/wc.html), Base | [Issue 8 XCU](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/wc.html), retained entity | `usr.bin/wc`, utilbox, `check-textbox-host` | [C-locale counts and field order](#wc-and-cksum-on-rp2040) have host witnesses. Full operand and locale coverage stays open. |
+| `cksum` | [XCU `cksum`](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/cksum.html), Base | [XCU `cksum`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/cksum.html), Base; Issue 8 adds pathname-output guidance | `usr.bin/cksum`, textbox, `check-textbox-host` | A [bitwise reference and length mutation](#wc-and-cksum-on-rp2040) cover byte content and length encoding. Pathname display and large streams stay open. |
 | `expand`, `unexpand` | [XCU `expand`](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/expand.html) and [`unexpand`](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/unexpand.html), Base | [Issue 8 `expand`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/expand.html) and [`unexpand`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/unexpand.html), Base; `NLSPATH` wording changes | matching sources, textbox, `check-textbox-host` | Installed with bounded behavior evidence. |
 | `uuencode` | [XCU `uuencode`](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/uuencode.html), Base | [XCU `uuencode`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/uuencode.html), Base; Issue 8 clarifies the historical algorithm and operands | `usr.bin/uuencode`, textbox, `check-textbox-host` | Installed with bounded traditional and base64 cases. Issue 8 operand closure remains open. |
 | `uudecode` | [XCU `uudecode`](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/uudecode.html), Base | [XCU `uudecode`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/uudecode.html), Base; Issue 8 requires `-o -` to mean standard output and strengthens newline-path guidance | `usr.bin/uudecode`, textbox, `check-textbox-host` | The recovery utility gate checks exact binary output, empty stderr and success for traditional input with `-o -`. Newline-path output remains a separate facet. |
@@ -52,6 +53,85 @@ concurrency facets retain independent deciding witnesses.
 | `command` | [XCU `command`](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/command.html), Base, DESCRIPTION | [XCU `command`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/command.html), Base; Issue 8 requires declaration-utility propagation and records the intrinsic requirement | `bin/sh` builtin, `check-posix-sh` on ILP32 | Command lookup, execution, error propagation and the null-builtin mutation have witnesses. Full declaration-utility semantics require separate evidence. |
 | `getopts` | [XCU `getopts`](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/getopts.html), Base, DESCRIPTION/EXIT STATUS | [XCU `getopts`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/getopts.html), Base; Issue 8 requires status one for end-of-options and greater than one for an error, and records the intrinsic requirement | `bin/sh` builtin, `check-posix-sh` on ILP32 | The gate exercises explicit arguments, clustered options, resets and end-of-options state. An incorrect OPTIND transition fails its mutation witness. |
 | `sh` | [XCU `sh`](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/sh.html), Base, plus XCU chapter 2 | [XCU `sh`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/sh.html), Base; Issue 8 marks only the `-h` option `OB` and applies multiple command-language clarifications | `bin/sh`; `check-posix-sh` runs ILP32 and records passing and expected-failure cases | Partial. Each expected failure remains an open behavior row; a shell name does not imply language closure. |
+
+## wc and cksum on RP2040
+
+The selected manifest links `wc` to utilbox and `cksum` to textbox. Count
+each packed owner once. These are bounded cases for the two XCU entities
+in the retained Issue 8 index. A fresh audit of the Issue 8 pages remains open.
+
+* `wc` selects each field once in line, word, byte order. In the single-byte
+  locale `-m` shares the byte counter. Newlines count even inside empty lines.
+  Space and the five ASCII control spaces end a word. NUL and high bytes
+  are data. The reporting loop adds each file's counts to the totals and
+  clears the counters for reuse. The host fixture checks separate, repeated
+  and permuted options, an invalid suffix, `--`, empty input, a final word
+  without a newline, multiple operands and continuation after open failure.
+  A mutation sends every option to the byte field. The test requires the
+  wrong eight-byte result for an input with one newline and two words.
+  A lone `-` remains unsupported as a standard-input operand. Read errors
+  can leave partial counts. Output failure, multibyte decoding and counts
+  beyond target `unsigned long` remain open.
+* `cksum` folds each byte into the high end of the 32-bit remainder and
+  advances twice by four bits. The length enters least significant byte
+  first through the same routine. The 16 entries occupy 64 bytes instead
+  of 1,024. The kernel's reflected CRC has a different bit order and
+  initialization. Its table cannot substitute here. The host oracle divides
+  bit by bit, checks `123456789` against 930766865, and exercises lengths
+  0, 1, 255, 256, 1023, 1024, 1025, 65535 and 65536 with cycling octets.
+  Zeroing the length bytes must change the check value. The target uses
+  32-bit `size_t`. Longer streams, explicit standard input, newline-bearing
+  pathnames and I/O failures require separate evidence.
+
+### Linked and packed costs
+
+The baseline is `e22eebcbb`, the candidate parent is `49774484d`. The
+intervening commits touch SwapRAM, tests and records. Both builds use
+ARM GCC 16.2.0, Cortex-M0+, GNU17 and `-Os`. Values are bytes except the
+last column, which counts filesystem blocks reported by `hsaout -s`.
+
+| Owner | ELF text | Data | BSS | OMAGIC file | Packed file | Packed blocks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| utilbox | 54374 to 54354 | 581 to 577 | 9917 | 54989 to 54965 | 44902 to 44876 | 45 to 45 |
+| textbox | 38641 to 37693 | 288 | 3202 | 38964 to 38016 | 31844 to 30754 | 33 to 32 |
+
+The compiler-written assembly comparison also covers `wc`. With GCC 16.2.0
+a separate named array put four bytes in `.rodata` after a 57-byte
+`.rodata.str1.1`. The assembler concatenated the bytes while the comparison
+expected word alignment between sections. A pointer to one literal keeps
+the option string with the other literals and preserves the common base
+for pointer subtraction. The general section alignment question stays open.
+
+The measured static frames through the applet before libc calls sum to
+64 bytes for the deepest `wc` reporting path and 1072 bytes for `cksum`
+on both sides. The CRC helper has a zero-byte frame. Two table accesses
+per byte replace one. Throughput, runtime stack peaks and whole-image
+free blocks require independent measurement.
+
+Reproduce in clean worktrees with `PYTHON` exported. The box rules rebuild
+applets when the localized objects are absent. An existing localized object
+can hide a source change.
+
+```sh
+set -eu
+: "${PYTHON:?select the host interpreter}"
+export PYTHON
+bmake -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 logged-build
+bmake MACHINE=rp2040 check-textbox-host check-cross-assembler
+bmake MACHINE=rp2040 check-c17-source-denominator check-sus-discovery \
+    check-sus-requirement-corpus check-dpucp-profile
+tools/bin/rp2040/hsaout -s sbin/utilbox/utilbox sbin/textbox/textbox
+arm-none-eabi-size usr.bin/wc/wc.o usr.bin/cksum/cksum.o
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+for name in wc cksum; do
+    arm-none-eabi-gcc -std=c17 -mcpu=cortex-m0plus -mthumb -Os \
+        -Wall -Wextra -Werror -ffunction-sections -nostdinc \
+        -Iinclude -Iusr.bin/textbox -fstack-usage \
+        -c "usr.bin/$name/$name.c" -o "$work/$name.probe.o"
+    cat "$work/$name.probe.su"
+done
+```
 
 ## Selected interface contracts
 

@@ -177,6 +177,29 @@ Use the stack probe below with `basename dirname comm head fold`, GNU17 for
 the original definitions and C17 for their replacements. This excludes
 stdio frames, heap peaks and interrupt costs.
 
+### Packed block thresholds for W21
+
+The 33 pack entries of the full manifest at `e66fce6b3` give two files
+within 64 bytes of the next lower data block count with this compiler.
+For a positive packed length P, the reduction required to free a data
+block is 1 + ((P - 1) mod 1024). This also gives 1024 at exact multiples.
+The installed hard links determine which length matters.
+
+| Packed file | Names from W21 | Packed bytes | Bytes to shed |
+| --- | --- | ---: | ---: |
+| /usr/bin/menu | | 9244 | 28 |
+| /usr/libexec/getty | | 13341 | 29 |
+| /sbin/adminbox | adminbox, timeout | 23922 | 370 |
+| /bin/box | mv, cat | 27158 | 534 |
+| /usr/bin/textbox | nl | 30486 | 790 |
+| /usr/bin/utilbox | basename, more | 45021 | 989 |
+
+After the full build, read the pack lines in `distrib/rp2040/_manifest`
+and run `tools/bin/rp2040/hsaout -s` on each corresponding raw file
+under `distrib/obj/destdir.rp2040`. The packed column gives P. Compare
+the link and target lines for the listed names. Rebuild the partition
+to verify a gain after any code change. The distances identify candidates.
+
 ### Failure and storage boundaries in comm
 
 The host test in `usr.bin/textbox/tests/run.sh` compiles the applet with

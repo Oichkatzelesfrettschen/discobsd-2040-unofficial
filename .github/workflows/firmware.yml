@@ -370,7 +370,7 @@ jobs:
             --log .build-logs/linux-host.log \
             --status .build-logs/linux-host.status.json \
             --idle-timeout-seconds 300 --timeout-seconds 5400 \
-            -- bmake -k -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 check-host
+            -- bmake -k -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 check-host-shared
 
       # check-signal-sets-cross owns target signatures and Smaller C input;
       # check-signal-sets-qemu owns real-header Cortex-M0 set execution.
@@ -723,6 +723,50 @@ jobs:
   # (WARNERR in share/mk/warnings.mk) and the kernel Makefiles carry
   # -Wall -Werror. A kernel link that fails stops the build, and any
   # warning line in the log fails the job.
+  # check-i86-host is the part of check-host the rp2040 job leaves out: one
+  # process per mutant, as many at a time as the runner has processors, so it
+  # takes a runner of its own and runs beside the other tiers.
+  i86-host:
+    name: i86 emulator host tests and mutants
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select the apt cache week
+        id: apt-week-i86-host
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - name: Cache the apt archives
+        uses: actions/cache@v4
+        with:
+          path: ~/apt-archives/*.deb
+          key: apt-i86-host-${{ steps.apt-week-i86-host.outputs.week }}-${{ hashFiles('.github/workflows/firmware.yml') }}
+          restore-keys: |
+            apt-i86-host-
+      - name: Install the host toolchain
+        timeout-minutes: 20
+        run: |
+          CI_APT_ARCHIVES="$HOME/apt-archives" sh tools/ci_apt_install.sh \
+            bmake build-essential python3 pkg-config libbsd-dev bison flex
+          echo "PYTHON=$(command -v python3)" >> "$GITHUB_ENV"
+      - name: Run the i86 host tests and mutants
+        timeout-minutes: 62
+        run: |
+          "$PYTHON" tools/run_logged_gate.py \
+            --label linux-i86-host \
+            --log .build-logs/linux-i86-host.log \
+            --status .build-logs/linux-i86-host.status.json \
+            --idle-timeout-seconds 600 --timeout-seconds 3600 \
+            -- bmake MACHINE=rp2040 check-i86-host
+      - name: Retain i86 gate logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: i86-host-build-logs
+          path: .build-logs/
+          include-hidden-files: true
+          if-no-files-found: warn
+
   stm32:
     name: stm32 kernels and userland
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -1062,7 +1106,7 @@ jobs:
   nightly-report:
     name: Report the nightly result
     if: always() && github.event_name == 'schedule'
-    needs: [rp2040, stm32, posix-sh, flash-id, graph-layout-model, graph-layout-arm, pq-release-proofs, pq-release-hybrid]
+    needs: [rp2040, i86-host, stm32, posix-sh, flash-id, graph-layout-model, graph-layout-arm, pq-release-proofs, pq-release-hybrid]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

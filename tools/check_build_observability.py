@@ -4,7 +4,7 @@ import re
 import sys
 from pathlib import Path
 
-EXPECTED_JOBS = {"rp2040", "stm32", "posix-sh", "flash-id"}
+EXPECTED_JOBS = {"rp2040", "i86-host", "stm32", "posix-sh", "flash-id"}
 EXPECTED_LABELS = {
     "linux-board-build",
     "linux-build",
@@ -17,6 +17,7 @@ EXPECTED_LABELS = {
     "linux-flash",
     "linux-flash-picocalc",
     "linux-host",
+    "linux-i86-host",
     "linux-kernel-headroom",
     "linux-lint",
     "linux-matezinho-sd",
@@ -56,7 +57,8 @@ EXPECTED_COMMANDS = {
     ),
     "linux-cross": 'bmake -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 check-cross',
     "linux-flash": 'bmake -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 flash',
-    "linux-host": 'bmake -k -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 check-host',
+    "linux-host": 'bmake -k -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 check-host-shared',
+    "linux-i86-host": "bmake MACHINE=rp2040 check-i86-host",
     "linux-flash-picocalc": (
         'bmake -j"$(sh tools/online-cpus.sh)" MACHINE=rp2040 BOARD=PICOCALC flash'
     ),

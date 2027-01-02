@@ -145,7 +145,7 @@ and writes a superblock that names the older, which a delayed write would leave
 unmapped on the device.
 
 On the same Pico at 91 percent full, three runs of that policy erased 1,748,
-1,746 and 1,740 sectors over 24 compiles, under each of the six runs without
+1,746 and 1,740 sectors over 24 compiles, under each of the five runs without
 an active trim (1,762 to 1,786). The `rm` and the rewrites together erased
 1,628, 1,628 and 1,614, against 1,932 and 1,926 without trim. The fill step
 before the compiles removes a 65 KB file, and its trims cost 112 sectors that

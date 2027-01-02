@@ -582,7 +582,7 @@ percent full:
 
 | Step | Size limit, three runs | Every block trimmed | Without trim |
 | --- | ---: | ---: | ---: |
-| 24 compiles | 1,740 to 1,748 | 2,174 and 2,182 | 1,762 to 1,786, six runs |
+| 24 compiles | 1,740 to 1,748 | 2,174 and 2,182 | 1,762 to 1,786, five runs |
 | `rm` of 135 KB, then 20 rewrites of a 60 KB file | 1,614 to 1,628 | 1,632 | 1,926 and 1,932 |
 
 Files under the limit, a small compile's temporaries among them, keep their

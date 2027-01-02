@@ -115,6 +115,66 @@ check() {
 	fi
 }
 
+# Compile the pager's two command routines against a recording executor.
+# Neither a terminal nor a host shell interprets the test operands.
+cat > "$WORK/pager.c" <<'EOF'
+#include <setjmp.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+static int shellp, no_intty, lastp, promptlen, fnum;
+static char *fnames[] = { "file with spaces" };
+static char *shell = "/bin/sh";
+static jmp_buf failure;
+static void error(const char *message) {
+    if (strcmp(message, "Line too long"))
+        abort();
+    longjmp(failure, 1);
+}
+static void kill_line(void) {}
+static void pr(const char *s) { (void)s; }
+static void ttyin(char *buf, int len, int key) {
+    (void)len;
+    (void)key;
+    strcpy(buf, "cat %");
+}
+static void execute(char *file, char *cmd, char **args) {
+    if (promptlen || file != fnames[0] || cmd != shell || args[0] != shell ||
+        strcmp(args[1], "-c") || strcmp(args[2], "cat \"$1\"") ||
+        args[3] != shell || args[4] != file || args[5])
+        abort();
+}
+
+int expand(char *, char *);
+void do_shell(char *);
+EOF
+sed -n '/^char shell_line\[/p; /^do_shell(char \*filename)$/,/^}/p; /^expand(char \*outbuf, char \*inbuf)$/,/^}/p' \
+    "$UB/more/more.c" | sed 's/^do_shell(/void do_shell(/;s/^expand(/int expand(/' >> "$WORK/pager.c"
+cat >> "$WORK/pager.c" <<'EOF'
+int main(void) {
+    do_shell(fnames[0]);
+    if (!expand(shell_line, "! \\% \\!") || strcmp(shell_line, "cat \"$1\" % !"))
+        return 1;
+    no_intty = 1;
+    if (expand(shell_line, "%") || strcmp(shell_line, "%"))
+        return 1;
+    memset(shell_line, 'x', sizeof shell_line - 1);
+    shell_line[sizeof shell_line - 1] = 0;
+    if (!expand(shell_line, "!"))
+        return 1;
+    if (!setjmp(failure)) {
+        expand(shell_line, "!x");
+        return 1;
+    }
+    return strlen(shell_line) != sizeof shell_line - 1;
+}
+EOF
+$CC -std=c17 -Wall -Wextra -Werror "$WORK/pager.c" -o "$WORK/pager"
+"$WORK/pager" >/dev/null 2>&1
+echo "ok: pager command vector, escapes, history and size boundary"
+
 # --- line reading: the tree's own, since the tools above take the host libc's ---
 # getline_test.c includes libc getdelim/getline over an allocator the test owns
 # and pins ownership after a refused growth and the capacity policy at
@@ -252,31 +312,31 @@ cat > "$WORK/comm-reader.c" <<'EOF'
 #include <stdlib.h>
 
 static void *
-record_resize(void *old, size_t size)
+record_alloc(size_t size)
 {
     static unsigned calls;
-    const char *fail = getenv("FAIL_RECORD_RESIZE");
+    const char *fail = getenv("FAIL_RECORD_ALLOC");
+    if (size > 512)
+        abort();
     if (fail && ++calls == strtoul(fail, NULL, 10)) {
         errno = ENOMEM;
         return NULL;
     }
-    return realloc(old, size);
+    return malloc(size);
 }
 
-#define realloc record_resize
-#define getdelim record_getdelim
-#define getline record_getline
-#include "getdelim.c"
-#include "getline.c"
-#undef realloc
+#define malloc record_alloc
 #include "comm.c"
 EOF
-sed 's/if (feof(in->file) && !ferror(in->file))/if (!ferror(in->file))/' \
+sed 's/goto error;/goto false_eof;/;s/^error:$/false_eof: if (!ferror(in->file)) return;/' \
     "$UB/comm/comm.c" > "$WORK/comm-eof.c"
 sed 's/"comm.c"/"comm-eof.c"/' "$WORK/comm-reader.c" > "$WORK/comm-false-eof.c"
 for reader in comm-reader comm-false-eof; do
-    $CC -I"$TOPSRC/lib/libc/stdio" -I"$UB/comm" $CFLAGS "$WORK/$reader" "$WORK/$reader.c"
+    $CC -I"$UB/comm" $CFLAGS "$WORK/$reader" "$WORK/$reader.c"
 done
+build rev rev.c
+sed 's/spaces = 1;/spaces = 0;/' "$UB/fold/fold.c" > "$WORK/fold-hard.c"
+$CC $CFLAGS "$WORK/fold-hard" "$WORK/fold-hard.c"
 build wc wc.c
 build cksum cksum.c eprintf.c fshut.c
 CFLAGS=$saved_flags
@@ -292,6 +352,7 @@ $CC -std=c17 -Wall -Wextra -Werror -D_DEFAULT_SOURCE -D_GNU_SOURCE -I"$TB" \
     "$WORK/cksum-bad.c" "$TB/eprintf.c" "$TB/fshut.c" -o "$WORK/cksum-bad"
 
 "$PYTHON" - "$WORK" <<'PY'
+from itertools import product
 from pathlib import Path
 import os
 import subprocess
@@ -350,34 +411,41 @@ expect(run("comm", b"", "-223", "left", "-"), left)
 expect(run("comm", b"tail", "-13", "-", "right"), right)
 expect(run("comm-bad", left, "-", "left"), b"".join(
     b"\t" + line + b"\n" for line in left.splitlines()))
-for args in (("-4", "left", "right"), ("missing", "right"), ("left",),
+for args in (("--bogus", "left", "right"), ("-4", "left", "right"), ("missing", "right"), ("left",),
              ("left", "right", "extra")):
     expect(run("comm", b"", *args, error=True), b"")
 
-# Each input needs room for the data, newline and terminating NUL.
-for length in (126, 127, 254, 255, 1022, 1023, 4095, 32767):
+# Empty lines still have a chunk. A full final chunk holds the NUL.
+for length in (0, 498, 499, 500, 998, 999, 32766, 32767, 32768):
     line = b"a" * length + b"\n"
     for key in ("L", "R"):
         (work / key).write_bytes(line)
-    calls = 1
-    capacity = 128
-    while capacity < len(line) + 1:
-        capacity *= 2
-        calls += 1
+    calls = max(1, (length + 498) // 499)
     for failure in range(2 * calls + 2):
         result = subprocess.run([work / "comm-reader", "-12", "L", "R"], cwd=work,
-                                env=dict(os.environ, FAIL_RECORD_RESIZE=str(failure)),
+                                env=dict(os.environ, FAIL_RECORD_ALLOC=str(failure)),
                                 capture_output=True, check=False)
         if 1 <= failure <= 2 * calls:
             name = b"L: " if failure <= calls else b"R: "
             if not result.stderr.startswith(name):
-                raise SystemExit(f"comm length {length}, resize {failure}: {result.stderr!r}")
+                raise SystemExit(f"comm length {length}, allocation {failure}: {result.stderr!r}")
             expect((result.returncode, result.stdout), (1, b""))
         else:
             expect((result.returncode, result.stdout, result.stderr), (0, line, b""))
 bad = subprocess.run([work / "comm-false-eof", "-12", "L", "R"], cwd=work,
-                     env=dict(os.environ, FAIL_RECORD_RESIZE="1"), capture_output=True)
+                     env=dict(os.environ, FAIL_RECORD_ALLOC="1"), capture_output=True)
 expect((bad.returncode, bad.stdout, bad.stderr), (0, b"", b""))
+for n in (498, 499, 500, 998, 999):
+    x = b"a" * n
+    (work / "R").write_bytes(x + b"\t\n" + x + b"\xff\n")
+    expect(run("comm", x + b"\n" + x + b"\x80\n", "-", "R"),
+           x + b"\n\t" + x + b"\t\n" + x + b"\x80\n\t" + x + b"\xff\n")
+# Equal records reuse chunks. A third request here would be rejected.
+for key in ("L", "R"):
+    (work / key).write_bytes(b"ab\n" * 20)
+reused = subprocess.run([work / "comm-reader", "-12", "L", "R"], cwd=work,
+                        env=dict(os.environ, FAIL_RECORD_ALLOC="3"), capture_output=True)
+expect((reused.returncode, reused.stdout, reused.stderr), (0, b"ab\n" * 20, b""))
 print("ok: comm rejects allocation failures on both inputs, false EOF mutation detected")
 
 binary = b"a\x00\xff\nb\n"
@@ -396,6 +464,60 @@ expect(run("fold-bad", b"abcd", "-w", "3"), b"ab\ncd")
 expect(run("fold", b"ab\bc\rdx\n", "-2"), b"ab\bc\rdx\n")
 expect(run("fold", b"12345678\tx", "-w8"), b"12345678\n\t\nx")
 expect(run("fold", b"a\tb\rc\bd\n", "-bw2"), b"a\t\nb\r\nc\b\nd\n")
+expect(run("fold", b"ab cd ef", "-sw5"), b"ab \ncd ef")
+expect(run("fold-hard", b"ab cd ef", "-sw5"), b"ab cd\n ef")
+expect(run("fold", b"ab cd ef", "-s", "-w", "5"), b"ab \ncd ef")
+expect(run("fold", b"a \bxyz", "-sw3"), b"a \bxy\nz")
+expect(run("fold", b"a x\rxyzw", "-sw3"), b"a \nx\rxyz\nw")
+expect(run("fold", b"a b \bcde", "-sw5"), b"a \nb \bcde")
+expect(run("fold", b"a\tbcd", "-sw9"), b"a\t\nbcd")
+expect(run("fold", b"a \bx", "-bsw3"), b"a \n\bx")
+expect(run("fold", b"x " + b"y" * 2048, "-sw2050"), b"x " + b"y" * 2048)
+expect(run("fold", b"x " + b"y" * 2049, "-sw2051", error=True), b"x ")
+expect(run("fold", b"x" * 10000, "-sw2147483647"), b"x" * 10000)
+expect(run("rev", long + b"z\n\nab\x00cd"), b"z" + long[::-1] + b"\n\ndc\x00ba")
+
+# Re-scan each whole line for the latest legal cut, independently of the
+# applet's pending suffix. Column mode requires room for an initial tab.
+def greedy(line, width, byte_mode):
+    out = bytearray()
+    while line:
+        col = cut = 0
+        for i, c in enumerate(line):
+            if byte_mode:
+                col += 1
+            elif c == 8:
+                col = max(0, col - 1)
+            elif c == 13:
+                col = 0
+            elif c == 9:
+                col = (col // 8 + 1) * 8
+            else:
+                col += 1
+            if col > width:
+                break
+            if c in (9, 32) and (byte_mode or line[i+1:i+2] not in (b"\b", b"\r")):
+                cut = i + 1
+        else:
+            out.extend(line)
+            break
+        cut = cut or i
+        if not cut:
+            raise SystemExit("fold oracle requires one character to fit")
+        out.extend(line[:cut])
+        out.append(10)
+        line = line[cut:]
+    return bytes(out)
+
+
+for byte_mode in (False, True):
+    for width in (1, 2, 3, 4, 5, 8, 9, 10, 16):
+        alphabet = b" a\r\b" + (b"\t" if byte_mode or width >= 8 else b"")
+        lines = [bytes(t) for n in range(7) for t in product(alphabet, repeat=n)]
+        data = b"\n".join(lines) + b"\n"
+        want = b"".join(greedy(line, width, byte_mode) + b"\n" for line in lines)
+        expect(run("fold", data, "-bsw" if byte_mode else "-sw", str(width)), want)
+
 for tool, opt in (("head", "-n"), ("head", "-c"), ("fold", "-w")):
     for args in ((opt,), (opt, "9x"), (opt, "-1"), (opt, "9" * 40), ("-z",)):
         expect(run(tool, b"x\n", *args, error=True), b"")
@@ -404,12 +526,12 @@ expect(run("fold", b"x", "-w0", error=True), b"")
 # to require a diagnostic and a normal failure return even for buffered I/O.
 with (work / "left").open("rb") as sink:
     for tool, args in (("basename", ["a"]), ("dirname", ["a"]), ("head", []),
-                       ("comm", ["left", "right"]), ("fold", [])):
+                       ("comm", ["left", "right"]), ("fold", ["-s"]), ("rev", [])):
         result = subprocess.run([work / tool, *args], cwd=work, input=b"x\n",
                                 stdout=sink, stderr=subprocess.PIPE, check=False)
         if result.returncode != 1 or not result.stderr:
             raise SystemExit(f"{tool}: output failure went undetected")
-print("ok: path components, comm columns, head units, fold widths and five mutations")
+print("ok: path components, comm columns, head units, fold widths and seven mutations")
 
 
 data = b"one two\n"
@@ -467,6 +589,44 @@ build unexpand unexpand.c eprintf.c ealloc.c fshut.c strtonum.c rune.c \
 "$WORK/expand" "$WORK/tabs.in" | "$WORK/unexpand" -a > "$WORK/unexpand.got"
 expand "$WORK/tabs.in" | unexpand -a > "$WORK/unexpand.want"
 check "unexpand -a" "$WORK/unexpand.got" "$WORK/unexpand.want"
+
+# Explicit stops end at column five. Remaining input tabs expand by
+# one column, and unexpand retains literal tabs past the final stop.
+for tool in expand unexpand; do
+    for stops in 0 3,2 2,2 1,,2 1, 99x; do
+        if "$WORK/$tool" -t "$stops" </dev/null >"$WORK/out" 2>"$WORK/err" ||
+            [ ! -s "$WORK/err" ]; then
+            echo "FAIL: $tool accepted $stops or omitted the diagnostic"
+            exit 1
+        fi
+    done
+done
+printf 'a\tb\tc\td\n' | "$WORK/expand" -t '2,5' >"$WORK/out"
+printf 'a b  c d\n' >"$WORK/want"
+check "expand past explicit stops" "$WORK/out" "$WORK/want"
+printf '     x  \t  y\n' | "$WORK/unexpand" -t "$(printf '2\t5')" >"$WORK/out"
+printf '\t\tx  \t  y\n' >"$WORK/want"
+check "unexpand past explicit stops" "$WORK/out" "$WORK/want"
+
+printf 'abc x\nabc  x\nabc     x\nabc ' | "$WORK/unexpand" -t 4 >"$WORK/out"
+printf 'abc x\nabc\t x\nabc\t\tx\nabc ' >"$WORK/want"
+check "unexpand one column before a stop" "$WORK/out" "$WORK/want"
+
+# An extra two-column step past the last stop changes both conversions.
+sed 's/i == tablistlen ? 1 :/i == tablistlen ? 2 :/' \
+    "$UB/expand/expand.c" > "$WORK/expand-bad.c"
+sed '/^distance(size_t col)/,/^}/s/return 0;/return 2;/' \
+    "$UB/unexpand/unexpand.c" > "$WORK/unexpand-bad.c"
+for tool in expand unexpand; do
+    $CC -std=c17 $CFLAGS "$WORK/$tool-bad" "$WORK/$tool-bad.c" \
+        "$TB/eprintf.c" "$TB/fshut.c" "$TB/strtonum.c" "$TB/rune.c"
+done
+printf 'a\tb\tc\td\n' | "$WORK/expand-bad" -t 2,5 >"$WORK/out"
+printf 'a b  c  d\n' >"$WORK/want"
+check "expand extra-column mutation" "$WORK/out" "$WORK/want"
+printf '     x  \t  y\n' | "$WORK/unexpand-bad" -t 2,5 >"$WORK/out"
+printf '\t\tx\t\t\ty\n' >"$WORK/want"
+check "unexpand extra-stop mutation" "$WORK/out" "$WORK/want"
 
 # --- mkfifo (not shipped in the box; built and probed for completeness) ---
 build mkfifo mkfifo.c eprintf.c mode.c

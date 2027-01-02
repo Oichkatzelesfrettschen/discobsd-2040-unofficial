@@ -71,7 +71,7 @@
 struct entry {
     char label[LABEL_MAX];
     char cmd[CMD_MAX];      /* empty for a built-in that prompts for input */
-    int is_builtin;         /* index into builtin_prompt[]/builtin_fmt[], or -1 */
+    int kind;               /* config, prompt or scanned directory index */
 };
 
 static struct entry entries[MAX_ENTRIES];
@@ -130,7 +130,6 @@ static int enable_raw_mode(int fd)
         errno = ENOTTY;
         return -1;
     }
-    atexit(at_exit_restore);
 
 #ifdef TERMIOS
     struct termios raw;
@@ -195,7 +194,11 @@ static int read_key(int fd)
 {
     int nread;
     char c, seq[2];
+#ifdef TERMIOS
+    int avail;
+#else
     long avail;
+#endif
 
     while ((nread = read(fd, &c, 1)) == 0)
         ;
@@ -207,11 +210,11 @@ static int read_key(int fd)
 
     if (ioctl(fd, FIONREAD, &avail) == -1 || avail == 0)
         return ESC;
-    if (read(fd, seq, 1) == 0)
+    if (read(fd, seq, 1) != 1)
         return ESC;
     if (ioctl(fd, FIONREAD, &avail) == -1 || avail == 0)
         return ESC;
-    if (read(fd, seq + 1, 1) == 0)
+    if (read(fd, seq + 1, 1) != 1)
         return ESC;
 
     if (seq[0] == '[') {
@@ -360,7 +363,7 @@ static void list_move(struct list *l, int delta)
 /* ======================= Entries: built-ins + /etc/menu ======================= */
 
 enum builtin_kind {
-    BI_NONE = -1,
+    CONFIG_COMMAND = -1,
     BI_RUN = 0,
     BI_SHOW,
     BI_LIST
@@ -369,14 +372,13 @@ enum builtin_kind {
 struct builtin_desc {
     const char *label;
     const char *prompt;
-    const char *cmd_fmt;   /* %s takes the prompted argument */
     const char *default_arg;
 };
 
 static const struct builtin_desc builtins[] = {
-    { "Run a program",       "Program: ",   "%s",       "" },
-    { "Show a file (pager)", "File: ",      "more %s",  "/etc/motd" },
-    { "List a directory",    "Directory: ", "ls -l %s", "." },
+    { "Run a shell command", "Command: ",   "" },
+    { "Show a file (pager)", "File: ",      "/etc/motd" },
+    { "List a directory",    "Directory: ", "." },
 };
 #define NBUILTINS (int)(sizeof(builtins) / sizeof(builtins[0]))
 
@@ -398,6 +400,13 @@ static void load_config(const char *path)
     while (nentries < MAX_ENTRIES && fgets(line, sizeof(line), fp) != NULL) {
         char *colon, *label, *cmd, *end;
 
+        /* Discard the whole physical line if it exceeds the input buffer. */
+        if (!strchr(line, '\n') && !feof(fp)) {
+            int c;
+            while ((c = getc(fp)) != EOF && c != '\n')
+                ;
+            continue;
+        }
         end = line + strlen(line);
         while (end > line && (end[-1] == '\n' || end[-1] == '\r'))
             *--end = '\0';
@@ -420,10 +429,10 @@ static void load_config(const char *path)
         while (end > label && (end[-1] == ' ' || end[-1] == '\t'))
             *--end = '\0';
 
-        if (*label == '\0' || *cmd == '\0')
+        if (*label == '\0' || *cmd == '\0' || strlen(cmd) >= CMD_MAX)
             continue;
 
-        entries[nentries].is_builtin = BI_NONE;
+        entries[nentries].kind = CONFIG_COMMAND;
         strlcpy(entries[nentries].label, label, sizeof(entries[nentries].label));
         strlcpy(entries[nentries].cmd, cmd, sizeof(entries[nentries].cmd));
         nentries++;
@@ -481,9 +490,10 @@ static void scan_programs(void)
                 continue;
             if (is_box(dp->d_name) || already_listed(dp->d_name))
                 continue;
-            entries[nentries].is_builtin = BI_NONE;
+            if (strlcpy(entries[nentries].cmd, dp->d_name, CMD_MAX) >= CMD_MAX)
+                continue;
+            entries[nentries].kind = NBUILTINS + d;
             strlcpy(entries[nentries].label, dp->d_name, LABEL_MAX);
-            strlcpy(entries[nentries].cmd, dp->d_name, CMD_MAX);
             nentries++;
         }
         closedir(dir);
@@ -500,7 +510,7 @@ static void add_builtins(void)
     int i;
 
     for (i = 0; i < NBUILTINS && nentries < MAX_ENTRIES; i++) {
-        entries[nentries].is_builtin = i;
+        entries[nentries].kind = i;
         strlcpy(entries[nentries].label, builtins[i].label,
                 sizeof(entries[nentries].label));
         entries[nentries].cmd[0] = '\0';
@@ -510,7 +520,7 @@ static void add_builtins(void)
 
 static void entry_label(int index, char *buf, size_t buflen)
 {
-    snprintf(buf, buflen, "%s", entries[index].label);
+    strlcpy(buf, entries[index].label, buflen);
 }
 
 /* ======================= Screen chrome ======================= */
@@ -562,62 +572,74 @@ static int prompt_line(int fd, const char *prompt, char *buf, size_t buflen,
     }
 }
 
-/* Runs command through /bin/sh -c so pipes, redirection and box tools
- * all work, the way an interactive shell would run it: fork(), execlp()
- * in the child, wait() in the parent, the same three-call shape
- * bin/ed/ed.c's callunix() uses for "!" shell escapes on this tree.
- */
-static void run_command(const char *command)
-{
-    pid_t pid;
-    int status;
-
-    disable_raw_mode(STDIN_FILENO);
-    printf("\x1b[2J\x1b[1;1H");
-    fflush(stdout);
-
-    pid = fork();
-    if (pid < 0) {
-        printf("menu: fork failed\r\n");
-        fflush(stdout);
-    } else if (pid == 0) {
-        execlp("/bin/sh", "sh", "-c", command, (char *)NULL);
-        printf("menu: exec /bin/sh failed\r\n");
-        fflush(stdout);
-        _exit(127);
-    } else {
-        while (wait(&status) != pid)
-            ;
-    }
-
-    printf("\r\n[command finished -- press any key]");
-    fflush(stdout);
-    enable_raw_mode(STDIN_FILENO);
-    read_key(STDIN_FILENO);
-}
-
-/* Runs the selected entry: a static /etc/menu command runs as-is; a
- * built-in prompts for its one argument first and formats it into the
- * built-in's command template.
+/* Only the command prompt and configured shell programs supply shell
+ * source. A scanned executable keeps its directory and its full leaf name.
+ * The pager also parses leading '+' as an option, so qualify either sign.
  */
 static void run_entry(int fd, struct entry *e)
 {
-    char arg[CMD_MAX];
-    char command[CMD_MAX];
-    const struct builtin_desc *b;
+    char input[CMD_MAX + 2], path[CMD_MAX + sizeof("/usr/games/")];
+    char *arg = input + 2;
+    char *args[] = { "sh", "-c", e->cmd, NULL };
+    const char *program = "/bin/sh";
+    int kind = e->kind;
 
-    if (e->is_builtin == BI_NONE) {
-        run_command(e->cmd);
-        return;
+    if (kind >= NBUILTINS) {
+        const char *dir = prog_dirs[kind - NBUILTINS];
+        size_t n = strlcpy(path, dir, sizeof(path));
+        if (n >= sizeof(path) - 1)
+            return;
+        path[n++] = '/';
+        if (strlcpy(path + n, e->cmd, sizeof(path) - n) >= sizeof(path) - n)
+            return;
+        program = path;
+        args[0] = e->cmd;
+        args[1] = NULL;
+    } else if (kind != CONFIG_COMMAND) {
+        const struct builtin_desc *b = &builtins[kind];
+        if (prompt_line(fd, b->prompt, arg, CMD_MAX, b->default_arg) || !*arg) {
+            set_status("cancelled");
+            return;
+        }
+        if (kind != BI_RUN && (*arg == '-' || *arg == '+')) {
+            input[0] = '.';
+            input[1] = '/';
+            arg = input;
+        }
+        args[2] = arg;
+        if (kind == BI_SHOW) {
+            program = "/usr/bin/more";
+            args[0] = "more";
+            args[1] = arg;
+            args[2] = NULL;
+        } else if (kind == BI_LIST) {
+            program = "/bin/ls";
+            args[0] = "ls";
+            args[1] = "-l";
+        }
     }
 
-    b = &builtins[e->is_builtin];
-    if (prompt_line(fd, b->prompt, arg, sizeof(arg), b->default_arg) != 0) {
-        set_status("cancelled");
-        return;
+    disable_raw_mode(fd);
+    printf("\x1b[2J\x1b[1;1H");
+    fflush(stdout);
+    pid_t pid = fork();
+    if (pid == 0) {
+        execv(program, args);
+        perror(program);
+        _exit(127);
     }
-    snprintf(command, sizeof(command), b->cmd_fmt, arg);
-    run_command(command);
+    if (pid < 0)
+        perror("menu");
+    else
+        while (waitpid(pid, NULL, 0) < 0 && errno == EINTR)
+            ;
+
+    /* Changing modes flushes queued input. Invite a key only after the flush. */
+    if (enable_raw_mode(fd) < 0)
+        exit(1);
+    printf("\r\n[command finished -- press any key]");
+    fflush(stdout);
+    read_key(fd);
 }
 
 int main(int argc, char **argv)
@@ -637,6 +659,7 @@ int main(int argc, char **argv)
         return 1;
     }
 
+    atexit(at_exit_restore);
     list_init(&list, nentries, LIST_ROWS, entry_label);
     draw_chrome();
     list_draw(&list);

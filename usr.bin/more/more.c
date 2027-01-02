@@ -103,8 +103,6 @@ FILE	*checkf(char *, int *);
 int	 putch();
 void	 screen(FILE *, int);
 void	 copy_file(FILE *);
-void	 scanstr(int, char *);
-void	 Sprintf(int);
 int	 tailequ(char *, char *);
 void	 prompt(char *);
 int	 more_getline(FILE *, int *);
@@ -116,13 +114,12 @@ int	 pr(char *);
 void	 prbuf(char *, int);
 void	 doclear();
 void	 home();
-int	 printd(int);
 int	 command(char *, FILE *);
 int	 colon(char *, int, int);
 int	 number(char *);
 void	 do_shell(char *);
 void	 search(char *, FILE *, int);
-void	 execute();
+void	 execute(char *, char *, char **);
 void	 skiplns(int, FILE *);
 void	 skipf(int);
 void	 initterm();
@@ -666,30 +663,6 @@ register FILE *f;
 	putchar(c);
 }
 
-/* Put the print representation of an integer into a string */
-static char *sptr;
-
-void
-scanstr (n, str)
-int n;
-char *str;
-{
-    sptr = str;
-    Sprintf (n);
-    *sptr = '\0';
-}
-
-void
-Sprintf (n)
-register int n;
-{
-    register int a;
-
-    if (a = n/10)
-	Sprintf (a);
-    *sptr++ = n % 10 + '0';
-}
-
 static char bell = ctrl('G');
 
 /* See whether the last component of the path name "path" is equal to the
@@ -975,24 +948,6 @@ static int lastcolon;
 char shell_line[132];
 
 /*
-** Print an integer as a string of decimal digits,
-** returning the length of the print representation.
-*/
-int
-printd (n)
-register int n;
-{
-    register int a, nchars;
-
-    if (a = n/10)
-       nchars = 1 + printd(a);
-    else
-       nchars = 1;
-    putchar (n % 10 + '0');
-    return (nchars);
-}
-
-/*
 ** Read a command and do it. A command consists of an optional integer
 ** argument followed by the command character.  Return the number of lines
 ** to display in the next screenful.  If there is nothing more to display
@@ -1157,7 +1112,7 @@ register FILE *f;
 	    }
 	case '=':
 	    kill_line ();
-	    promptlen = printd (Currline);
+	    promptlen = printf("%d", Currline);
 	    fflush (stdout);
 	    break;
 	case 'n':
@@ -1193,11 +1148,10 @@ register FILE *f;
 	case 'v':	/* This case should go right before default */
 	    if (!no_intty) {
 		kill_line ();
-		cmdbuf[0] = '+';
-		scanstr (Currline - dlines < 0 ? 0
-				: Currline - (dlines + 1) / 2, &cmdbuf[1]);
+		snprintf(cmdbuf, sizeof cmdbuf, "+%d",
+		    Currline < dlines ? 0 : Currline - (dlines + 1) / 2);
 		pr ("vi "); pr (cmdbuf); putchar (' '); pr (fnames[fnum]);
-		execute (filename, VI, "vi", cmdbuf, fnames[fnum], 0);
+		execute(filename, VI, (char *[]){ "vi", cmdbuf, fnames[fnum], NULL });
 		break;
 	    }
 	default:
@@ -1313,8 +1267,7 @@ char *cmd;
 }
 
 void
-do_shell (filename)
-char *filename;
+do_shell(char *filename)
 {
 	char cmdbuf[80];
 
@@ -1335,7 +1288,9 @@ char *filename;
 	write (2, "\n", 1);
 	promptlen = 0;
 	shellp = 1;
-	execute (filename, shell, shell, "-c", shell_line, 0);
+	/* A filename stays in a positional parameter even on command repeat. */
+	execute(filename, shell, (char *[]){ shell, "-c", shell_line, shell,
+	    no_intty ? NULL : fnames[fnum], NULL });
 }
 
 /*
@@ -1421,9 +1376,7 @@ register int n;
 }
 
 void
-execute (filename, cmd, args)
-char *filename;
-char *cmd, *args;
+execute(char *filename, char *cmd, char **args)
 {
 	int id;
 	int n;
@@ -1437,7 +1390,7 @@ char *cmd, *args;
 		close(0);
 		open("/dev/tty", 0);
 	    }
-	    execv (cmd, &args);
+	    execv(cmd, args);
 	    write (2, "exec failed\n", 12);
 	    exit (1);
 	}
@@ -1734,47 +1687,39 @@ char pchar;
 }
 
 int
-expand (outbuf, inbuf)
-char *outbuf;
-char *inbuf;
+expand(char *outbuf, char *inbuf)
 {
-    register char *instr;
-    register char *outstr;
-    register char ch;
-    char temp[200];
+    char temp[sizeof shell_line];
+    size_t used = 0;
     int changed = 0;
 
-    instr = inbuf;
-    outstr = temp;
-    while ((ch = *instr++) != '\0')
-	switch (ch) {
-	case '%':
-	    if (!no_intty) {
-		strcpy (outstr, fnames[fnum]);
-		outstr += strlen (fnames[fnum]);
-		changed++;
-	    }
-	    else
-		*outstr++ = ch;
-	    break;
-	case '!':
+    while (*inbuf) {
+	char c = *inbuf++;
+	const char *part = &c;
+	size_t n = 1;
+
+	if (c == '%' && !no_intty) {
+	    part = "\"$1\"";
+	    n = strlen(part);
+	    changed = 1;
+	} else if (c == '!') {
 	    if (!shellp)
-		error ("No previous command to substitute for");
-	    strcpy (outstr, shell_line);
-	    outstr += strlen (shell_line);
-	    changed++;
-	    break;
-	case '\\':
-	    if (*instr == '%' || *instr == '!') {
-		*outstr++ = *instr++;
-		break;
-	    }
-	default:
-	    *outstr++ = ch;
+		error("No previous command to substitute for");
+	    part = shell_line;
+	    n = strlen(part);
+	    changed = 1;
+	} else if (c == '\\' && (*inbuf == '%' || *inbuf == '!'))
+	    c = *inbuf++;
+	if (n >= sizeof temp - used) {
+	    error("Line too long");
+	    return 0;
 	}
-    *outstr++ = '\0';
-    strcpy (outbuf, temp);
-    return (changed);
+	memcpy(temp + used, part, n);
+	used += n;
+    }
+    temp[used] = '\0';
+    memcpy(outbuf, temp, used + 1);
+    return changed;
 }
 
 void

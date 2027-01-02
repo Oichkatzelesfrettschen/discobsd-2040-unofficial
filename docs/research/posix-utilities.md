@@ -130,7 +130,7 @@ lists given in the task:
 - `cmp` -- **present** (`usr.bin/cmp`).
 - `expand` -- **absent**.
 - `unexpand` -- **absent**.
-- `fold` -- **present** (`usr.bin/fold`).
+- `fold` -- **present** (`usr.bin/fold`). The single-byte -s profile bounds the pending suffix at 2048 bytes. [W81 measurements](sus-edition-contracts.md#w81-record-storage-and-w21-installed-costs) cover the limit, comm record storage and the shared tab-list parser.
 - `head` -- **present** (`usr.bin/head`).
 - `nl` -- **absent**.
 - `od` -- **present** (`usr.bin/od`).

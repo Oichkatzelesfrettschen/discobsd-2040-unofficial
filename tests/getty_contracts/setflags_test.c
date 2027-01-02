@@ -163,6 +163,20 @@ main(void)
 	long f;
 	int local;
 
+	static const int baud[] = {
+		50, 75, 150, 200, 300, 600, 1200, 1800, 2400, 4800,
+		9600, 19200, 38400, 57600, 115200, 230400, 460800,
+		500000, 576000, 921600, 1000000, 1152000, 1500000,
+		2000000, 2500000, 3000000, 3500000, 4000000
+	};
+	for (size_t i = 0; i < sizeof baud / sizeof baud[0]; i++)
+		check(speed(baud[i]) == (long)i + 1, "getty contract: baud code");
+	for (int i = -1; i <= 15; i++)
+		check(speed(i) == i, "getty contract: literal speed code");
+	check(speed(16) == B300 && speed(28) == B300 && speed(110) == B300 &&
+	    speed(134) == B300 && speed(4000001) == B300,
+	    "getty contract: unsupported rate fallback");
+
 	check(strcmp(gettyflags[2].field, "ep") == 0 && strcmp(gettyflags[3].field, "op") == 0 &&
 	    strcmp(gettyflags[4].field, "ap") == 0 && strcmp(gettyflags[5].field, "ec") == 0 &&
 	    strcmp(gettyflags[19].field, "hf") == 0 && strcmp(gettyflags[20].field, "np") == 0,

@@ -2,28 +2,67 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Two chunks, their allocator headers and the arena sentinel fit in
+ * one 1 KiB page on ILP32. Only the last chunk can be short. */
+struct chunk {
+    struct chunk *next;
+    char text[500];
+};
+
 struct input {
     FILE *file;
-    char *line;
-    size_t size;
+    struct chunk *line;
     const char *name;
 };
 
-static char *
+static void
 next(struct input *in)
 {
-    ssize_t len = getline(&in->line, &in->size, in->file);
-
-    if (len < 0 || ferror(in->file)) {
-        if (feof(in->file) && !ferror(in->file))
-            return NULL;
-        perror(in->name);
-        exit(1);
+    struct chunk **tail = &in->line;
+    int c = fgetc(in->file);
+    while (c != EOF) {
+        struct chunk *part = *tail;
+        if (!part) {
+            part = malloc(sizeof *part);
+            if (!part)
+                goto error;
+            *tail = part;
+            part->next = NULL;
+        }
+        tail = &part->next;
+        size_t n = 0;
+        while (c != EOF && c != '\n' && n < sizeof part->text - 1) {
+            part->text[n++] = (char)c;
+            c = fgetc(in->file);
+        }
+        part->text[n] = '\0';
+        if (c == '\n')
+            break;
     }
-    /* A prefix sorts before its extension, even one starting with tab. */
-    if (len && in->line[len - 1] == '\n')
-        in->line[len - 1] = '\0';
-    return in->line;
+    /* Reuse the prefix and return excess chunks to the other input. */
+    while (*tail) {
+        struct chunk *old = *tail;
+        *tail = old->next;
+        free(old);
+    }
+    if (!ferror(in->file))
+        return;
+error:
+    perror(in->name);
+    exit(1);
+}
+
+static int
+compare(const struct chunk *a, const struct chunk *b)
+{
+    while (a && b) {
+        int order = strcmp(a->text, b->text);
+        if (order)
+            return order;
+        a = a->next;
+        b = b->next;
+    }
+    return (a != NULL) - (b != NULL);
 }
 
 int
@@ -55,28 +94,30 @@ main(int argc, char **argv)
         }
     }
 
-    char *a = next(&in[0]), *b = next(&in[1]);
-    while (a || b) {
-        /* The C locale orders bytes and equates only identical strings. */
-        int order = !a ? 1 : !b ? -1 : strcmp(a, b);
+    next(&in[0]);
+    next(&in[1]);
+    while (in[0].line || in[1].line) {
+        struct chunk *a = in[0].line, *b = in[1].line;
+        int order = !a ? 1 : !b ? -1 : compare(a, b);
         int column = order < 0 ? 0 : order > 0 ? 1 : 2;
         if (show[column]) {
             for (int i = 0; i < column; i++)
                 if (show[i])
                     fputc('\t', stdout);
-            if (puts(order > 0 ? b : a) == EOF || ferror(stdout))
+            for (struct chunk *p = order > 0 ? b : a; p; p = p->next)
+                if (fputs(p->text, stdout) == EOF)
+                    goto output_error;
+            if (fputc('\n', stdout) == EOF || ferror(stdout))
                 goto output_error;
         }
         if (order <= 0)
-            a = next(&in[0]);
+            next(&in[0]);
         if (order >= 0)
-            b = next(&in[1]);
+            next(&in[1]);
     }
-    for (int i = 0; i < 2; i++) {
-        free(in[i].line);
+    for (int i = 0; i < 2; i++)
         if (in[i].file != stdin)
             fclose(in[i].file);
-    }
     if (fflush(stdout) == 0)
         return 0;
 output_error:

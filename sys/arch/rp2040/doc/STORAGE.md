@@ -577,11 +577,14 @@ trimmed block. `check-trim-order` rebuilds every reset cut of a
 truncate, and `check-flash-checkpoint` covers the driver half.
 
 The size limit is a wear rule. A trim programs the flash as a write does, and
-it pays only for space that stays free. On a bare Pico at 91 percent full, a
-kernel that trimmed every freed block erased 2,174 and 2,182 root sectors over
-24 compiles, against 1,762 to 1,786 without trim. A 135 KB delete and 20
-rewrites of a 60 KB file erased 1,632 against 1,932, one run of each. Files
-under the limit, a small compile's temporaries among them, keep their blocks
-mapped when they are removed.
-`docs/research/trim-cost-model.md` ("Trim on an async root") has the
-measurements. The limit itself rests on the host model; a board has not run it.
+it pays only for space that stays free. Root erase sectors on a bare Pico at 91
+percent full:
+
+| Step | Size limit, three runs | Every block trimmed | Without trim |
+| --- | ---: | ---: | ---: |
+| 24 compiles | 1,740 to 1,748 | 2,174 and 2,182 | 1,762 to 1,786, six runs |
+| `rm` of 135 KB, then 20 rewrites of a 60 KB file | 1,614 to 1,628 | 1,632 | 1,926 and 1,932 |
+
+Files under the limit, a small compile's temporaries among them, keep their
+blocks mapped when they are removed. `docs/research/trim-cost-model.md` ("Trim
+on an async root") has the measurements.

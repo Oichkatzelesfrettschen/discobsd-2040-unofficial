@@ -4,9 +4,6 @@
 # specifies the terms and conditions for redistribution.
 #
 TOPSRC!=cd ../..; pwd
-# -Wall -Wextra raises 62 distinct sites in this directory, so the fatal set
-# stays at the groups CFLAGS names until they are repaired.
-WARNLEVEL=	legacy
 include ${TOPSRC}/share/mk/sys.mk
 
 OBJS		= main.o init.o subr.o gettytab.o get_date.o
@@ -25,6 +22,7 @@ clean:
 install:        all
 		${INSTALL} getty ${DESTDIR}/usr/libexec/getty
 
+main.o subr.o gettytab.o get_date.o: extern.h
 main.o: gettytab.h
 init.o: gettytab.h
 subr.o: gettytab.h

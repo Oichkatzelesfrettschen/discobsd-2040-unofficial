@@ -39,7 +39,7 @@
 .Nd "fold long lines for finite width output device"
 .Sh SYNOPSIS
 .Nm fold
-.Op Fl b
+.Op Fl bs
 .Op Fl w Ar width
 .Ar
 .Sh DESCRIPTION
@@ -53,6 +53,13 @@ The options are as follows:
 .It Fl b
 Count bytes instead of display columns.
 Tabs, backspaces and carriage returns each count as one byte.
+.It Fl s
+Break after the last space or tab that fits.
+In column mode a backspace or carriage return immediately after the
+blank prevents a break there.
+The single-byte implementation buffers up to 2048 bytes after a possible
+break, independently of the requested width.
+A longer unresolved suffix produces a diagnostic and exit status 1.
 .It Fl w
 Specifies a line width to use instead of the default 80 characters.
 .Ar Width

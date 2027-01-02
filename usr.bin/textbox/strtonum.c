@@ -81,3 +81,30 @@ estrtonum(const char *numstr, long minval, long maxval)
 		eprintf("strtonum %s: %s\n", numstr, errstr);
 	return lval;
 }
+
+/* A valid list has at least one separator between successive numbers.
+ * Allocate once for that upper bound. A single stop repeats indefinitely. */
+size_t
+parse_tablist(const char *s, size_t **stops)
+{
+	size_t n = 0, limit = strlen(s) / 2 + 1;
+	if (limit > SIZE_T_MAX / sizeof **stops ||
+	    (*stops = malloc(limit * sizeof **stops)) == NULL)
+		eprintf("tablist too long\n");
+	for (;;) {
+		char *end;
+		errno = 0;
+		long value = strtol(s, &end, 10);
+		if (*s < '0' || *s > '9' || errno || value <= 0 ||
+		    (n && (size_t)value <= (*stops)[n - 1]))
+			eprintf("invalid tablist\n");
+		(*stops)[n++] = (size_t)value;
+		if (!*end)
+			return n;
+		if (*end != ',' && *end != ' ' && *end != '\t')
+			eprintf("invalid tablist\n");
+		s = end + 1;
+		while (*s == ' ' || *s == '\t')
+			s++;
+	}
+}

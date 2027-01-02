@@ -748,6 +748,12 @@ def case_tmp(renode_path, kernel, flash, root_img, outdir, start, reason):
                 run.wait_for_prompt(f"prompt after {command}", cp.KEY_BUDGET_SECONDS)
                 run.type_line(f"wc -c < {output}")
                 run.wait_for_line(count, f"SD {command} byte count", cp.KEY_BUDGET_SECONDS)
+            run.type_line("echo aa bb >w")
+            run.wait_for_prompt("prompt after writing w", cp.KEY_BUDGET_SECONDS)
+            run.type_line("fold -sw4 w")
+            run.wait_for_line("bb", "SD fold at blank", cp.KEY_BUDGET_SECONDS)
+            run.type_line("rev w")
+            run.wait_for_line("bb aa", "SD rev", cp.KEY_BUDGET_SECONDS)
             run.type_line("cut -b2- p")
             run.wait_until(lambda: run.has_line("k"), "SD cut open range",
                            "the second byte of ok", cp.KEY_BUDGET_SECONDS)

@@ -60566,14 +60566,17 @@
     },
     {
       "path": "libexec/getty/get_date.c",
-      "class": "unreviewed",
-      "scope": "unreviewed",
-      "owner": "libexec",
-      "profile": "unreviewed",
-      "native_input": "unreviewed",
-      "language_state": "unreviewed",
-      "evidence": [],
-      "blocker": "Class, evaluated production profile and migration-unit evidence require review.",
+      "class": "A",
+      "scope": "maintained",
+      "owner": "libexec/getty",
+      "profile": "modernized-cross-userland",
+      "native_input": "no",
+      "language_state": "accepted",
+      "evidence": [
+        "docs/research/sus-edition-contracts.md",
+        "tests/getty_contracts/setflags_test.c"
+      ],
+      "blocker": "",
       "classification": {
         "source_kind": "translation-unit",
         "build_surface": "rp2040-userland",
@@ -60590,23 +60593,24 @@
           "integer": [],
           "object_lifetime": [],
           "pointer": [],
-          "prototype": [
-            "old-style-definition"
-          ],
+          "prototype": [],
           "variadic": []
         }
       }
     },
     {
       "path": "libexec/getty/gettytab.c",
-      "class": "unreviewed",
-      "scope": "unreviewed",
-      "owner": "libexec",
-      "profile": "unreviewed",
-      "native_input": "unreviewed",
-      "language_state": "unreviewed",
-      "evidence": [],
-      "blocker": "Class, evaluated production profile and migration-unit evidence require review.",
+      "class": "A",
+      "scope": "maintained",
+      "owner": "libexec/getty",
+      "profile": "modernized-cross-userland",
+      "native_input": "no",
+      "language_state": "accepted",
+      "evidence": [
+        "docs/research/sus-edition-contracts.md",
+        "tests/getty_contracts/setflags_test.c"
+      ],
+      "blocker": "",
       "classification": {
         "source_kind": "translation-unit",
         "build_surface": "rp2040-userland",
@@ -60665,14 +60669,17 @@
     },
     {
       "path": "libexec/getty/init.c",
-      "class": "unreviewed",
-      "scope": "unreviewed",
-      "owner": "libexec",
-      "profile": "unreviewed",
-      "native_input": "unreviewed",
-      "language_state": "unreviewed",
-      "evidence": [],
-      "blocker": "Class, evaluated production profile and migration-unit evidence require review.",
+      "class": "A",
+      "scope": "maintained",
+      "owner": "libexec/getty",
+      "profile": "modernized-cross-userland",
+      "native_input": "no",
+      "language_state": "accepted",
+      "evidence": [
+        "docs/research/sus-edition-contracts.md",
+        "tests/getty_contracts/setflags_test.c"
+      ],
+      "blocker": "",
       "classification": {
         "source_kind": "translation-unit",
         "build_surface": "rp2040-userland",
@@ -60696,14 +60703,17 @@
     },
     {
       "path": "libexec/getty/main.c",
-      "class": "unreviewed",
-      "scope": "unreviewed",
-      "owner": "libexec",
-      "profile": "unreviewed",
-      "native_input": "unreviewed",
-      "language_state": "unreviewed",
-      "evidence": [],
-      "blocker": "Class, evaluated production profile and migration-unit evidence require review.",
+      "class": "A",
+      "scope": "maintained",
+      "owner": "libexec/getty",
+      "profile": "modernized-cross-userland",
+      "native_input": "no",
+      "language_state": "accepted",
+      "evidence": [
+        "docs/research/sus-edition-contracts.md",
+        "tests/getty_contracts/setflags_test.c"
+      ],
+      "blocker": "",
       "classification": {
         "source_kind": "translation-unit",
         "build_surface": "rp2040-userland",
@@ -60727,25 +60737,25 @@
             "integer-pointer-cast",
             "pointer-integer-cast"
           ],
-          "prototype": [
-            "old-style-declaration"
-          ],
+          "prototype": [],
           "variadic": []
         }
       }
     },
     {
       "path": "libexec/getty/subr.c",
-      "class": "unreviewed",
-      "scope": "unreviewed",
-      "owner": "libexec",
-      "profile": "unreviewed",
-      "native_input": "unreviewed",
-      "language_state": "unreviewed",
+      "class": "A",
+      "scope": "maintained",
+      "owner": "libexec/getty",
+      "profile": "modernized-cross-userland",
+      "native_input": "no",
+      "language_state": "accepted",
       "evidence": [
-        "docs/research/descriptor-set-initialization.md"
+        "docs/research/descriptor-set-initialization.md",
+        "docs/research/sus-edition-contracts.md",
+        "tests/getty_contracts/setflags_test.c"
       ],
-      "blocker": "Class, evaluated production profile and migration-unit evidence require review.",
+      "blocker": "",
       "classification": {
         "source_kind": "translation-unit",
         "build_surface": "rp2040-userland",
@@ -60768,9 +60778,7 @@
             "integer-pointer-cast",
             "pointer-integer-cast"
           ],
-          "prototype": [
-            "old-style-definition"
-          ],
+          "prototype": [],
           "variadic": []
         }
       }
@@ -97146,7 +97154,9 @@
         "hazards": {
           "aliasing": [],
           "inline_assembly": [],
-          "integer": [],
+          "integer": [
+            "integer-cast"
+          ],
           "object_lifetime": [
             "dynamic-storage"
           ],
@@ -98722,14 +98732,17 @@
     },
     {
       "path": "usr.bin/expand/expand.c",
-      "class": "unreviewed",
-      "scope": "unreviewed",
-      "owner": "usr.bin",
-      "profile": "unreviewed",
-      "native_input": "unreviewed",
-      "language_state": "unreviewed",
-      "evidence": [],
-      "blocker": "Class, evaluated production profile and migration-unit evidence require review.",
+      "class": "A",
+      "scope": "maintained",
+      "owner": "usr.bin/expand",
+      "profile": "modernized-cross-userland",
+      "native_input": "no",
+      "language_state": "accepted",
+      "evidence": [
+        "docs/research/sus-edition-contracts.md",
+        "usr.bin/textbox/tests/run.sh"
+      ],
+      "blocker": "",
       "classification": {
         "source_kind": "translation-unit",
         "build_surface": "rp2040-userland",
@@ -98744,7 +98757,9 @@
           "aliasing": [],
           "inline_assembly": [],
           "integer": [],
-          "object_lifetime": [],
+          "object_lifetime": [
+            "dynamic-storage"
+          ],
           "pointer": [],
           "prototype": [],
           "variadic": []
@@ -99062,7 +99077,9 @@
           "integer": [
             "integer-cast"
           ],
-          "object_lifetime": [],
+          "object_lifetime": [
+            "dynamic-storage"
+          ],
           "pointer": [],
           "prototype": [],
           "variadic": []
@@ -101998,14 +102015,17 @@
     },
     {
       "path": "usr.bin/menu/menu.c",
-      "class": "unreviewed",
-      "scope": "unreviewed",
-      "owner": "usr.bin",
-      "profile": "unreviewed",
-      "native_input": "unreviewed",
-      "language_state": "unreviewed",
-      "evidence": [],
-      "blocker": "Class, evaluated production profile and migration-unit evidence require review.",
+      "class": "A",
+      "scope": "maintained",
+      "owner": "usr.bin/menu",
+      "profile": "modernized-cross-userland",
+      "native_input": "no",
+      "language_state": "accepted",
+      "evidence": [
+        "docs/research/sus-edition-contracts.md",
+        "usr.bin/menu/test-pty.py"
+      ],
+      "blocker": "",
       "classification": {
         "source_kind": "translation-unit",
         "build_surface": "rp2040-userland",
@@ -107521,14 +107541,17 @@
     },
     {
       "path": "usr.bin/rev/rev.c",
-      "class": "unreviewed",
-      "scope": "unreviewed",
-      "owner": "usr.bin",
-      "profile": "unreviewed",
-      "native_input": "unreviewed",
-      "language_state": "unreviewed",
-      "evidence": [],
-      "blocker": "Class, evaluated production profile and migration-unit evidence require review.",
+      "class": "A",
+      "scope": "maintained",
+      "owner": "usr.bin/rev",
+      "profile": "modernized-cross-userland",
+      "native_input": "no",
+      "language_state": "accepted",
+      "evidence": [
+        "docs/research/sus-edition-contracts.md",
+        "usr.bin/textbox/tests/run.sh"
+      ],
+      "blocker": "",
       "classification": {
         "source_kind": "translation-unit",
         "build_surface": "rp2040-userland",
@@ -107542,12 +107565,14 @@
         "hazards": {
           "aliasing": [],
           "inline_assembly": [],
-          "integer": [],
-          "object_lifetime": [],
-          "pointer": [],
-          "prototype": [
-            "old-style-definition"
+          "integer": [
+            "integer-cast"
           ],
+          "object_lifetime": [
+            "dynamic-storage"
+          ],
+          "pointer": [],
+          "prototype": [],
           "variadic": []
         }
       }
@@ -110396,14 +110421,17 @@
     },
     {
       "path": "usr.bin/textbox/strtonum.c",
-      "class": "unreviewed",
-      "scope": "unreviewed",
-      "owner": "usr.bin",
-      "profile": "unreviewed",
-      "native_input": "unreviewed",
-      "language_state": "unreviewed",
-      "evidence": [],
-      "blocker": "Class, evaluated production profile and migration-unit evidence require review.",
+      "class": "A",
+      "scope": "maintained",
+      "owner": "usr.bin/textbox",
+      "profile": "modernized-cross-userland",
+      "native_input": "no",
+      "language_state": "accepted",
+      "evidence": [
+        "docs/research/sus-edition-contracts.md",
+        "usr.bin/textbox/tests/run.sh"
+      ],
+      "blocker": "",
       "classification": {
         "source_kind": "translation-unit",
         "build_surface": "rp2040-userland",
@@ -110418,7 +110446,9 @@
           "aliasing": [],
           "inline_assembly": [],
           "integer": [],
-          "object_lifetime": [],
+          "object_lifetime": [
+            "dynamic-storage"
+          ],
           "pointer": [],
           "prototype": [],
           "variadic": []
@@ -111968,14 +111998,17 @@
     },
     {
       "path": "usr.bin/unexpand/unexpand.c",
-      "class": "unreviewed",
-      "scope": "unreviewed",
-      "owner": "usr.bin",
-      "profile": "unreviewed",
-      "native_input": "unreviewed",
-      "language_state": "unreviewed",
-      "evidence": [],
-      "blocker": "Class, evaluated production profile and migration-unit evidence require review.",
+      "class": "A",
+      "scope": "maintained",
+      "owner": "usr.bin/unexpand",
+      "profile": "modernized-cross-userland",
+      "native_input": "no",
+      "language_state": "accepted",
+      "evidence": [
+        "docs/research/sus-edition-contracts.md",
+        "usr.bin/textbox/tests/run.sh"
+      ],
+      "blocker": "",
       "classification": {
         "source_kind": "translation-unit",
         "build_surface": "rp2040-userland",
@@ -111990,7 +112023,9 @@
           "aliasing": [],
           "inline_assembly": [],
           "integer": [],
-          "object_lifetime": [],
+          "object_lifetime": [
+            "dynamic-storage"
+          ],
           "pointer": [],
           "prototype": [],
           "variadic": []

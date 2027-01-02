@@ -41,7 +41,7 @@
   "requirements": {
     "path": "docs/research/dpucp-2024-requirements.tsv",
     "row_count": 1518,
-    "ordered_row_sha256": "5a5a30b5e81345d4c69bb39a668693ecb6011b99dfa258c3ceb9c136c829d54e"
+    "ordered_row_sha256": "b9283c7ae692023974ac87da3376ef068580a2523c2d4504db0ae7534ec4dc9b"
   },
   "state_counts": {
     "applicability": {
@@ -59,8 +59,8 @@
     },
     "evidence": {
       "none": 1421,
-      "static": 35,
-      "host": 48,
+      "static": 33,
+      "host": 50,
       "cross": 5,
       "qemu-user": 9,
       "renode": 0,
@@ -263,6 +263,18 @@
       "command": ": \"${PYTHON:?set PYTHON to the intended interpreter}\"; export PYTHON; bmake MACHINE=rp2040 check-textbox-host",
       "evidence": "host",
       "known_good": "usr.bin/fold/fold.c",
+      "known_bad": "usr.bin/textbox/tests/run.sh"
+    },
+    "expand-utility-host": {
+      "command": ": \"${PYTHON:?set PYTHON to the intended interpreter}\"; export PYTHON; bmake MACHINE=rp2040 check-textbox-host",
+      "evidence": "host",
+      "known_good": "usr.bin/expand/expand.c",
+      "known_bad": "usr.bin/textbox/tests/run.sh"
+    },
+    "unexpand-utility-host": {
+      "command": ": \"${PYTHON:?set PYTHON to the intended interpreter}\"; export PYTHON; bmake MACHINE=rp2040 check-textbox-host",
+      "evidence": "host",
+      "known_good": "usr.bin/unexpand/unexpand.c",
       "known_bad": "usr.bin/textbox/tests/run.sh"
     }
   },

@@ -45,7 +45,7 @@ concurrency facets retain independent deciding witnesses.
 | `dirname` | [Issue 7 XCU](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/dirname.html), Base. Lexical parent | [Issue 8 XCU](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/dirname.html), Base. Description aligns with dirname() and adds pathname guidance | `usr.bin/dirname`, textbox, `check-textbox-host` | Repeated separators, long parents and interior double dots. |
 | `comm` | [Issue 7 XCU](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/comm.html), Base. Three sorted columns | [Issue 8 XCU](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/comm.html), Base. Unequal strings tied by collation require byte ordering | `usr.bin/comm`, textbox, `check-textbox-host` | All eight masks, duplicates, long records, prefixes, high bytes and either stdin position in the C locale. |
 | `head` | [Issue 7 XCU](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/head.html), Base. Line counts | [Issue 8 XCU](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/head.html), Base. Adds -c for byte counts and pathname guidance | `usr.bin/head`, utilbox, `check-textbox-host` | Default, -n, -c, historical numeric form, binary prefixes, long lines and multiple files. |
-| `fold` | [Issue 7 XCU](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/fold.html), Base. Column, byte and blank modes | [Issue 8 XCU](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/fold.html), Base. NLSPATH wording changes | `usr.bin/fold`, textbox, `check-textbox-host` | Byte and column transitions only. The -s option remains open. |
+| `fold` | [Issue 7 XCU](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/fold.html), Base. Column, byte and blank modes | [Issue 8 XCU](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/fold.html), Base. NLSPATH wording changes | `usr.bin/fold`, textbox, `check-textbox-host` | Byte and column transitions, last eligible blank, replay and bounded failure in single-byte mode. Locale and multibyte handling remain open. |
 | `nl` | [XCU `nl`](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/nl.html), XSI, OPTIONS | [XCU `nl`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/nl.html), XSI; no functional Issue 8 delta beyond `NLSPATH` wording | `usr.bin/nl`, textbox; the host gate covers the default mode | Partial. `getlinetype()` rejects the required `p<BRE>` selectors, and no POSIX regex provider is linked. |
 | `wc` | [Issue 7 XCU](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/wc.html), Base | [Issue 8 XCU](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/wc.html), retained entity | `usr.bin/wc`, utilbox, `check-textbox-host` | [C-locale counts and field order](#wc-and-cksum-on-rp2040) have host witnesses. Full operand and locale coverage stays open. |
 | `cksum` | [XCU `cksum`](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/cksum.html), Base | [XCU `cksum`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/cksum.html), Base; Issue 8 adds pathname-output guidance | `usr.bin/cksum`, textbox, `check-textbox-host` | A [bitwise reference and length mutation](#wc-and-cksum-on-rp2040) cover byte content and length encoding. Pathname display and large streams stay open. |
@@ -103,8 +103,8 @@ column and newline decisions. The tests below supply the acceptance criteria.
   record, with at most N + M steps. Removing the record terminator before
   comparing is essential because tab sorts before newline. The C locale
   orders unsigned bytes (`lib/libc/arm/string/strcmp.S`, Thumb-1 LDRB).
-  Two reusable getline buffers replace two 256-byte arrays. Each starts
-  at 128 bytes and grows with its own longest line. Allocation failure
+  Each input retains a chain of fixed-size chunks for its current
+  record and recycles the prefix on the next read. Allocation failure
   reaches a diagnostic even when the stream error bit stays clear.
 * **Prefixes.** For head the remaining count decreases by one exactly
   when byte mode is active or the copied byte is a newline. The loop
@@ -117,7 +117,8 @@ column and newline decisions. The tests below supply the acceptance criteria.
   next multiple of eight in display mode. A wrap recomputes the position
   from zero. Byte mode counts each control byte except newline as one.
   A positive signed-long width and unsigned-long column leave room for
-  the largest tab step. Both modes stream one byte at a time.
+  the largest tab step. The -s option defers only a suffix after a
+  possible break, as detailed below.
 
 For the ILP32 tab calculation, Z3 5.3.3 returns unsat for a step outside
 1 through 8 or a nonmultiple of eight. The second query admits the
@@ -170,7 +171,7 @@ the whole-program measurement question raised by De Sutter et al.,
 `discobsd-2040-notes` at `5872ead85`, `research/de-sutter-publications.tsv`.
 Throughput requires independent timing.
 
-The static applet frames through the deepest local path before libc calls
+At the W80 milestone, the static applet frames before libc calls
 fall from 1064 to 56 bytes in head and from 560 to 96 in comm. Basename
 moves from 16 to 32 bytes, dirname stays at 16 and fold stays at 48.
 Use the stack probe below with `basename dirname comm head fold`, GNU17 for
@@ -200,9 +201,9 @@ under `distrib/obj/destdir.rp2040`. The packed column gives P. Compare
 the link and target lines for the listed names. Rebuild the partition
 to verify a gain after any code change. The distances identify candidates.
 
-### Failure and storage boundaries in comm
+### W82 baseline failure and storage boundaries in comm
 
-The host test in `usr.bin/textbox/tests/run.sh` compiles the applet with
+At `7aea89031` the host test in `usr.bin/textbox/tests/run.sh` compiles the applet with
 the port's getline and getdelim over a selective realloc refusal. For
 two equal input lines of L data bytes each, capacity per record starts
 at 128 and doubles until it holds L + 2 bytes including newline and NUL.
@@ -236,19 +237,226 @@ in-place growth fails, realloc holds the old block until the copy
 completes. The break also includes headers, page rounding and free
 space. Capping the arena at 196608 - 37117 - 288 - 2910 = 156293 bytes
 leaves the 32,766 case intact and makes the 32,767 case report allocation
-failure after 135,168 bytes of arena growth. The cap subtracts the linked
-text, data and BSS from the process window. It still omits stacks,
+failure after 135,168 bytes of arena growth. The cap subtracts the ELF size
+totals from the process window. See the overlay correction below. It still omits stacks,
 arguments, stdio storage and loader alignment. This counterexample rules
 out predicting fit from the live buffer sum. The cutoff on a running
 RP2040 depends on layout and input history.
+
+### W81 record storage and W21 installed costs
+
+The comparison uses the full profile at `7aea89031` and the changes here
+on `e9355b8dd`. Both boxes and getty match the corresponding files built on
+`e6bfbd3c6` byte for byte. Menu also orders its input flush before its
+completion prompt. Both builds
+use ARM GCC 16.2.0, Thumb-1, Cortex-M0+, GNU17 and -Os. The ten newly
+accepted C translation units, comm and fold also compile in C17 and GNU17
+with -Wall -Wextra -Werror -Wstrict-prototypes -Wold-style-definition.
+The pager retains its legacy profile outside the changed routines.
+
+| Installed file | Raw bytes | Packed bytes | Packed blocks | Growth before another data block | OMAGIC BSS bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| /usr/bin/menu | 10624 to 10468 | 9244 to 9115 | 11 to 10 | 101 | 22352 to 22416 |
+| /usr/libexec/getty | 16128 to 15952 | 13341 to 13271 | 15 to 14 | 41 | 3268 to 3272 |
+| /usr/bin/textbox | 37440 to 36800 | 30486 to 29648 | 31 to 30 | 48 | 912 |
+| /usr/bin/utilbox | 55145 to 55121 | 45021 to 44961 | 45 | 95 | 3199 |
+
+The C17 stack probe below gives 80 + 16 to 72 + 32 bytes for comm
+(main plus next), 48 to 64 for fold, 256 to 280 for menu main and 48
+for getty main on both sides. The getname frame remains 32 bytes.
+These are compiler frame estimates before library calls. The menu and
+getty file savings coexist with small increases in zero-fill storage.
+
+The four files save 996 raw and 1097 packed bytes. The flash image leaves
+231 free sectors unwritten and retains one free-list chain block. They recover three
+1 KiB filesystem blocks. For the paired experiment below replace precisely
+these four raw files. The same manifest and stage yield 229 and 232 free
+blocks. The last 48 bytes of margin in textbox matter to the third gain.
+A different compiler or set of applets calls for another measurement.
+Read BSS from the fourth little-endian 32-bit word of each a.out header.
+The ELF size tool sums overlapping applet sections. For example, the
+baseline textbox BSS sum of 2910 exceeds its loader value of 912. Retain
+the old 156293-byte cap below as a reproducible stress input only.
+
+**Record lifetime.** For L data bytes, the reader needs
+max(1, ceil(L / 499)) chunks per present record. EOF takes zero chunks.
+Every complete chunk holds 499 bytes and a NUL, so equal complete spans
+permit a comparison of their successors. A missing successor sorts before
+a present one. The reader reuses the preceding record's prefix and frees
+its excess tail. A new chunk costs 504 bytes on ILP32 including its link.
+The allocator adds one four-byte header. Two chunks and the terminal
+word take 1020 of 1024 bytes. With 500 payload bytes plus a terminator,
+alignment would push each request to 508 bytes and the pair plus overhead
+to 1028. The one-byte change determines whether two fit in a fresh page.
+The applet changes the allocation pattern locally and leaves libc intact.
+
+Repeat the aligned experiment above with the current comm object using
+`-Dmalloc=db_malloc -Dfree=db_free` and the same renamed allocator.
+Host stdio stays separate. Check both the exact common record and status.
+
+| Data bytes per side | Baseline arena | Chunk arena |
+| ---: | ---: | ---: |
+| 499 | 2048 | 1024 |
+| 500 | 2048 | 2048 |
+| 2047 | 13312 | 5120 |
+| 16382 | 52224 | 33792 |
+| 16383 | 102400 | 33792 |
+| 32766 | 102400 | 67584 |
+| 32767 or 32768 | 201728 | 67584 |
+| 65535 | 399360 | 134144 |
+| 79999 | 399360 | 163840 |
+
+Under the fixed cap, the new reader handles both 65535-byte records and
+fails at 79999 with an operand diagnostic, status one and empty stdout.
+The 32767-byte case saves 134144 arena bytes. An initial break at a
+different alignment, intervening allocations, the stack and stdio remain
+independent variables. On the host, the suite refuses each of 416 chunk
+requests across nine equal-record lengths, permits 18 controls, and catches
+a reader that misreports refusal as EOF. A third-request refusal on twenty
+short identical pairs checks prefix reuse. Separate runs compare 80 sorted
+merges with GNU comm under LC_ALL=C, including all masks and high bytes.
+
+The following probe runs in a checkout with the W82 commit available,
+a 32-bit host C toolchain and qemu-i386. The cap comparison uses the
+measured displacement of a separate successful process for each length.
+
+<details>
+<summary>Reproduce the ILP32 allocator comparison</summary>
+
+```sh
+#!/bin/sh
+set -eu
+: "${PYTHON:?select the host interpreter}"
+d=$(mktemp -d)
+trap 'rm -r "$d"' EXIT
+cat > "$d/break.c" <<'EOF'
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+static size_t used;
+static unsigned char *arena;
+static void report(void) { fprintf(stderr, "break=%zu\n", used); }
+void *test_sbrk(int n)
+{
+    if (!arena) {
+        arena = aligned_alloc(1024, 524288);
+        if (!arena || atexit(report))
+            abort();
+    }
+    if (n < 0 || used + (size_t)n > strtoul(getenv("CAP"), NULL, 10)) {
+        errno = ENOMEM;
+        return (void *)-1;
+    }
+    used += n;
+    return arena + used - n;
+}
+EOF
+cc -m32 -std=gnu17 -Wall -Wextra -Werror -Dmalloc=db_malloc -Dfree=db_free \
+    -Drealloc=db_realloc -Dsbrk=test_sbrk -c lib/libc/gen/malloc.c -o "$d/alloc.o"
+cc -m32 -std=c17 -Wall -Wextra -Werror -Dmalloc=db_malloc -Dfree=db_free \
+    -c usr.bin/comm/comm.c -o "$d/new.o"
+git show 7aea89031:usr.bin/comm/comm.c > "$d/comm.c"
+cat > "$d/old.c" <<'EOF'
+#include <stdio.h>
+#include <stdlib.h>
+#define getdelim db_getdelim
+#define getline db_getline
+#define realloc db_realloc
+#define free db_free
+void *db_realloc(void *, size_t);
+void db_free(void *);
+#include "lib/libc/stdio/getdelim.c"
+#include "lib/libc/stdio/getline.c"
+#include "comm.c"
+EOF
+cc -m32 -std=gnu17 -Wall -Wextra -Werror -I. "$d/old.c" "$d/alloc.o" "$d/break.c" -o "$d/old"
+cc -m32 "$d/new.o" "$d/alloc.o" "$d/break.c" -o "$d/new"
+"$PYTHON" - "$d" <<'PY'
+from pathlib import Path
+import os, subprocess, sys
+d = Path(sys.argv[1])
+for n in (499, 500, 2047, 16382, 16383, 32766, 32767, 32768, 65535, 79999):
+    record = b"a" * n + b"\n"
+    (d / "line").write_bytes(record)
+    for version in ("old", "new"):
+        for cap in (524288, 156293, 1024):
+            r = subprocess.run(["qemu-i386", d / version, "-12", "line", "line"],
+                               cwd=d, capture_output=True,
+                               env=dict(os.environ, LC_ALL="C", CAP=str(cap)))
+            diagnostic, marker, raw = r.stderr.partition(b"break=")
+            if not marker or int(raw) > cap:
+                sys.exit("missing or inconsistent break")
+            if cap == 524288:
+                demand = int(raw)
+                print(n, version, demand)
+            if demand <= cap:
+                if r.returncode or diagnostic or r.stdout != record or int(raw) != demand:
+                    sys.exit("unexpected result")
+            elif r.returncode != 1 or r.stdout or not diagnostic.startswith(b"line:"):
+                sys.exit("unreported exhaustion")
+PY
+```
+
+</details>
+
+**Folding.** A space or tab can go straight to output. A following
+backspace or carriage return in column mode vetoes that break. The reader
+then retains the earlier candidate. Otherwise the new candidate takes
+over and its preceding bytes become final. On overflow, replay starts at
+column zero. Each transition is monotone in the starting column, so the
+retained suffix still fits. A carriage return can erase the entire column
+advantage and force a second wrap before the incoming byte. The reader
+replays each pending byte at most once.
+
+A fixed column bound alone permits an arbitrarily long suffix of printing
+bytes alternating with backspaces. The -s profile reserves 2048 bytes
+independent of width and diagnoses a longer unresolved suffix with status
+one. A word before the first blank streams directly. Previously emitted
+output can precede a diagnostic. The whole-record oracle in
+`usr.bin/textbox/tests/run.sh` checks 281208 combinations of records through
+six bytes, widths and modes. It includes tabs in byte mode and at widths
+of at least eight in column mode. Another 9000 seeded 100-byte records
+exercise longer runs. A hard-wrap mutation and the 2048/2049 pair separate
+blank selection from the storage limit.
+
+**Adjacent applets.** Rev retains the complete byte record through getline,
+reverses its data and preserves its terminator state. Its single growing
+buffer remains subject to allocation failure. Expand and unexpand share a
+strictly increasing tab-list parser. The shortest k-entry list contains
+2k - 1 bytes, which bounds a single allocation before parsing. One stop
+repeats. Beyond a finite list, expand substitutes one space and unexpand
+preserves literal tabs. A single interior space at a stop waits for another
+blank before it qualifies for conversion. Extra-stop mutations exercise
+both directions. The host evidence covers single-byte input.
+
+**Terminal programs.** Getty uses the sgtty code as the array index for
+28 rates and retains literal codes through 15 and the B300 fallback.
+The mapping oracle rejects a 9600-to-9601 mutation. Login storage includes
+space for the terminator after sixteen characters. Menu executes the
+scanned directory and leaf directly and passes paths as separate arguments
+to ls and more. Its explicit shell prompt and configured commands retain
+shell syntax. The host PTY exercises pipelines and signed paths with
+spaces. Sending a key immediately after the prompt exposes a lost input
+when mode restoration flushes it. Restoring raw mode before printing the
+prompt passes 100 consecutive host PTY sessions. A separate fixture executes a scanned name containing spaces.
+
+The pager passes the current file as the first positional parameter to the
+interactive shell. Percent expansion produces the fixed expression
+`"$1"`. A bounded temporary holds command history expansion until it fits.
+The editor and shell calls each pass a terminated argument vector. The
+recording executor checks the vector, escapes, history and overflow. A
+trial build with the argument fix alone grows utilbox to 45083 packed
+bytes, 27 above its boundary. Reusing printf and snprintf for the line
+number and editor argument removes two recursive decimal conversions and
+keeps the existing block count.
 
 ### Reproduction and next measurements
 
 Use the build commands below in clean worktrees for each side. For the
 paired filesystem experiment copy `distrib/obj/destdir.rp2040` into a
 private stage and copy `distrib/rp2040/sdcard.img` for each run. Replace
-only `usr/bin/textbox` and `usr/bin/utilbox` in that stage with the raw
-box binaries of the chosen revision. Use the same generated
+the raw files from the chosen revision in that stage. Use both boxes for
+the original comparison and include menu and getty for W21. Use the same generated
 `distrib/rp2040/_manifest` for both runs.
 
 ```sh
@@ -267,10 +475,10 @@ tools/bin/rp2040/fsutil -v --partition=1 "$image"
 | Priority | Remaining question | Deciding test |
 | --- | --- | --- |
 | 1 | Does comm stay inside the process window when both records grow? | Measure heap and stack together on the target around the modeled jumps, vary record order and require a failing status with no false EOF on exhaustion. |
-| 2 | Can fold support -s with bounded storage? | Exercise delayed blank selection, tab replay, backspace and carriage return across segment boundaries. Reject a design that allocates the requested width on startup or silently splits characters. |
+| 2 | How does fold handle input outside the selected profile? | Check target exhaustion with a 2049-byte pending suffix and a short display width using backspaces. Test multibyte and locale blank rules separately. |
 | 3 | Which Issue 8 pathname displays require separate treatment? | Check newline-containing names, exact stderr, exit status and multi-file headings for basename, dirname, head, wc and cksum. Preserve the historical single-byte profile until locale witnesses exist. |
 | 4 | Does early head termination leave a seekable descriptor correctly positioned? | Observe the inherited offset after one byte and one line, including read-ahead, repeated stdin and short reads. Check the target ILP32 conversion limits. |
-| 5 | Which adjacent programs still split records? | Audit rev's 256-byte buffer and final fragment, then expand and unexpand after the last tab stop. Compare shared imports, stack, packed blocks and adversarial inputs before accepting each change. |
+| 5 | How do adjacent applets behave at their resource boundaries? | Measure rev exhaustion on a single growing record, and check backspace across explicit tab stops on target. |
 
 ## wc and cksum on RP2040
 

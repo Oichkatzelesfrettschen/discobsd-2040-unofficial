@@ -43,9 +43,8 @@ int	lower;
 int	digit;
 
 char	hostname[32];
-char	name[16];
+char	name[17];	/* sixteen login characters and the terminator */
 char	dev[] = "/dev/";
-char	ctty[] = "/dev/console";
 char	ttyn[32];
 
 #define	OBUFSIZ		128
@@ -106,7 +105,7 @@ resolveparity(void)
 	APset = OPset = EPset = 1;
 }
 
-char partab[] = {
+static const unsigned char partab[] = {
 	0001,0201,0201,0001,0201,0001,0001,0201,
 	0202,0004,0003,0205,0005,0206,0201,0001,
 	0201,0001,0001,0201,0001,0201,0201,0001,
@@ -181,9 +180,7 @@ main(int argc, char *argv[])
 	 * that the file descriptors are already set up for us.
 	 * J. Gettys - MIT Project Athena.
 	 */
-	if (argc <= 2 || strcmp(argv[2], "-") == 0)
-	    strcpy(ttyn, ttyname(0));
-	else {
+	if (argc > 2 && strcmp(argv[2], "-") != 0) {
 	    strcpy(ttyn, dev);
 	    strncat(ttyn, argv[2], sizeof(ttyn)-sizeof(dev));
 	    if (strcmp(argv[0], "+") != 0) {
@@ -239,8 +236,6 @@ main(int argc, char *argv[])
 		if (HC)
 			ioctl(0, TIOCHPCL, 0);
 		if (AB) {
-			extern char *autobaud();
-
 			tname = autobaud();
 			continue;
 		}
@@ -333,7 +328,7 @@ getname(void)
 			return (0);
 		if (c == EOT)
 			exit(1);
-		if (c == '\r' || c == '\n' || np >= &name[sizeof name]) {
+		if (c == '\r' || c == '\n' || np == name + sizeof name - 1) {
 			putf("\r\n");
 			break;
 		}
@@ -463,7 +458,7 @@ prompt(void)
 static void
 putf(char *cp)
 {
-	char *ttyn, *slash;
+	char *line, *slash;
 	char datebuffer[60];
 	extern char editedhost[];
 
@@ -474,13 +469,15 @@ putf(char *cp)
 		}
 		switch (*++cp) {
 
+		case 0:
+			return;
+
 		case 't':
-			ttyn = ttyname(0);
-			slash = rindex(ttyn, '/');
-			if (slash == (char *) 0)
-				putstr(ttyn);
-			else
-				putstr(&slash[1]);
+			line = ttyname(0);
+			if (line) {
+				slash = strrchr(line, '/');
+				putstr(slash ? slash + 1 : line);
+			}
 			break;
 
 		case 'h':

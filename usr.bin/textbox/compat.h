@@ -58,6 +58,7 @@ int    fshut(FILE *, const char *);
 long   strtonum(const char *, long, long, const char **);
 long   estrtonum(const char *, long, long);
 
+size_t parse_tablist(const char *, size_t **);
 size_t unescape(char *);
 
 /* strlcpy(3) and strlcat(3) are in this libc's string.h already; the

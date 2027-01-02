@@ -11,29 +11,7 @@ static int     iflag      = 0;
 static size_t *tablist    = NULL;
 static size_t  tablistlen = 0;
 
-static size_t
-parselist(const char *s)
-{
-	size_t i;
-	char  *p, *tmp;
-
-	tmp = estrdup(s);
-	for (i = 0; (p = strsep(&tmp, " ,")); i++) {
-		if (*p == '\0')
-			eprintf("empty field in tablist\n");
-		tablist = ereallocarray(tablist, i + 1, sizeof(*tablist));
-		tablist[i] = estrtonum(p, 1, LONG_MAX);
-		if (i > 0 && tablist[i - 1] >= tablist[i])
-			eprintf("tablist must be ascending\n");
-	}
-	tablist = ereallocarray(tablist, i + 1, sizeof(*tablist));
-	/* tab length = 1 for the overflowing case later in the matcher */
-	tablist[i] = 1;
-
-	return i;
-}
-
-static int
+static void
 expand(const char *file, FILE *fp)
 {
 	size_t bol = 1, col = 0, i;
@@ -42,31 +20,31 @@ expand(const char *file, FILE *fp)
 	while (efgetrune(&r, fp, file)) {
 		switch (r) {
 		case '\t':
-			if (tablistlen == 1)
-				i = 0;
-			else for (i = 0; i < tablistlen; i++)
-				if (col < tablist[i])
-					break;
-			if (bol || !iflag) {
-				do {
-					col++;
-					putchar(' ');
-				} while (col % tablist[i]);
-			} else {
-				putchar('\t');
-				col = tablist[i];
+			if (!bol && iflag) {
+				fputc('\t', stdout);
+				break;
 			}
+			if (tablistlen == 1) {
+				i = tablist[0] - col % tablist[0];
+			} else {
+				for (i = 0; i < tablistlen && col >= tablist[i]; i++)
+					;
+				i = i == tablistlen ? 1 : tablist[i] - col;
+			}
+			col += i;
+			while (i--)
+				fputc(' ', stdout);
 			break;
 		case '\b':
 			bol = 0;
 			if (col)
 				col--;
-			putchar('\b');
+			fputc('\b', stdout);
 			break;
 		case '\n':
 			bol = 1;
 			col = 0;
-			putchar('\n');
+			fputc('\n', stdout);
 			break;
 		default:
 			col++;
@@ -76,8 +54,6 @@ expand(const char *file, FILE *fp)
 			break;
 		}
 	}
-
-	return 0;
 }
 
 static void
@@ -106,7 +82,7 @@ main(int argc, char *argv[])
 		usage();
 	} ARGEND
 
-	tablistlen = parselist(tl);
+	tablistlen = parse_tablist(tl, &tablist);
 
 	if (!argc) {
 		expand("<stdin>", stdin);
@@ -128,5 +104,6 @@ main(int argc, char *argv[])
 
 	ret |= fshut(stdin, "<stdin>") | fshut(stdout, "<stdout>");
 
+	free(tablist);
 	return ret;
 }

@@ -5,12 +5,13 @@
  */
 #include <stdio.h>
 #include <sys/time.h>
+#include "extern.h"
 
-static char *days[] = {
+static const char days[][6] = {
 	"Sun", "Mon", "Tues", "Wed", "Thurs", "Fri", "Sat"
 };
 
-static char *months[] = {
+static const char months[][5] = {
 	"Jan", "Feb", "Mar", "Apr", "May", "June",
 	"July", "Aug", "Sept", "Oct", "Nov", "Dec"
 };
@@ -19,13 +20,12 @@ static char *months[] = {
 #define PM "pm"
 
 void
-get_date(datebuffer)
-	char *datebuffer;
+get_date(char *datebuffer)
 {
-	register struct tm *tmp;
+	const struct tm *tmp;
 	struct timeval tv;
 	int realhour;
-	register char *zone;
+	const char *zone;
 
 	gettimeofday(&tv, 0);
 	tmp = localtime(&tv.tv_sec);

@@ -2333,14 +2333,13 @@ check-itrunc-order-mutants: \
 
 # The order in which a truncate releases and trims blocks, against the flash
 # root's reset semantics: the production ufs_inode.c, ufs_alloc.c, ufs_bmap.c,
-# ufs_bio.c, ufs_mount.c, ufs_subr.c and ufs_syscalls2.c at the target's width
-# in the PICO configuration, over the production flash driver text and the vendored Dhara
+# ufs_bio.c, ufs_subr.c and ufs_syscalls2.c at the target's width in the PICO
+# configuration, over the production flash driver text and the vendored Dhara
 # map (trim_flash.c), on an image the tree's fsutil makes. trim_order_test.c
 # states the claims. FSUTIL names the fsutil binary; the root Makefile's
 # check-trim-order passes it.
 FSUTIL?=
-TRIM_ORDER_SOURCES=	ufs_bio ufs_inode ufs_alloc ufs_bmap ufs_mount ufs_subr \
-			ufs_syscalls2
+TRIM_ORDER_SOURCES=	ufs_bio ufs_inode ufs_alloc ufs_bmap ufs_subr ufs_syscalls2
 TRIM_ORDER_DEFS=	${IALLOC_PICO_DEFS} -DTRIM_ON_FREE -Dfree=ufs_free \
 			-include ${.CURDIR}/ufs_disk_checkpoint.h
 TRIM_ORDER_CFLAGS=	-ffunction-sections -fdata-sections ${TRIM_ORDER_DEFS}
@@ -2358,15 +2357,14 @@ TRIM_ORDER_LINK=	${TRIM_DHARA_OBJECTS} hostkern_kern.c hostkern32.o
 TRIM_ORDER_KERNEL_MUTANTS=	inode-after-frees ufs_inode \
 				inode-write-delayed ufs_inode \
 				trim-after-chain ufs_alloc trim-skipped ufs_alloc \
-				trim-error-dropped ufs_alloc async-trimmed ufs_alloc \
-				trim-refusal-latched ufs_alloc \
-				leave-async-unflushed ufs_mount \
-				sync-clears-async ufs_subr unmount-clears-async ufs_mount
+				trim-error-dropped ufs_alloc refill-delayed ufs_alloc \
+				node-delayed ufs_alloc small-node-delayed ufs_alloc \
+				small-trimmed ufs_inode \
+				trim-refusal-latched ufs_alloc
 TRIM_ORDER_MUTANTS=	inode-after-frees inode-write-delayed \
 			trim-after-chain trim-skipped trim-error-dropped \
-			async-trimmed trim-refusal-latched \
-			leave-async-unflushed sync-clears-async \
-			unmount-clears-async map-trim-skipped
+			refill-delayed node-delayed small-node-delayed small-trimmed \
+			trim-refusal-latched map-trim-skipped
 
 .for source in ${TRIM_ORDER_SOURCES}
 trim_order_${source}.o: ${TOPSRC}/sys/kern/${source}.c ${MACHINE_STAMP}

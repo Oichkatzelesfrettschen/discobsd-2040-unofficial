@@ -81797,7 +81797,9 @@
           "integer": [
             "integer-cast"
           ],
-          "object_lifetime": [],
+          "object_lifetime": [
+            "dynamic-storage"
+          ],
           "pointer": [
             "integer-pointer-cast"
           ],

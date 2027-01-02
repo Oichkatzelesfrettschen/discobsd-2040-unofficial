@@ -7,8 +7,8 @@ board. It is on `main` all the same, by the owner's ruling of 2026-12-29, as
 `options TRIM_ON_FREE` in the flash-root kernels
 (`sys/arch/rp2040/doc/STORAGE.md`, "Trim at free"). The figures below are
 those of November 2026. The shipped root is mounted `async`, where the kernel
-does not trim, so board runs of 2027-01-01 found equal erases with and without
-the option (`STORAGE.md`, same section). "Trim on an async root" below measures an
+did not trim until 2027-01-01, so board runs of that day found equal erases
+with and without the option. "Trim on an async root" below measures an
 experimental kernel that trims there. `archive/rp2040-free-list-sweep` contains
 `2d154315` (the inode-first order in `itrunc()`, trim in `free()` through
 `DIOCTRIM`, and `check-trim-order`) and extends it with a lookup before
@@ -103,11 +103,11 @@ compiles.
 
 ## Trim on an async root
 
-Measured 2027-01-01 with the collector trigger of `main`. The experimental
-kernel is not on `main`.
+Measured 2027-01-01 with the collector trigger of `main`, on an experimental
+kernel that trims every freed block.
 
-**The async mount does not rule trim out.** `free_trim()` skips an async mount
-because the refill in `alloc()` delays the superblock write, so the superblock
+**The async mount does not rule trim out.** `free_trim()` skipped an async mount
+because the refill in `balloc()` delayed the superblock write, so the superblock
 on the device can still name the chain block the refill took. The experiment
 writes that superblock and the chain node of `free()` through, each at most
 once per 200 blocks, and trims on every mount. A scenario added to
@@ -117,7 +117,7 @@ cut:
 
 | Kernel, async mount | Trims | Cuts with an unreadable free list |
 | --- | ---: | ---: |
-| `main` | 0 | 0 of 9 |
+| `main` at `e6bfbd3c6` | 0 | 0 of 9 |
 | async test dropped, writes still delayed | 183 | 2 of 192 |
 | refill and chain node written through | 183 | 0 of 194 |
 
@@ -137,5 +137,9 @@ production allocator and flash driver agrees in sign: 10,000 rewrites after a
 temporary files erase 4,968 and 2,784.
 
 In the same model, trimming only when one truncate releases 64 KB or more costs
-the temporaries nothing and keeps the whole gain after large deletes. That
-policy has not run on a board.
+the temporaries nothing and keeps the whole gain after large deletes. `main`
+carries that policy, by the owner's ruling of 2027-01-01, with both
+write-throughs (`STORAGE.md`, "Trim at free"). The chain node needs its own: one
+truncate can write two nodes, and the next allocation then takes the younger
+and writes a superblock that names the older, which a delayed write would leave
+unmapped on the device. The policy has not run on a board.

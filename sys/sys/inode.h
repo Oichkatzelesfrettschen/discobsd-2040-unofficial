@@ -302,6 +302,15 @@ int ino_stat (struct inode *ip, struct stat *sb);
  */
 void itrunc (struct inode *oip, off_t length, int ioflags);
 
+#ifdef TRIM_ON_FREE
+/*
+ * The inode whose truncate releases at least TRIM_RELEASE_MIN bytes, while
+ * itrunc() frees its blocks; free() trims the blocks freed for it alone.
+ */
+#define TRIM_RELEASE_MIN    (64 * 1024L)
+extern struct inode *trim_inode;
+#endif
+
 /*
  * Update the inode with the current time.
  */

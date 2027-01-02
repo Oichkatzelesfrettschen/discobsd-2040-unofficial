@@ -671,6 +671,9 @@ itrunc(register struct inode *oip, off_t length, int ioflags)
     daddr_t saved_ib[NIADDR], saved_db[NDADDR];
 #endif
     int aflags;
+#ifdef TRIM_ON_FREE
+    int large;
+#endif
 
     if (length < 0) {
         u.u_error = EINVAL;
@@ -762,6 +765,9 @@ itrunc(register struct inode *oip, off_t length, int ioflags)
      * for calls to indirtrunc below.
      */
     ITRUNC_SAVE(oip);
+#ifdef TRIM_ON_FREE
+    large = oip->i_size - length >= TRIM_RELEASE_MIN;
+#endif
     oip->i_size = length;
     for (level = TRIPLE; level >= SINGLE; level--)
         if (lastiblock[level] < 0) {
@@ -800,6 +806,10 @@ itrunc(register struct inode *oip, off_t length, int ioflags)
      * Indirect blocks first.
      */
     ip = ITRUNC_FREE_INODE(oip);
+#ifdef TRIM_ON_FREE
+    if (large)
+        trim_inode = ip;        /* free() trims (ufs_alloc.c) */
+#endif
     for (level = TRIPLE; level >= SINGLE; level--) {
         bn = SAVED_IB(level);
         if (bn != 0) {
@@ -827,6 +837,10 @@ itrunc(register struct inode *oip, off_t length, int ioflags)
         goto done;
 
 done:
+#ifdef TRIM_ON_FREE
+    if (trim_inode == ip)
+        trim_inode = NULL;
+#endif
 #if defined(DIAGNOSTIC) && !defined(V7FS)
 /* BEGIN PARANOIA */
     for (level = SINGLE; level <= TRIPLE; level++)

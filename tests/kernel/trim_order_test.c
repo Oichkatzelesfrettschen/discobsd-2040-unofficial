@@ -831,6 +831,60 @@ test_async_nodes(void)
 	check_chain_cuts();
 }
 
+/*
+ * l. On an MNT_ASYNC mount a small file takes a block a large truncate
+ * trimmed, its data write still delayed, and a small truncate makes that
+ * block a chain node. Later frees write a younger node, and the next
+ * allocation writes a superblock that names the first one. Small truncates
+ * do not trim, and the node they write is still an unmapped block.
+ */
+static void
+test_async_small_node(void)
+{
+	static daddr_t spare[2 * NICFREE + 50];
+	struct inode *ip, *big, *small;
+	struct buf *bp;
+	daddr_t node, younger;
+	int n, used = 0;
+
+	fresh(1);
+	ip = make_file(1);
+	small = make_file(0);
+	big = make_file(LARGE);
+	if (ip == NULL || small == NULL || big == NULL)
+		return;
+	for (n = 0; n < 2 * NICFREE + 50; n++) {
+		bp = balloc(ip, 0);
+		if (bp == NULL)
+			break;
+		spare[n] = dbtofsb(bp->b_blkno);
+		brelse(bp);
+	}
+	itrunc(big, 0, 0);
+	sync_root();
+	HK_CHECK(checkpoint() == 0);
+	tf_save();
+	nlog = 0;
+	log_on = 1;
+	node = fs->fs_free[fs->fs_nfree - 1];
+	HK_CHECK(!tf_mapped((unsigned)node));
+	HK_CHECK(bmap(small, 0, B_WRITE, 0) == node);
+	small->i_size = DEV_BSIZE;
+	while ((int)fs->fs_nfree < NICFREE && used < n)
+		free(ip, spare[used++]);
+	itrunc(small, 0, 0);
+	HK_CHECK(fs->fs_nfree == 1 && (daddr_t)fs->fs_free[0] == node);
+	while ((int)fs->fs_nfree < NICFREE && used < n)
+		free(ip, spare[used++]);
+	HK_CHECK(used < n);
+	younger = spare[used];
+	free(ip, younger);
+	HK_CHECK(!write_delayed(node));
+	HK_CHECK(bmap(ip, 1, B_WRITE, 0) == younger);
+	log_on = 0;
+	check_chain_cuts();
+}
+
 /* d. A trimmed block allocated again and written survives a reset. */
 static void
 test_reuse(void)
@@ -1035,6 +1089,7 @@ main(int argc, char **argv)
 	test_release_size();
 	test_async_chain();
 	test_async_nodes();
+	test_async_small_node();
 	test_reuse();
 	test_live_share();
 	test_unlink_open();

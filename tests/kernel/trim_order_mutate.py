@@ -58,6 +58,7 @@ REFILL = (
 NODE = (
     "         * flushing the cache first.\n         */\n#ifndef TRIM_ON_FREE\n"
 )
+ASYNC = "        if (fs->fs_flags & MNT_ASYNC)"
 MAP_TRIM = "dhara_map_trim(&flmap, sector + i, &err) < 0"
 
 
@@ -105,6 +106,14 @@ MUTATIONS = {
         "sys/kern/ufs_alloc.c",
         [(NODE, NODE.replace("#ifndef TRIM_ON_FREE", "#if 1"))],
         "!write_delayed(older)",
+        "bad == 0",
+    ),
+    # free() delays the chain node of a small truncate alone.
+    "small-node-delayed": (
+        "sys/kern/ufs_alloc.c",
+        [(NODE + ASYNC, NODE.replace("#ifndef TRIM_ON_FREE", "#if 1")
+          + ASYNC.replace("(fs->", "(ip != trim_inode && fs->"))],
+        "!write_delayed(node)",
         "bad == 0",
     ),
     # free() trims for every truncate, whatever it releases.

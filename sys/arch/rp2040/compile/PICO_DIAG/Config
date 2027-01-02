@@ -80,7 +80,7 @@ options         LINEAR_BUFFER_CACHE          # Scan four buffers; omit hash link
 options         LINEAR_NAME_CACHE            # Scan four names; use second chance.
 options         "CORE_DEFAULT=0"            # No core dumps unless raised.
 options         "ROOT_MOUNT_FLAGS=MNT_NOATIME" # Reads do not dirty root inodes.
-options         TRIM_ON_FREE                # Discard each freed fl0 block (STORAGE.md).
+options         TRIM_ON_FREE                # Discard large truncates on fl0 (STORAGE.md).
 
 # Console over the board's USB cable: a CDC-ACM device on the RP2040's own
 # controller, /dev/ttyACM0 on a Linux host. It also carries the Pico SDK's

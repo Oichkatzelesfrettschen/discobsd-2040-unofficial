@@ -117,7 +117,7 @@ cut:
 
 | Kernel, async mount | Trims | Cuts with an unreadable free list |
 | --- | ---: | ---: |
-| `main` | 0 | 0 of 9 |
+| `main` at `e6bfbd3c6` | 0 | 0 of 9 |
 | async test dropped, writes still delayed | 183 | 2 of 192 |
 | refill and chain node written through | 183 | 0 of 194 |
 

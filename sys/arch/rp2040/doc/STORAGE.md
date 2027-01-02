@@ -545,8 +545,10 @@ agree. PICO_UART_XIP is outside that link check; the Config rule and the
 
 `options TRIM_ON_FREE` makes `free()` in `sys/kern/ufs_alloc.c` tell the
 flash driver that a block's contents are dead before the block joins the
-free list, for the blocks of a truncate that releases 64 KB or more
-(`TRIM_RELEASE_MIN`, `sys/sys/inode.h`). `free_trim()` calls
+free list, when the truncate that frees it shortens the file by 64 KB or more
+(`TRIM_RELEASE_MIN`, `sys/sys/inode.h`). One truncate holds the mark at a
+time: a second large one that starts while the first sleeps takes it over, and
+the rest of the first one's blocks stay mapped. `free_trim()` calls
 `bdev_trim()` (`sys/kern/ufs_syscalls2.c`), which issues `DIOCTRIM` to a driver whose `bdevsw` row sets `D_TRIM`;
 `fl_trim()` in `dev/flash.c` then drops the block's sector from the Dhara
 map. A sector that is already unmapped costs a lookup and programs nothing.
@@ -577,8 +579,8 @@ truncate, and `check-flash-checkpoint` covers the driver half.
 The size limit is a wear rule. A trim programs the flash as a write does, and
 it pays only for space that stays free. On a bare Pico at 91 percent full, a
 kernel that trimmed every freed block erased 2,174 and 2,182 root sectors over
-24 compiles, against 1,762 to 1,786 without trim; after a 135 KB delete it
-erased 1,438 sectors for 20 rewrites of a 60 KB file, against 1,922. Files
+24 compiles, against 1,762 to 1,786 without trim. A 135 KB delete and 20
+rewrites of a 60 KB file erased 1,632 against 1,932, one run of each. Files
 under the limit, a small compile's temporaries among them, keep their blocks
 mapped when they are removed.
 `docs/research/trim-cost-model.md` ("Trim on an async root") has the
